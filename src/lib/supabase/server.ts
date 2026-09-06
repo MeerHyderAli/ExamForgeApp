@@ -8,6 +8,10 @@ import { cookies } from "next/headers";
  *
  * Use this in Server Components, Server Actions, and Route Handlers.
  * It reads and refreshes the auth session from cookies on every request.
+ *
+ * NOTE: create a fresh client per request (call `createClient()` again) —
+ * reusing one across requests would miss per-response cache headers that
+ * `@supabase/ssr` expects to set alongside cookie writes.
  */
 export async function createClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,8 +38,9 @@ export async function createClient() {
             cookieStore.set(name, value, options)
           );
         } catch {
-          // Called from a Server Component. Session refresh writes are
-          // handled by the request proxy, so this is safe to ignore.
+          // Called from a Server Component, where writing cookies is not
+          // allowed. Session refreshes are handled by the request proxy,
+          // so this is safe to ignore.
         }
       },
     },

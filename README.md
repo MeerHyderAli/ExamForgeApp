@@ -102,6 +102,18 @@ src/
 
 ## Architecture notes
 
+- **Authentication** — Supabase Auth with the App Router pattern:
+  - `src/proxy.ts` (Next 16 proxy, renamed `middleware`) refreshes the session token
+    on every request and fast-redirects unauthenticated users from protected routes
+    to `/auth/login?next=…`.
+  - `src/features/auth/guards.ts` (`requireUser` / `requireGuest`) are server-side
+    guards used by the `(protected)` layout and the login/signup pages — the
+    authoritative, server-rendered checks.
+  - All auth logic lives in `src/features/auth/actions.ts` (server actions,
+    Zod-validated); UI forms never talk to Supabase directly (except the reset
+    page's one-time code exchange, per Supabase's recommended PKCE flow).
+  - Raw Supabase errors are never shown — mapped to friendly messages in
+    `src/features/auth/errors.ts`.
 - **AI provider abstraction** — the app talks to a common AI interface;
   concrete providers are adapters selected at runtime from
   `AI_PROVIDER` (see `src/lib/ai/config.ts`). Frontend components never
@@ -117,7 +129,7 @@ src/
 ## Roadmap (build phases)
 
 - [x] **Phase 1** — Project foundation (framework, design system, structure)
-- [ ] **Phase 2** — Authentication (Supabase Auth)
+- [x] **Phase 2** — Authentication (Supabase Auth)
 - [ ] **Phase 3** — Database architecture (schema, RLS, seed data)
 - [ ] **Phase 4** — Student onboarding
 - [ ] **Phase 5** — Dashboard

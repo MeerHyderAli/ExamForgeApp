@@ -1,0 +1,190 @@
+"use server";
+
+import { AuthSessionMissingError } from "@supabase/supabase-js";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+
+import { createClient } from "@/lib/supabase/server";
+
+import { isSessionMissingError, mapAuthError } from "./errors";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+  signupSchema,
+  type FieldErrors,
+} from "./schemas";
+
+/**
+ * Server actions for all authentication flows.
+ *
+ * Every action: validates input with Zod (never trusting the client), talks
+ * to Supabase through the shared server client, and returns a typed state.
+ * Raw provider errors never reach the UI — see `mapAuthError`.
+ */
+
+export type AuthActionState =
+  | { ok: false; message?: string; fieldErrors?: FieldErrors }
+  | { ok: true; kind: "authenticated" }
+  | { ok: true; kind: "email-confirmation"; email: string }
+  | { ok: true; kind: "reset-sent" }
+  | { ok: true; kind: "password-reset" };
+
+/** State shape consumed by client forms via `useActionState` (null initially). */
+export type AuthFormState = AuthActionState | null;
+
+const INVALID_RESET_LINK =
+  "This password reset link is invalid or has expired. Please request a new one.";
+
+function toFieldErrors(error: z.ZodError): FieldErrors {
+  const fieldErrors: FieldErrors = {};
+  for (const issue of error.issues) {
+    const key = issue.path[0];
+    if (typeof key === "string" && !(key in fieldErrors)) {
+      fieldErrors[key as keyof FieldErrors] = issue.message;
+    }
+  }
+  return fieldErrors;
+}
+
+/**
+ * Creates a new account. The full name is stored in the Supabase user's
+ * metadata (the dedicated profiles table arrives in Phase 3).
+ *
+ * Returns "email-confirmation" when the Supabase project requires email
+ * confirmation (the default), or "authenticated" when a session was issued
+ * immediately (email confirmation disabled).
+ */
+export async function signup(
+  _prev: AuthFormState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = signupSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    options: {
+      data: {
+        full_name: parsed.data.fullName,
+      },
+    },
+  });
+
+  if (error) {
+    return { ok: false, message: mapAuthError(error) };
+  }
+
+  if (data.session) {
+    return { ok: true, kind: "authenticated" };
+  }
+
+  return { ok: true, kind: "email-confirmation", email: parsed.data.email };
+}
+
+/** Signs the user in with email and password. */
+export async function login(
+  _prev: AuthFormState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = loginSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
+
+  if (error) {
+    return { ok: false, message: mapAuthError(error) };
+  }
+
+  return { ok: true, kind: "authenticated" };
+}
+
+/** Signs the user out, clears the session cookie, and returns to the landing page. */
+export async function logout(): Promise<never> {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  return redirect("/");
+}
+
+/**
+ * Sends a password reset email.
+ *
+ * Always reports success regardless of whether the email exists — the UI
+ * must never reveal which addresses have accounts.
+ */
+export async function forgotPassword(
+  _prev: AuthFormState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = forgotPasswordSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  try {
+    const supabase = await createClient();
+    const requestHeaders = await headers();
+    const host =
+      requestHeaders.get("x-forwarded-host") ??
+      requestHeaders.get("host") ??
+      "localhost:3000";
+    const proto = requestHeaders.get("x-forwarded-proto") ?? "http";
+
+    await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+      redirectTo: `${proto}://${host}/auth/reset-password`,
+    });
+  } catch {
+    // Intentionally swallowed: revealing any failure (unknown email,
+    // missing mail provider, network) would leak information or confuse
+    // the user. The reset was "accepted" from the user's point of view.
+  }
+
+  return { ok: true, kind: "reset-sent" };
+}
+
+/**
+ * Completes a password reset. The reset link's session (established by the
+ * reset-password page exchanging its one-time code) is required; invalid or
+ * expired links fail with a session error and are reported as such.
+ *
+ * NOTE: uses `updateUser({ password })` (the current supabase-js API).
+ * Recovery sessions are always fresh (< 24h), so the "secure password
+ * change" nonce requirement never applies in this flow.
+ */
+export async function resetPassword(
+  _prev: AuthFormState,
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = resetPasswordSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data.newPassword,
+  });
+
+  if (error) {
+    if (
+      error instanceof AuthSessionMissingError ||
+      isSessionMissingError(error)
+    ) {
+      return { ok: false, message: INVALID_RESET_LINK };
+    }
+    return { ok: false, message: mapAuthError(error) };
+  }
+
+  return { ok: true, kind: "password-reset" };
+}
