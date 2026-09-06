@@ -59,7 +59,6 @@ async function rest(req, res, body, u, user) {
   const { plain, embeds } = parseSelect(table, select);
   const w = where.length ? " where " + where.join(" and ") : "";
   const prefer = req.headers.prefer ?? "";
-  const single = /return=representation/.test(prefer) || req.method === "GET";
   let sql;
   if (req.method === "GET") {
     if (/count=exact/.test(prefer) && req.headers.range === "0-0") sql = `select count(*)::int c from "${table}"${w}`;
@@ -108,7 +107,7 @@ http.createServer(async (req, res) => {
     const user = { id, email: j.email, aud: "authenticated", role: "authenticated", user_metadata: j.data ?? {}, app_metadata: {}, created_at: new Date().toISOString() };
     users.set(j.email, { ...user, password: j.password }); return send(200, session(user));
   }
-  if (u.pathname === "/auth/v1/token") { const x = users.get(j.email); if (!x || x.password !== j.password) return send(400, { error: "invalid_grant", error_description: "Invalid login credentials" }); const { password, ...user } = x; return send(200, session(user)); }
+  if (u.pathname === "/auth/v1/token") { const x = users.get(j.email); if (!x || x.password !== j.password) return send(400, { error: "invalid_grant", error_description: "Invalid login credentials" }); const user = { ...x }; delete user.password; return send(200, session(user)); }
   if (u.pathname === "/auth/v1/user") return authUser ? send(200, authUser) : send(401, { message: "invalid JWT" });
   if (u.pathname === "/auth/v1/logout") return send(204, {});
   return send(404, { message: "nf " + u.pathname });
