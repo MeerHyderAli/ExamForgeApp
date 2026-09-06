@@ -1,50 +1,23 @@
+import type { Tables } from "./database";
+
 /**
  * Academic hierarchy types.
  *
  * These define the shape of the VTU academic data model
  * (scheme → branch → semester → subject → module) as stored in Supabase
- * and consumed by API responses and the UI.
+ * and consumed by API responses and the UI. They are derived from the
+ * generated `Database` type in `./database` (single source of truth).
  *
- * The DATA lives in the database (seeded in Phase 3) — never hardcode
+ * The DATA lives in the database (seeded in
+ * `supabase/migrations/*_seed_academic_data.sql`) — never hardcode
  * academic data in React components.
  */
 
-export interface Scheme {
-  id: string;
-  name: string;
-  year: number;
-  created_at: string;
-}
-
-export interface Branch {
-  id: string;
-  name: string;
-  code: string;
-  created_at: string;
-}
-
-export interface Semester {
-  id: string;
-  number: number;
-  branch_id: string;
-  scheme_id: string;
-}
-
-export interface Subject {
-  id: string;
-  name: string;
-  code: string;
-  branch_id: string;
-  semester_id: string;
-  scheme_id: string;
-}
-
-export interface Module {
-  id: string;
-  name: string;
-  number: number;
-  subject_id: string;
-}
+export type Scheme = Tables<"schemes">;
+export type Branch = Tables<"branches">;
+export type Semester = Tables<"semesters">;
+export type Subject = Tables<"subjects">;
+export type Module = Tables<"modules">;
 
 /** A subject together with its modules, for selection UIs. */
 export interface SubjectWithModules extends Subject {

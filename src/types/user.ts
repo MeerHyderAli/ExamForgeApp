@@ -1,20 +1,18 @@
 import type { Branch, Scheme, Semester } from "./academic";
+import type { Tables, TablesUpdate } from "./database";
 
 /**
  * User profile types, mirroring the `profiles` table and related
  * academic data.
  */
 
-export interface Profile {
-  id: string;
-  full_name: string | null;
-  email: string;
-  scheme_id: string | null;
-  branch_id: string | null;
-  semester_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
+export type Profile = Tables<"profiles">;
+
+/** Columns a user may change through the API (matches the column-level grant). */
+export type ProfileUpdate = Pick<
+  TablesUpdate<"profiles">,
+  "full_name" | "scheme_id" | "branch_id" | "semester_id" | "onboarding_completed"
+>;
 
 /** Academic context joined onto a profile (scheme/branch/semester). */
 export interface AcademicProfile {
@@ -30,6 +28,9 @@ export type ProfileWithAcademics = Profile & {
 /**
  * Onboarding is complete once the student has set a full name and a
  * full academic selection (scheme, branch, semester).
+ *
+ * The database enforces the same rule: `onboarding_completed` can only be
+ * `true` when all four fields are set.
  */
 export function isProfileComplete(profile: Profile): boolean {
   return Boolean(

@@ -69,6 +69,7 @@ npm run build   # production build
 npm run start   # serve the production build
 npm run lint    # ESLint
 npx tsc --noEmit  # type check
+npm run db:test   # run database migrations + RLS tests offline
 ```
 
 ## Project structure
@@ -89,6 +90,7 @@ src/
 ├── hooks/                  # Shared React hooks
 ├── lib/
 │   ├── supabase/           # Supabase clients (browser / server / admin)
+│   ├── data/               # Data access layer (academic, profiles, answers, quizzes, saved-answers)
 │   ├── ai/                 # AI Provider Abstraction Layer
 │   │   ├── config.ts       # Centralized, Zod-validated AI configuration
 │   │   ├── providers/      # Provider adapters (Phase 6)
@@ -97,7 +99,10 @@ src/
 │   ├── constants.ts        # App identity constants
 │   └── utils.ts            # cn() and shared utilities
 └── types/                  # Shared domain types (academic model, user,
-                            # answers, quizzes)
+                            # answers, quizzes) derived from types/database.ts
+supabase/
+├── migrations/             # SQL migrations: schema, RLS policies, seed data
+└── tests/run.mjs           # Offline migration + RLS tests (npm run db:test)
 ```
 
 ## Architecture notes
@@ -114,6 +119,15 @@ src/
     page's one-time code exchange, per Supabase's recommended PKCE flow).
   - Raw Supabase errors are never shown — mapped to friendly messages in
     `src/features/auth/errors.ts`.
+- **Database** — Supabase PostgreSQL, fully defined by SQL migrations in
+  `supabase/migrations/` (see [`supabase/README.md`](supabase/README.md)):
+  - Academic hierarchy `schemes → branches → semesters → subjects → modules`
+    is public read-only reference data; student tables (`profiles`,
+    `generated_answers`, `quizzes`, `quiz_attempts`, `saved_answers`) are
+    isolated per user with Row Level Security.
+  - Profiles are created automatically by a database trigger on signup.
+  - `src/types/database.ts` is the single source of truth for table types;
+    all Supabase queries live in `src/lib/data/` (never in UI components).
 - **AI provider abstraction** — the app talks to a common AI interface;
   concrete providers are adapters selected at runtime from
   `AI_PROVIDER` (see `src/lib/ai/config.ts`). Frontend components never
@@ -130,7 +144,7 @@ src/
 
 - [x] **Phase 1** — Project foundation (framework, design system, structure)
 - [x] **Phase 2** — Authentication (Supabase Auth)
-- [ ] **Phase 3** — Database architecture (schema, RLS, seed data)
+- [x] **Phase 3** — Database architecture (schema, RLS, seed data)
 - [ ] **Phase 4** — Student onboarding
 - [ ] **Phase 5** — Dashboard
 - [ ] **Phase 6** — AI infrastructure (provider abstraction)

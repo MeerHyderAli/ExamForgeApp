@@ -2,30 +2,21 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md).
 
-## Session state (as of Phase 2 completion)
+## Session state (as of Phase 3 completion)
 
-- **Branch:** `arena/01a0751e-examforgeapp`
-- **Commits:** `4d7dbd6` (Phase 1), `859dc90` (Phase 2)
-- **Phase 1** PR was merged (or closed) by the user; **Phase 2 commit may
-  still be local-only** — if a new session starts on a fresh workspace,
-  apply the patch file in the workspace root:
-  - `0001-Phase-2-Supabase-authentication.patch` (Phase 2 only — use when
-    `main` already contains Phase 1)
-  - `phase1-2-full.patch` (both phases — use when `main` is still at the
-    initial commit)
-  - Apply with `git am <file>` on the session branch, then push + PR.
-- If the workspace persisted, the branch already has both commits — just
-  push it (or cherry-pick `859dc90` onto the new session's branch if the
-  platform assigns a different session branch).
+- **Branch:** `arena/01a0754c-examforgeapp` (Phase 2 = PR #2, Phase 3 on
+  top). Phase 1 is merged in `main` (PR #1).
+- All work is pushed to GitHub — no local-only patches.
 
 ## Phase status
 
 | Phase | Status |
 | --- | --- |
 | 1 — Foundation | ✅ Merged (PR #1) |
-| 2 — Authentication | ✅ Committed (`859dc90`), pending push/PR |
-| 3 — Database architecture | ⬜ Next |
-| 4–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 2 — Authentication | ✅ PR #2 |
+| 3 — Database architecture | ✅ Done (same branch) |
+| 4 — Student onboarding | ⬜ Next |
+| 5–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -55,8 +46,30 @@
     Zod-validated. `mock` needs no key (offline dev).
   - `providers/`, `prompts/`, `schemas/` are placeholder folders.
 - **Supabase clients:** `src/lib/supabase/{client,server,admin}.ts`
-  (browser / server / service-role, `server-only` guarded). Do not create
-  duplicate clients.
+  (browser / server / service-role, `server-only` guarded), all typed with
+  `Database` from `src/types/database.ts`. Do not create duplicate clients.
+- **Database (Phase 3):** everything is in `supabase/migrations/` — see
+  `supabase/README.md`. Key decisions:
+  - Academic tables are read-only for users (RLS + no write grants);
+    manage them via migrations / service role. Retire with `is_active=false`,
+    never delete (student FKs are `ON DELETE RESTRICT`).
+  - `profiles` rows are created by the `on_auth_user_created` trigger
+    (full_name from user metadata). Users can UPDATE only `full_name`,
+    `scheme_id`, `branch_id`, `semester_id`, `onboarding_completed`
+    (column-level grant); `onboarding_completed=true` requires all four
+    academic/name fields (CHECK) and the semester must belong to the chosen
+    scheme+branch (composite FK).
+  - Composite FKs also guarantee `module ∈ subject` for answers/quizzes.
+  - `marks ∈ {2,5,10}`, `mode ∈ {exam,learn}`, `difficulty ∈ {easy,medium,hard}`
+    are CHECK constraints (mirrored by the const arrays in `src/types/`).
+  - Data access: `src/lib/data/*` (server-only; pass in a client). UI never
+    calls `supabase.from()` directly.
+  - Verify with `npm run db:test` (PGlite, offline — needs
+    `npm i --no-save @electric-sql/pglite` once).
+  - Phase 4 must: after login, if `profile.onboarding_completed` is false
+    send the user to `/onboarding`; the form reads schemes/branches/
+    semesters via `src/lib/data/academic.ts` and saves via
+    `updateProfile()`.
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the
@@ -74,7 +87,8 @@
   `src/app/error.tsx`) until env vars are set.
 - User must fill `.env.local` from `.env.example` with their Supabase
   project values (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`;
-  `SUPABASE_SERVICE_ROLE_KEY` needed from Phase 3 for seeding).
+  `SUPABASE_SERVICE_ROLE_KEY` only for trusted admin jobs) and apply the
+  migrations with `npx supabase db push` (or paste them into the SQL editor).
 
 ## Verification standard per phase (from the spec)
 

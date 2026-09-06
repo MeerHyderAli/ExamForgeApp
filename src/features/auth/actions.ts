@@ -49,8 +49,10 @@ function toFieldErrors(error: z.ZodError): FieldErrors {
 }
 
 /**
- * Creates a new account. The full name is stored in the Supabase user's
- * metadata (the dedicated profiles table arrives in Phase 3).
+ * Creates a new account. The full name is passed as user metadata; the
+ * database trigger `on_auth_user_created` copies it into the new user's
+ * `profiles` row (see supabase/migrations), so the app never inserts
+ * profiles itself.
  *
  * Returns "email-confirmation" when the Supabase project requires email
  * confirmation (the default), or "authenticated" when a session was issued
