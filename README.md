@@ -1,2 +1,130 @@
-# ExamForgeApp
-ExamForge AI – AI Study Platform for VTU Students  The application is an AI-powered study assistant specifically designed for Visvesvaraya Technological University (VTU) engineering students.
+# VTU Prep AI
+
+**Your AI-powered VTU exam preparation companion.**
+
+An AI-powered study platform for Visvesvaraya Technological University (VTU)
+engineering students. It generates exam-ready answers sized to the marks (2 /
+5 / 10), explains difficult concepts in beginner-friendly language, and builds
+personalized AI quizzes — all aligned to the student's scheme, branch,
+semester, subject, and module.
+
+> Project codename: **ExamForge AI**.
+
+## Tech stack
+
+| Layer              | Technology                                        |
+| ------------------ | ------------------------------------------------- |
+| Framework          | [Next.js 16](https://nextjs.org) (App Router)     |
+| Language           | TypeScript (strict)                               |
+| Styling            | Tailwind CSS v4 + [shadcn/ui](https://ui.shadcn.com) |
+| Database / Auth    | Supabase (PostgreSQL + Auth, RLS)                 |
+| AI                 | Provider-agnostic abstraction layer (Gemini / Groq / OpenRouter / mock) |
+| Validation         | Zod                                               |
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20.9+ (developed on Node 22)
+- npm 10+
+
+### 1. Install dependencies
+
+```bash
+npm install
+```
+
+### 2. Configure environment variables
+
+```bash
+cp .env.example .env.local
+```
+
+Then fill in the values in `.env.local`:
+
+- **Supabase** — `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  (and `SUPABASE_SERVICE_ROLE_KEY` for server-side admin operations). These
+  come from your Supabase project → Settings → API.
+- **AI provider** — set `AI_PROVIDER` to the provider you want to use
+  (`gemini`, `groq`, `openrouter`, or `mock`) and configure **only that
+  provider's** API key. `mock` requires no key and works fully offline for
+  local development.
+
+> Only one AI provider key is required at a time. Switching providers later
+> is an environment change (`AI_PROVIDER=...` + the new key) — no code
+> changes in the UI, database, or business logic.
+
+### 3. Run the development server
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### Other scripts
+
+```bash
+npm run build   # production build
+npm run start   # serve the production build
+npm run lint    # ESLint
+npx tsc --noEmit  # type check
+```
+
+## Project structure
+
+```
+src/
+├── app/                    # Next.js App Router (routes, root layout)
+│   ├── layout.tsx          # Root layout (fonts, metadata, theme)
+│   ├── page.tsx            # Home page (temporary placeholder)
+│   └── globals.css         # Tailwind v4 + shadcn/ui theme tokens
+├── components/
+│   ├── ui/                 # shadcn/ui primitives (button, card, input, …)
+│   ├── layout/             # App shell: header, navigation, footer
+│   ├── dashboard/          # Dashboard widgets
+│   ├── study/              # Answer-generation UI (Ask AI)
+│   └── quiz/               # Quiz UI
+├── features/               # Feature-level logic (auth, answers, quiz, profile)
+├── hooks/                  # Shared React hooks
+├── lib/
+│   ├── supabase/           # Supabase clients (browser / server / admin)
+│   ├── ai/                 # AI Provider Abstraction Layer
+│   │   ├── config.ts       # Centralized, Zod-validated AI configuration
+│   │   ├── providers/      # Provider adapters (Phase 6)
+│   │   ├── prompts/        # Prompt builders (Phase 6)
+│   │   └── schemas/        # Zod response validation (Phase 6)
+│   ├── constants.ts        # App identity constants
+│   └── utils.ts            # cn() and shared utilities
+└── types/                  # Shared domain types (academic model, user,
+                            # answers, quizzes)
+```
+
+## Architecture notes
+
+- **AI provider abstraction** — the app talks to a common AI interface;
+  concrete providers are adapters selected at runtime from
+  `AI_PROVIDER` (see `src/lib/ai/config.ts`). Frontend components never
+  call an AI provider directly; all AI work happens in server-side API
+  routes behind the abstraction layer.
+- **Security** — Supabase Row Level Security scopes every user's data to
+  themselves. AI provider keys and the Supabase service role key are
+  server-side only (`server-only` imports enforce this at build time).
+- **No academic data in components** — schemes, branches, semesters,
+  subjects, and modules are database records (seeded in a later phase);
+  the UI only consumes them through typed API responses.
+
+## Roadmap (build phases)
+
+- [x] **Phase 1** — Project foundation (framework, design system, structure)
+- [ ] **Phase 2** — Authentication (Supabase Auth)
+- [ ] **Phase 3** — Database architecture (schema, RLS, seed data)
+- [ ] **Phase 4** — Student onboarding
+- [ ] **Phase 5** — Dashboard
+- [ ] **Phase 6** — AI infrastructure (provider abstraction)
+- [ ] **Phase 7** — AI answer generator (`/ask`)
+- [ ] **Phase 8** — Quiz generator
+- [ ] **Phase 9** — Saved answers
+- [ ] **Phase 10** — Error handling & polish
+- [ ] **Phase 11** — Testing
+- [ ] **Phase 12** — Deployment
