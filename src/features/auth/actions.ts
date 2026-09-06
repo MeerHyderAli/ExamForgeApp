@@ -5,9 +5,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { postAuthDestination } from "@/features/profile/guards";
 import { createClient } from "@/lib/supabase/server";
 
 import { isSessionMissingError, mapAuthError } from "./errors";
+import { safeRedirectPath } from "./redirects";
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -26,13 +28,30 @@ import {
 
 export type AuthActionState =
   | { ok: false; message?: string; fieldErrors?: FieldErrors }
-  | { ok: true; kind: "authenticated" }
+  | { ok: true; kind: "authenticated"; redirectTo: string }
   | { ok: true; kind: "email-confirmation"; email: string }
   | { ok: true; kind: "reset-sent" }
   | { ok: true; kind: "password-reset" };
 
 /** State shape consumed by client forms via `useActionState` (null initially). */
 export type AuthFormState = AuthActionState | null;
+
+/**
+ * Decides where a newly authenticated user should land.
+ *
+ * Onboarding always wins: a user who hasn't completed their academic
+ * profile goes to /onboarding regardless of `next` (the app routes would
+ * bounce them there anyway). Otherwise honour a validated `next`, falling
+ * back to the dashboard. Only ever returns same-origin relative paths.
+ */
+async function resolvePostAuthRedirect(
+  userId: string,
+  next: FormDataEntryValue | null
+): Promise<string> {
+  const destination = await postAuthDestination(userId);
+  if (destination === "/onboarding") return destination;
+  return safeRedirectPath(typeof next === "string" ? next : undefined) ?? destination;
+}
 
 const INVALID_RESET_LINK =
   "This password reset link is invalid or has expired. Please request a new one.";
@@ -82,8 +101,11 @@ export async function signup(
     return { ok: false, message: mapAuthError(error) };
   }
 
-  if (data.session) {
-    return { ok: true, kind: "authenticated" };
+  if (data.session && data.user) {
+    // Brand-new account → the profile trigger just created an un-onboarded
+    // row, so this resolves to /onboarding.
+    const redirectTo = await resolvePostAuthRedirect(data.user.id, null);
+    return { ok: true, kind: "authenticated", redirectTo };
   }
 
   return { ok: true, kind: "email-confirmation", email: parsed.data.email };
@@ -100,7 +122,7 @@ export async function login(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
   });
@@ -109,7 +131,8 @@ export async function login(
     return { ok: false, message: mapAuthError(error) };
   }
 
-  return { ok: true, kind: "authenticated" };
+  const redirectTo = await resolvePostAuthRedirect(data.user.id, formData.get("next"));
+  return { ok: true, kind: "authenticated", redirectTo };
 }
 
 /** Signs the user out, clears the session cookie, and returns to the landing page. */

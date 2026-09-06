@@ -30,9 +30,9 @@ export function LoginForm({ next }: { next?: string }) {
   // Navigate after a successful sign-in (session cookie is set by the action).
   useEffect(() => {
     if (state?.ok && state.kind === "authenticated") {
-      router.push(next ?? "/dashboard");
+      router.push(state.redirectTo);
     }
-  }, [state, next, router]);
+  }, [state, router]);
 
   const fieldErrors: FieldErrors =
     state && !state.ok ? state.fieldErrors ?? {} : {};
@@ -54,6 +54,7 @@ export function LoginForm({ next }: { next?: string }) {
         ) : null}
 
         <form action={formAction} className="space-y-4" noValidate>
+          {next ? <input type="hidden" name="next" value={next} /> : null}
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input

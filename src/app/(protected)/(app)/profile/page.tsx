@@ -11,7 +11,7 @@ export default function ProfilePage() {
     <ComingSoonCard
       title="Profile & academic settings"
       description="Update your full name, VTU scheme, branch, and semester. These details keep every AI answer aligned with your syllabus."
-      phase="Arrives with Phase 4 & 9 — Profile"
+      phase="Arrives in Phase 9 — Profile"
     />
   );
 }

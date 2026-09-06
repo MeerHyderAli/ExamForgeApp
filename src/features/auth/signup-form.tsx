@@ -31,7 +31,7 @@ export function SignupForm() {
   // immediately — take the user straight to the dashboard.
   useEffect(() => {
     if (state?.ok && state.kind === "authenticated") {
-      router.push("/dashboard");
+      router.push(state.redirectTo);
     }
   }, [state, router]);
 

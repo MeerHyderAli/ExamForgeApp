@@ -3,6 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 
+import { postAuthDestination } from "@/features/profile/guards";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -29,8 +30,9 @@ export async function requireUser(): Promise<User> {
  * Server-side guard for guest-only routes (login, signup).
  *
  * Already-authenticated users are redirected away from the auth forms —
- * to `next` when a valid one was supplied (e.g. the page they were trying
- * to reach), otherwise to the dashboard.
+ * to /onboarding if their academic profile isn't complete, else to `next`
+ * when a valid one was supplied (e.g. the page they were trying to reach),
+ * otherwise to the dashboard.
  */
 export async function requireGuest(next?: string): Promise<void> {
   const supabase = await createClient();
@@ -39,6 +41,7 @@ export async function requireGuest(next?: string): Promise<void> {
   } = await supabase.auth.getUser();
 
   if (user) {
-    redirect(next ?? "/dashboard");
+    const destination = await postAuthDestination(user.id);
+    redirect(destination === "/onboarding" ? destination : (next ?? destination));
   }
 }

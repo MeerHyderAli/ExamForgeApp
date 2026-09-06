@@ -83,6 +83,7 @@ src/
 ├── components/
 │   ├── ui/                 # shadcn/ui primitives (button, card, input, …)
 │   ├── layout/             # App shell: header, navigation, footer
+│   ├── onboarding/         # Onboarding wizard (name → scheme → branch → semester)
 │   ├── dashboard/          # Dashboard widgets
 │   ├── study/              # Answer-generation UI (Ask AI)
 │   └── quiz/               # Quiz UI
@@ -145,7 +146,7 @@ supabase/
 - [x] **Phase 1** — Project foundation (framework, design system, structure)
 - [x] **Phase 2** — Authentication (Supabase Auth)
 - [x] **Phase 3** — Database architecture (schema, RLS, seed data)
-- [ ] **Phase 4** — Student onboarding
+- [x] **Phase 4** — Student onboarding
 - [ ] **Phase 5** — Dashboard
 - [ ] **Phase 6** — AI infrastructure (provider abstraction)
 - [ ] **Phase 7** — AI answer generator (`/ask`)

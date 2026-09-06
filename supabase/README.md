@@ -43,6 +43,17 @@ look like Supabase (`auth.users`, `auth.uid()`, `anon` / `authenticated` /
 profile creation, RLS isolation between users, read-only academic data,
 CHECK / UNIQUE / FK constraints, and cascade safety.
 
+## Running the app offline against the migrations
+
+```bash
+node supabase/tests/mock-supabase.mjs        # mock GoTrue + mini PostgREST on :54321
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=dev npm run dev
+```
+
+The mock runs the real migrations in PGlite and enforces RLS per request,
+so signup → onboarding → dashboard can be exercised end-to-end without a
+Supabase project. `SKIP_SEED=1` starts with empty academic tables.
+
 ## Adding academic data
 
 Append rows to the `VALUES` lists in `…_seed_academic_data.sql` (or create a

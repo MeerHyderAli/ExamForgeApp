@@ -2,10 +2,10 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md).
 
-## Session state (as of Phase 3 completion)
+## Session state (as of Phase 4 completion)
 
-- **Branch:** `arena/01a0754c-examforgeapp` (Phase 2 = PR #2, Phase 3 on
-  top). Phase 1 is merged in `main` (PR #1).
+- **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2, 3
+  and 4 as separate commits). Phase 1 is merged in `main` (PR #1).
 - All work is pushed to GitHub — no local-only patches.
 
 ## Phase status
@@ -15,8 +15,9 @@
 | 1 — Foundation | ✅ Merged (PR #1) |
 | 2 — Authentication | ✅ PR #2 |
 | 3 — Database architecture | ✅ Done (same branch) |
-| 4 — Student onboarding | ⬜ Next |
-| 5–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 4 — Student onboarding | ✅ Done (same branch) |
+| 5 — Dashboard | ⬜ Next |
+| 6–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -64,12 +65,34 @@
     are CHECK constraints (mirrored by the const arrays in `src/types/`).
   - Data access: `src/lib/data/*` (server-only; pass in a client). UI never
     calls `supabase.from()` directly.
-  - Verify with `npm run db:test` (PGlite, offline — needs
-    `npm i --no-save @electric-sql/pglite` once).
-  - Phase 4 must: after login, if `profile.onboarding_completed` is false
-    send the user to `/onboarding`; the form reads schemes/branches/
-    semesters via `src/lib/data/academic.ts` and saves via
-    `updateProfile()`.
+  - Verify with `npm run db:test` (PGlite, offline; devDependency).
+- **Onboarding (Phase 4):**
+  - Route groups: `src/app/(protected)/layout.tsx` = session required;
+    `src/app/(protected)/(app)/layout.tsx` = session + `onboarding_completed`
+    (dashboard, ask, quiz, saved, profile live there). `/onboarding` sits
+    directly under `(protected)`.
+  - Guards in `src/features/profile/guards.ts`: `requireOnboardedUser()`,
+    `requireOnboardingUser()`, `postAuthDestination()`. A missing profile
+    or DB error is treated as "not onboarded" (→ `/onboarding`, which then
+    shows an error banner rather than redirecting) so a DB outage never
+    loops or locks users out of auth pages.
+  - Login/signup actions return `redirectTo` computed server-side
+    (`/onboarding` wins over `?next=`); `requireGuest()` does the same.
+  - Wizard: `src/components/onboarding/onboarding-wizard.tsx` (client, in-
+    memory state, 5 steps) + `choice-list.tsx` (RadioGroup cards). Data via
+    server actions in `src/features/profile/actions.ts`
+    (`fetchSchemes/fetchBranches/fetchSemesters/completeOnboarding`) which
+    call `src/lib/data/*` with the user's session (RLS, no service role).
+    `completeOnboarding` re-checks semester ∈ (scheme, branch) server-side.
+  - New UI primitives: `components/ui/radio-group.tsx` (Radix),
+    `components/ui/progress.tsx` (no deps).
+  - Phase 5 should use `requireOnboardedUser()` + `getProfileWithAcademics()`
+    (already used by the placeholder dashboard) and `listGeneratedAnswers`
+    / `listQuizzes` from `src/lib/data`.
+  - `supabase/tests/mock-supabase.mjs` = mock GoTrue + mini PostgREST over
+    PGlite running the real migrations (RLS enforced). Run it, then
+    `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=x npm run dev`
+    for a fully offline end-to-end environment. `SKIP_SEED=1` for empty tables.
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the
