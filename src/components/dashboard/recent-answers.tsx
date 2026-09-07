@@ -28,9 +28,11 @@ export function RecentAnswers({ answers }: { answers: RecentAnswer[] | null }) {
                   {a.subject?.name ?? "Subject"}
                   {a.module ? ` · Module ${a.module.number}` : ""}
                 </span>
-                <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
-                  {a.marks} marks
-                </Badge>
+                {a.marks !== null && (
+                  <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
+                    {a.marks} marks
+                  </Badge>
+                )}
                 <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
                   {capitalize(a.mode)}
                 </Badge>

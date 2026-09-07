@@ -14,8 +14,9 @@ export type AnswerMarks = (typeof ANSWER_MARKS)[number];
 export const ANSWER_MODES = ["exam", "learn"] as const;
 export type AnswerMode = (typeof ANSWER_MODES)[number];
 
+/** Exam answers carry marks (2/5/10); learn answers carry `null`. */
 export type GeneratedAnswer = Omit<Tables<"generated_answers">, "marks" | "mode"> & {
-  marks: AnswerMarks;
+  marks: AnswerMarks | null;
   mode: AnswerMode;
 };
 
@@ -23,7 +24,7 @@ export type GeneratedAnswerInsert = Omit<
   TablesInsert<"generated_answers">,
   "id" | "created_at" | "marks" | "mode"
 > & {
-  marks: AnswerMarks;
+  marks: AnswerMarks | null;
   mode: AnswerMode;
 };
 

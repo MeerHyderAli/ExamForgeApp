@@ -43,13 +43,21 @@ const contextSchema = z.object({
   module: z.string().trim().min(1).max(200),
 });
 
-export const answerRequestSchema = z.object({
+const marksSchema = z.union(
+  ANSWER_MARKS.map((m) => z.literal(m)) as [z.ZodLiteral<2>, z.ZodLiteral<5>, z.ZodLiteral<10>]
+);
+
+const baseAnswerRequest = z.object({
   question: z.string().trim().min(5, "Question is too short").max(2000, "Question is too long"),
-  marks: z.union(ANSWER_MARKS.map((m) => z.literal(m)) as [z.ZodLiteral<2>, z.ZodLiteral<5>, z.ZodLiteral<10>]),
   mode: z.enum(ANSWER_MODES),
   context: contextSchema,
   extraContext: z.string().max(4000).optional(),
 });
+
+/** Exam answers are marks-calibrated: marks is mandatory. */
+export const examAnswerRequestSchema = baseAnswerRequest.extend({ mode: z.literal("exam"), marks: marksSchema });
+/** Learn answers are not: marks is stripped so it never reaches the prompt. */
+export const learnAnswerRequestSchema = baseAnswerRequest.extend({ mode: z.literal("learn") });
 
 export const quizRequestSchema = z.object({
   difficulty: z.enum(QUIZ_DIFFICULTIES),
@@ -78,7 +86,7 @@ export function generateExamAnswer(
   input: AnswerRequest,
   runtime: AiRuntime = getAiRuntime()
 ): Promise<AiResult<ExamAnswerResponse>> {
-  const req = validate(answerRequestSchema, { ...input, mode: "exam" });
+  const req = validate(examAnswerRequestSchema, { ...input, mode: "exam" });
   return runtime.execute({
     operation: "answer",
     messages: buildExamPrompt(req),
@@ -92,7 +100,9 @@ export function generateLearnAnswer(
   input: AnswerRequest,
   runtime: AiRuntime = getAiRuntime()
 ): Promise<AiResult<LearnAnswerResponse>> {
-  const req = validate(answerRequestSchema, { ...input, mode: "learn" });
+  const { marks: _ignored, ...rest } = input;
+  void _ignored;
+  const req = validate(learnAnswerRequestSchema, { ...rest, mode: "learn" });
   return runtime.execute({
     operation: "answer",
     messages: buildLearnPrompt(req),

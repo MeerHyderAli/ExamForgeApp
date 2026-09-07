@@ -89,6 +89,8 @@ src/
 │   ├── study/              # Answer-generation UI (Ask AI)
 │   └── quiz/               # Quiz UI
 ├── features/               # Feature-level logic (auth, answers, quiz, profile)
+│   └── answers/            # Ask AI: schemas, framework-free core (generate.ts),
+│                           # "use server" actions, integration tests
 ├── hooks/                  # Shared React hooks
 ├── lib/
 │   ├── supabase/           # Supabase clients (browser / server / admin)
@@ -112,6 +114,7 @@ supabase/
 ├── migrations/             # SQL migrations: schema, RLS policies, seed data
 └── tests/run.mjs           # Offline migration + RLS tests (npm run db:test)
 app/api/ai/test/route.ts    # Dev-only, authenticated AI smoke-test endpoint
+components/ask/             # Ask AI UI: form, answer view, safe Markdown renderer
 ```
 
 ## Architecture notes
@@ -157,7 +160,7 @@ app/api/ai/test/route.ts    # Dev-only, authenticated AI smoke-test endpoint
 - [x] **Phase 4** — Student onboarding
 - [x] **Phase 5** — Dashboard
 - [x] **Phase 6** — AI infrastructure (provider abstraction)
-- [ ] **Phase 7** — AI answer generator (`/ask`)
+- [x] **Phase 7** — AI answer generator (`/ask`)
 - [ ] **Phase 8** — Quiz generator
 - [ ] **Phase 9** — Saved answers
 - [ ] **Phase 10** — Error handling & polish

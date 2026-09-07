@@ -28,7 +28,8 @@ export interface AcademicContext {
 
 export interface AnswerRequest {
   question: string;
-  marks: AnswerMarks;
+  /** Required for exam mode; ignored (and may be omitted) for learn mode. */
+  marks?: AnswerMarks;
   mode: AnswerMode;
   context: AcademicContext;
   /** Extra hints (e.g. syllabus excerpt). Never user-identifying. */

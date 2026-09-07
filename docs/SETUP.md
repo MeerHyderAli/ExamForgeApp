@@ -156,10 +156,12 @@ AI_MAX_QUIZZES_PER_DAY=20
 Per-user daily caps (rolling 24 h) are tracked in the `ai_usage` table
 and enforced by Phase 7/8 server actions. Tune freely.
 
-### 2.5 Apply the `ai_usage` migration
-Phase 6 added `supabase/migrations/20260907000001_ai_usage.sql`. Run
-`npx supabase db push` again (same as 1.3). Verify: Table Editor shows
-`ai_usage` with RLS enabled.
+### 2.5 Apply the Phase 6/7 migrations
+Phase 6 added `20260907000001_ai_usage.sql`; Phase 7 added
+`20260907000002_generated_answers_marks_nullable.sql` (learn-mode answers
+store `marks = NULL`). Run `npx supabase db push` again (same as 1.3).
+Verify: Table Editor shows `ai_usage` with RLS enabled, and
+`generated_answers.marks` is nullable.
 
 ### 2.6 Smoke-test the AI stack (dev only)
 With `npm run dev` running and while **logged in** in the browser:
@@ -211,7 +213,8 @@ npx tsc --noEmit     # 0 errors
 npm run lint         # 0 problems
 npm run build        # succeeds
 npm run db:test      # 43 passed (offline; proves the migration files)
-npm run ai:test      # 38 passed (offline; AI chain / prompts / schemas)
+npm run ai:test      # 40 passed (offline; AI chain / prompts / schemas)
+npm run ask:test     # 20 passed (offline; Ask AI core against real migrations)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

@@ -295,7 +295,7 @@ export type Database = {
           module_id: string;
           question: string;
           answer: string;
-          marks: number;
+          marks: number | null;
           mode: string;
           created_at: string;
         };
@@ -306,7 +306,7 @@ export type Database = {
           module_id: string;
           question: string;
           answer: string;
-          marks: number;
+          marks?: number | null;
           mode: string;
           created_at?: string;
         };
@@ -317,7 +317,7 @@ export type Database = {
           module_id?: string;
           question?: string;
           answer?: string;
-          marks?: number;
+          marks?: number | null;
           mode?: string;
           created_at?: string;
         };

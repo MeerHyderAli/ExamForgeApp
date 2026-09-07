@@ -30,7 +30,7 @@ describe("prompt builders", () => {
   });
 
   it("learn prompt focuses on fundamentals, examples, steps", () => {
-    const p = buildLearnPrompt({ ...base, marks: 5, mode: "learn" });
+    const p = buildLearnPrompt({ ...base, mode: "learn" });
     assert.match(p.system, /fundamentals/i);
     assert.match(p.system, /step by step/i);
     assert.match(p.system, /examples/i);
@@ -94,7 +94,7 @@ describe("mock provider", () => {
   it("produces schema-valid exam, learn and quiz payloads from real prompts", async () => {
     const exam = await mock.complete({ messages: buildExamPrompt({ ...base, marks: 5, mode: "exam" }), json: true, signal });
     assert.ok(examAnswerResponseSchema.safeParse(JSON.parse(exam.text)).success);
-    const learn = await mock.complete({ messages: buildLearnPrompt({ ...base, marks: 5, mode: "learn" }), json: true, signal });
+    const learn = await mock.complete({ messages: buildLearnPrompt({ ...base, mode: "learn" }), json: true, signal });
     assert.ok(learnAnswerResponseSchema.safeParse(JSON.parse(learn.text)).success);
     const quiz = await mock.complete({ messages: buildQuizPrompt({ difficulty: "easy", questionCount: 10, context: ctx }), json: true, signal });
     assert.ok(quizResponseSchemaFor(10).safeParse(JSON.parse(quiz.text)).success);

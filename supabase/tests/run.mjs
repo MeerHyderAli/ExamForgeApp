@@ -292,6 +292,15 @@ await ok("invalid marks rejected", async () => {
   await as(alice.id, () => rejects(
     `insert into public.generated_answers (user_id, subject_id, module_id, question, answer, marks, mode)
      values ($1,$2,$3,'q','a',7,'exam')`, /generated_answers_marks_valid/, [alice.id, python.id, pyMod1.id]));
+  await as(alice.id, () => rejects(
+    `insert into public.generated_answers (user_id, subject_id, module_id, question, answer, marks, mode)
+     values ($1,$2,$3,'q','a',null,'exam')`, /generated_answers_marks_valid/, [alice.id, python.id, pyMod1.id]));
+  await as(alice.id, () => rejects(
+    `insert into public.generated_answers (user_id, subject_id, module_id, question, answer, marks, mode)
+     values ($1,$2,$3,'q','a',5,'learn')`, /generated_answers_marks_valid/, [alice.id, python.id, pyMod1.id]));
+  await asCommit(alice.id, () => q(
+    `insert into public.generated_answers (user_id, subject_id, module_id, question, answer, marks, mode)
+     values ($1,$2,$3,'learn q','a',null,'learn')`, [alice.id, python.id, pyMod1.id]));
 });
 await ok("invalid mode rejected", async () => {
   await as(alice.id, () => rejects(

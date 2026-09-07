@@ -9,7 +9,7 @@ import { DataError, type DbClient } from "./types";
  * AI generation itself arrives in Phase 7 — this layer just persists results.
  */
 
-function asGeneratedAnswer<T extends { marks: number; mode: string }>(row: T) {
+function asGeneratedAnswer<T extends { marks: number | null; mode: string }>(row: T) {
   // marks / mode are constrained by the database CHECKs; narrow the types.
   return row as unknown as Omit<T, "marks" | "mode"> & GeneratedAnswer;
 }
@@ -78,7 +78,7 @@ export async function countGeneratedAnswersSince(
 export interface RecentAnswer {
   id: string;
   question: string;
-  marks: number;
+  marks: number | null;
   mode: string;
   created_at: string;
   subject: { id: string; name: string; code: string | null } | null;

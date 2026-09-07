@@ -29,7 +29,7 @@ export const EXAM_SYSTEM_PROMPT = [
   "- Use simple but academically appropriate English.",
 ].join("\n");
 
-export function buildExamPrompt(req: AnswerRequest): PromptMessages {
+export function buildExamPrompt(req: AnswerRequest & { marks: AnswerMarks }): PromptMessages {
   const user = [
     "ACADEMIC CONTEXT:",
     formatContext(req.context),

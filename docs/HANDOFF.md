@@ -2,7 +2,7 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (as of Phase 6 completion)
+## Session state (as of Phase 7 completion)
 
 - **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2–5
   as separate commits). Phase 1 is merged in `main` (PR #1).
@@ -18,8 +18,9 @@
 | 4 — Student onboarding | ✅ Done (same branch) |
 | 5 — Dashboard | ✅ Done (same branch) |
 | 6 — AI infrastructure | ✅ Done (same branch) |
-| 7 — AI answer generator | ⬜ Next |
-| 8–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 7 — Ask AI (`/ask`) | ✅ Done (same branch) |
+| 8 — Quiz generator | ⬜ Next |
+| 9–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -71,6 +72,29 @@
   - Dev smoke test: `GET/POST /api/ai/test` (404 in prod, 401 logged out).
   - Tests: `npm run ai:test` (node:test via tsx, offline, scripted
     providers). Live provider calls were NOT exercised in the sandbox.
+- **Ask AI (Phase 7)** — reference implementation for Phase 8 (quiz):
+  - `src/features/answers/generate.ts` is the framework-free core
+    (`generateAnswerForUser(ctx, raw)`): Zod → academic integrity
+    (subject must match profile scheme/branch/semester + `is_active`;
+    module must belong to subject) → `checkAiUsage` → `generateAnswer`
+    (Phase 6) → `createGeneratedAnswer` → `recordAiUsage`. `actions.ts` is
+    the thin `"use server"` wrapper (`requireOnboardedUser` + cookie client
+    + `revalidatePath("/dashboard")`). Copy this split for quizzes.
+  - Usage is recorded AFTER a successful generation (provider failures are
+    free). Persist failure still returns the answer with `persisted:false`.
+  - Errors cross to the client only as `AskErrorCode` + safe message
+    (`src/features/answers/errors.ts`); never provider names / SQL.
+  - Learn-mode answers store `marks = NULL` (migration
+    `20260907000002`); `GeneratedAnswer.marks` is `AnswerMarks | null`.
+  - UI: `src/components/ask/{ask-form,answer-view,markdown,native-select}.tsx`.
+    `Markdown` uses react-markdown + remark-gfm with `skipHtml` (no raw
+    HTML, no images, http(s)/mailto links only).
+  - Bookmarks: `toggleSavedAnswerAction` (idempotent via unique
+    constraint). `/saved` is still a placeholder, so the "View saved
+    answers" link is hidden (`savedPageAvailable={false}` in `ask/page.tsx`)
+    — flip it in Phase 9.
+  - Tests: `npm run ask:test` spawns the mock Supabase (real migrations)
+    and runs the core with a scripted provider (20 tests).
 - **Supabase clients:** `src/lib/supabase/{client,server,admin}.ts`
   (browser / server / service-role, `server-only` guarded), all typed with
   `Database` from `src/types/database.ts`. Do not create duplicate clients.
