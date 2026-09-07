@@ -5,40 +5,63 @@ import { Button } from "@/components/ui/button";
 import { logout } from "@/features/auth/actions";
 import { APP_NAME } from "@/lib/constants";
 
-/**
- * App shell header for authenticated (protected) routes.
- *
- * Server component: the logout button is a plain form wrapping the
- * `logout` server action — no client JavaScript required.
- */
-export function AppHeader({ email }: { email: string }) {
-  return (
-    <header className="border-b">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-        <Link
-          href="/dashboard"
-          className="flex items-center gap-2 font-semibold tracking-tight"
-        >
-          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <GraduationCap className="size-4" aria-hidden="true" />
-          </span>
-          {APP_NAME}
-        </Link>
+import { AppNav, MobileTabBar } from "./app-nav";
+import { UserMenu } from "./user-menu";
 
-        <div className="flex items-center gap-3">
-          <span
-            className="hidden max-w-52 truncate text-sm text-muted-foreground sm:block"
-            title={email}
+/**
+ * App shell header for authenticated routes.
+ *
+ * - `showNav` (default true): primary navigation + user menu. Pass `false`
+ *   during onboarding, where the app isn't reachable yet — only a Sign out
+ *   button is shown.
+ */
+export function AppHeader({
+  email,
+  name = null,
+  showNav = true,
+}: {
+  email: string;
+  name?: string | null;
+  showNav?: boolean;
+}) {
+  return (
+    <>
+      <header className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-40 border-b backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <Link
+            href={showNav ? "/dashboard" : "/"}
+            className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"
           >
-            {email}
-          </span>
-          <form action={logout}>
-            <Button variant="outline" size="sm">
-              Sign out
-            </Button>
-          </form>
+            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <GraduationCap className="size-4" aria-hidden="true" />
+            </span>
+            <span className="hidden sm:inline">{APP_NAME}</span>
+          </Link>
+
+          {showNav ? <AppNav /> : null}
+
+          <div className="flex items-center gap-3">
+            {showNav ? (
+              <UserMenu name={name} email={email} />
+            ) : (
+              <>
+                <span
+                  className="hidden max-w-52 truncate text-sm text-muted-foreground sm:block"
+                  title={email}
+                >
+                  {email}
+                </span>
+                <form action={logout}>
+                  <Button variant="outline" size="sm">
+                    Sign out
+                  </Button>
+                </form>
+              </>
+            )}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      {showNav ? <MobileTabBar /> : null}
+    </>
   );
 }

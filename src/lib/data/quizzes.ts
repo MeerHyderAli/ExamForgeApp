@@ -121,3 +121,57 @@ export async function listQuizAttempts(
   if (error) throw new DataError(error.message, error.code);
   return data.map(asAttempt);
 }
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+/** Quiz metadata for lists — no question payload. */
+export interface RecentQuiz {
+  id: string;
+  difficulty: string;
+  question_count: number;
+  created_at: string;
+  subject: { id: string; name: string; code: string | null } | null;
+  module: { id: string; name: string; number: number } | null;
+  /** Best completed attempt, if any. */
+  best_attempt: { score: number; total_questions: number; completed_at: string } | null;
+}
+
+/**
+ * Most recent quizzes with subject/module labels and the best completed
+ * attempt. One query (attempts are embedded), no quiz_data payload.
+ */
+export async function listRecentQuizzes(
+  db: DbClient,
+  params: { userId: string; limit?: number }
+): Promise<RecentQuiz[]> {
+  const { data, error } = await db
+    .from("quizzes")
+    .select(
+      "id, difficulty, question_count, created_at, subject:subjects(id, name, code), module:modules(id, name, number), quiz_attempts(score, total_questions, completed_at)"
+    )
+    .eq("user_id", params.userId)
+    .order("created_at", { ascending: false })
+    .limit(params.limit ?? 5);
+  if (error) throw new DataError(error.message, error.code);
+
+  return data.map(({ quiz_attempts, ...quiz }) => {
+    const completed = quiz_attempts.filter(
+      (a): a is typeof a & { completed_at: string } => a.completed_at !== null
+    );
+    const best = completed.sort((a, b) => b.score - a.score)[0] ?? null;
+    return { ...quiz, best_attempt: best };
+  });
+}
+
+/** Number of quizzes the user has completed at least once. */
+export async function countCompletedQuizzes(db: DbClient, userId: string): Promise<number> {
+  const { data, error } = await db
+    .from("quiz_attempts")
+    .select("quiz_id")
+    .eq("user_id", userId)
+    .not("completed_at", "is", null);
+  if (error) throw new DataError(error.message, error.code);
+  return new Set(data.map((r) => r.quiz_id)).size;
+}

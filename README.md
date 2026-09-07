@@ -82,8 +82,9 @@ src/
 │   └── globals.css         # Tailwind v4 + shadcn/ui theme tokens
 ├── components/
 │   ├── ui/                 # shadcn/ui primitives (button, card, input, …)
-│   ├── layout/             # App shell: header, navigation, footer
+│   ├── layout/             # App shell: header, primary nav, mobile tab bar, user menu
 │   ├── onboarding/         # Onboarding wizard (name → scheme → branch → semester)
+│   ├── dashboard/          # Dashboard widgets (welcome, quick actions, stats, activity)
 │   ├── dashboard/          # Dashboard widgets
 │   ├── study/              # Answer-generation UI (Ask AI)
 │   └── quiz/               # Quiz UI
@@ -147,7 +148,7 @@ supabase/
 - [x] **Phase 2** — Authentication (Supabase Auth)
 - [x] **Phase 3** — Database architecture (schema, RLS, seed data)
 - [x] **Phase 4** — Student onboarding
-- [ ] **Phase 5** — Dashboard
+- [x] **Phase 5** — Dashboard
 - [ ] **Phase 6** — AI infrastructure (provider abstraction)
 - [ ] **Phase 7** — AI answer generator (`/ask`)
 - [ ] **Phase 8** — Quiz generator

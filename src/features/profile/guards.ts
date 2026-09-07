@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 
@@ -28,7 +29,11 @@ export type ProfileLookup =
   | { status: "missing" }
   | { status: "error" };
 
-export async function loadProfile(userId: string): Promise<ProfileLookup> {
+/**
+ * Memoised per request (React `cache`), so the layout guard, the page, and
+ * the header share ONE profile query instead of each issuing their own.
+ */
+export const loadProfile = cache(async (userId: string): Promise<ProfileLookup> => {
   try {
     const supabase = await createClient();
     const profile = await getProfile(supabase, userId);
@@ -36,7 +41,7 @@ export async function loadProfile(userId: string): Promise<ProfileLookup> {
   } catch {
     return { status: "error" };
   }
-}
+});
 
 /** For app routes: authenticated AND onboarded, else → /onboarding. */
 export async function requireOnboardedUser(): Promise<{

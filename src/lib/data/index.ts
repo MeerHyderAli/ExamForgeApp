@@ -10,6 +10,7 @@
  */
 export * from "./academic";
 export * from "./answers";
+export * from "./dashboard";
 export * from "./profiles";
 export * from "./quizzes";
 export * from "./saved-answers";

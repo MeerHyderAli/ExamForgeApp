@@ -9,9 +9,9 @@ export const metadata: Metadata = {
 export default function ProfilePage() {
   return (
     <ComingSoonCard
-      title="Profile & academic settings"
-      description="Update your full name, VTU scheme, branch, and semester. These details keep every AI answer aligned with your syllabus."
-      phase="Arrives in Phase 9 — Profile"
+      title="Profile"
+      description="Profile management will be expanded in a future phase. Your academic details from onboarding are already in use across the app."
+      phase="Coming soon — Phase 9"
     />
   );
 }

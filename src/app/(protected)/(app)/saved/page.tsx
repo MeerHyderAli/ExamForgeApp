@@ -10,8 +10,8 @@ export default function SavedPage() {
   return (
     <ComingSoonCard
       title="Saved Answers"
-      description="All the AI answers you save will live here — searchable, organized by subject and module, ready for revision."
-      phase="Arrives in Phase 9 — Saved Answers"
+      description="Your saved study materials will appear here. Save important answers to access them later."
+      phase="Coming soon — Phase 9"
     />
   );
 }

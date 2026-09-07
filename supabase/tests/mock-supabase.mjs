@@ -26,8 +26,14 @@ const tok = () => Math.random().toString(36).slice(2) + Math.random().toString(3
 const session = (u) => { const t = tok(); sessions.set(t, u); return { access_token: t, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: tok(), user: u }; };
 
 // --- tiny PostgREST -------------------------------------------------------
-const EMB = { // table -> { alias -> [table, fkcol] }
+// table -> { alias -> [table, fkcol] }            (many-to-one: row[fk] = child.id)
+// table -> { alias -> [table, "<-", fkcol] }      (one-to-many: child[fk] = row.id)
+const EMB = {
   profiles: { scheme: ["schemes", "scheme_id"], branch: ["branches", "branch_id"], semester: ["semesters", "semester_id"], schemes: ["schemes", "scheme_id"], branches: ["branches", "branch_id"], semesters: ["semesters", "semester_id"] },
+  generated_answers: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
+  quizzes: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], quiz_attempts: ["quiz_attempts", "<-", "quiz_id"] },
+  subjects: { modules: ["modules", "<-", "subject_id"] },
+  saved_answers: { generated_answer: ["generated_answers", "generated_answer_id"], generated_answers: ["generated_answers", "generated_answer_id"] },
 };
 function parseSelect(table, sel) {
   const cols = [], embeds = [];
@@ -37,10 +43,13 @@ function parseSelect(table, sel) {
   const plain = [];
   for (const c of cols) {
     const m = c.match(/^(?:(\w+):)?(\w+)(?:!\w+)?\((.*)\)$/);
-    if (m) { const alias = m[1] ?? m[2]; const [t, fk] = (EMB[table] ?? {})[m[2]] ?? [m[2], null]; embeds.push({ alias, table: t, fk }); }
+    if (m) { const alias = m[1] ?? m[2]; const spec = (EMB[table] ?? {})[m[2]] ?? [m[2], null]; const reverse = spec[1] === "<-"; embeds.push({ alias, table: spec[0], fk: reverse ? spec[2] : spec[1], reverse, cols: m[3].trim() || "*" }); }
     else plain.push(c);
   }
-  return { plain: plain.length ? plain.join(",") : "*", embeds };
+  const fkCols = embeds.filter((e) => !e.reverse).map((e) => e.fk).filter(Boolean);
+  const needId = embeds.some((e) => e.reverse) ? ["id"] : [];
+  const plainCols = plain.length ? [...new Set([...plain, ...fkCols, ...needId])].join(",") : "*";
+  return { plain: plainCols, embeds, hidden: plain.length ? [...fkCols, ...needId].filter((c) => !plain.includes(c)) : [] };
 }
 const OPS = { eq: "=", gte: ">=", lte: "<=", gt: ">", lt: "<", neq: "<>" };
 async function rest(req, res, body, u, user) {
@@ -54,14 +63,14 @@ async function rest(req, res, body, u, user) {
     else if (k === "order") order = " order by " + v.split(",").map((o) => { const [c, ...f] = o.split("."); return `"${c}" ${f.includes("desc") ? "desc" : "asc"}${f.includes("nullslast") ? " nulls last" : f.includes("nullsfirst") ? " nulls first" : ""}`; }).join(",");
     else if (k === "limit") limit = ` limit ${+v}`;
     else if (k === "offset") {}
-    else { const [op, ...rest] = v.split("."); const val = rest.join("."); if (OPS[op]) where.push(`"${k}" ${OPS[op]} ${P(val)}`); else if (op === "is") where.push(`"${k}" is ${val}`); else if (op === "in") where.push(`"${k}" in (${val.slice(1, -1).split(",").map((x) => P(x)).join(",")})`); }
+    else { const [op, ...rest] = v.split("."); const val = rest.join("."); if (OPS[op]) where.push(`"${k}" ${OPS[op]} ${P(val)}`); else if (op === "is") where.push(`"${k}" is ${val}`); else if (op === "not") { const [op2, ...r2] = rest; const v2 = r2.join("."); if (op2 === "is") where.push(`"${k}" is not ${v2}`); else if (OPS[op2]) where.push(`not ("${k}" ${OPS[op2]} ${P(v2)})`); } else if (op === "in") where.push(`"${k}" in (${val.slice(1, -1).split(",").map((x) => P(x)).join(",")})`); }
   }
-  const { plain, embeds } = parseSelect(table, select);
+  const { plain, embeds, hidden } = parseSelect(table, select);
   const w = where.length ? " where " + where.join(" and ") : "";
   const prefer = req.headers.prefer ?? "";
   let sql;
-  if (req.method === "GET") {
-    if (/count=exact/.test(prefer) && req.headers.range === "0-0") sql = `select count(*)::int c from "${table}"${w}`;
+  if (req.method === "GET" || req.method === "HEAD") {
+    if (/count=exact/.test(prefer)) sql = `select count(*)::int c from "${table}"${w}`;
     else sql = `select ${plain} from "${table}"${w}${order}${limit}`;
   } else if (req.method === "POST") {
     const rows = Array.isArray(body) ? body : [body]; const keys = Object.keys(rows[0]);
@@ -79,10 +88,12 @@ async function rest(req, res, body, u, user) {
     let rows = (await db.query(sql, params)).rows;
     for (const e of embeds) for (const r of rows) {
       const fk = e.fk ?? `${e.table.replace(/s$/, "")}_id`;
-      r[e.alias] = r[fk] == null ? null : (await db.query(`select * from "${e.table}" where id = $1`, [r[fk]])).rows[0] ?? null;
+      if (e.reverse) r[e.alias] = (await db.query(`select ${e.cols} from "${e.table}" where "${fk}" = $1`, [r.id])).rows;
+      else r[e.alias] = r[fk] == null ? null : (await db.query(`select ${e.cols} from "${e.table}" where id = $1`, [r[fk]])).rows[0] ?? null;
     }
+    for (const r of rows) for (const h of hidden) delete r[h];
     await db.exec("commit");
-    if (/count=exact/.test(prefer) && req.headers.range === "0-0") return send(206, null, { "content-range": `0-0/${rows[0].c}` });
+    if (/count=exact/.test(prefer)) { res.writeHead(206, { "content-range": `0-0/${rows[0].c}`, "content-type": "application/json" }); return res.end(req.method === "HEAD" ? undefined : "[]"); }
     const acceptSingle = /vnd\.pgrst\.object/.test(req.headers.accept ?? "");
     if (acceptSingle) { if (rows.length !== 1) return send(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `${rows.length} rows` }); return send(200, rows[0]); }
     if (req.method !== "GET" && !/return=representation/.test(prefer)) return send(204, null);

@@ -9,9 +9,9 @@ export const metadata: Metadata = {
 export default function QuizPage() {
   return (
     <ComingSoonCard
-      title="AI Quizzes"
-      description="Generate personalized multiple-choice quizzes for any subject and module, take them interactively, and see your weak topics."
-      phase="Arrives in Phase 8 — Quiz Generator"
+      title="Quiz"
+      description="Personalized quizzes are coming soon. Choose a subject, module, and difficulty to practise with instant feedback."
+      phase="Coming soon — Phase 8"
     />
   );
 }

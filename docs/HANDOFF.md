@@ -2,10 +2,10 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md).
 
-## Session state (as of Phase 4 completion)
+## Session state (as of Phase 5 completion)
 
-- **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2, 3
-  and 4 as separate commits). Phase 1 is merged in `main` (PR #1).
+- **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2–5
+  as separate commits). Phase 1 is merged in `main` (PR #1).
 - All work is pushed to GitHub — no local-only patches.
 
 ## Phase status
@@ -16,8 +16,9 @@
 | 2 — Authentication | ✅ PR #2 |
 | 3 — Database architecture | ✅ Done (same branch) |
 | 4 — Student onboarding | ✅ Done (same branch) |
-| 5 — Dashboard | ⬜ Next |
-| 6–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 5 — Dashboard | ✅ Done (same branch) |
+| 6 — AI infrastructure | ⬜ Next |
+| 7–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -89,10 +90,34 @@
   - Phase 5 should use `requireOnboardedUser()` + `getProfileWithAcademics()`
     (already used by the placeholder dashboard) and `listGeneratedAnswers`
     / `listQuizzes` from `src/lib/data`.
+- **Dashboard & app shell (Phase 5):**
+  - `requireUser()` and `loadProfile()` are wrapped in React `cache` →
+    one `getUser()` + one `profiles` query per request even though the
+    `(protected)` layout, `(app)` layout and the page all call them.
+  - Chrome: `components/layout/app-header.tsx` (`showNav` prop; onboarding
+    passes `false`), `app-nav.tsx` (desktop links + `MobileTabBar` fixed at
+    the bottom below `md` — pages inside `(app)` get `pb-20 md:pb-0`),
+    `user-menu.tsx` (Radix dropdown; logout = Phase 2 `logout` action),
+    `nav-links.ts` (single source of truth for app routes).
+  - Dashboard page: critical data awaited (profile + academics join);
+    stats / recent answers / recent quizzes each stream behind their own
+    `<Suspense>` and catch their own errors (`null` → "will appear once
+    available"). Never fabricate activity; `—` (not 0) when stats fail.
+  - Data layer additions: `listRecentAnswers` (metadata only, no answer
+    body), `countGeneratedAnswers`, `listRecentQuizzes` (embeds attempts,
+    derives best score), `countCompletedQuizzes`, `countSavedAnswers`,
+    `getDashboardStats` (`lib/data/dashboard.ts`).
+  - `lib/format.ts`: `formatDate`, `formatRelative`, `firstName`,
+    `capitalize` (fixed `en-IN` locale to avoid hydration mismatches).
+  - Phase 7/8/9 should replace the `ComingSoonCard` pages under
+    `src/app/(protected)/(app)/{ask,quiz,saved,profile}` and can reuse
+    `ActivityCard` / `ActivityEmpty` for list UIs.
   - `supabase/tests/mock-supabase.mjs` = mock GoTrue + mini PostgREST over
     PGlite running the real migrations (RLS enforced). Run it, then
     `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=x npm run dev`
     for a fully offline end-to-end environment. `SKIP_SEED=1` for empty tables.
+    Supports embeds (`subject:subjects(...)`, `quiz_attempts(...)`), HEAD
+    counts, and `not.is.null` filters — extend it when new query shapes appear.
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the

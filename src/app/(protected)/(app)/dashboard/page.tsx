@@ -1,98 +1,91 @@
 import type { Metadata } from "next";
-import { GraduationCap, Mail } from "lucide-react";
+import { Suspense } from "react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { logout } from "@/features/auth/actions";
+import { QuickActions } from "@/components/dashboard/quick-actions";
+import { RecentAnswers, RecentAnswersSkeleton } from "@/components/dashboard/recent-answers";
+import { RecentQuizzes, RecentQuizzesSkeleton } from "@/components/dashboard/recent-quizzes";
+import { StudyOverview, StudyOverviewSkeleton } from "@/components/dashboard/study-overview";
+import { WelcomeHeader } from "@/components/dashboard/welcome-header";
 import { requireOnboardedUser } from "@/features/profile/guards";
+import { listRecentAnswers } from "@/lib/data/answers";
+import { getDashboardStats } from "@/lib/data/dashboard";
 import { getProfileWithAcademics } from "@/lib/data/profiles";
+import { listRecentQuizzes } from "@/lib/data/quizzes";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Dashboard",
 };
 
+const RECENT_LIMIT = 5;
+
 /**
- * Temporary dashboard (Phase 4 update).
+ * /dashboard — the student's home after onboarding.
  *
- * Greets the onboarded student with their name, branch, and semester.
- * The full dashboard (recent answers, quizzes, quick actions) is Phase 5.
+ * Data strategy:
+ *  - `requireOnboardedUser()` is memoised per request, so the profile the
+ *    layout already fetched is reused here (no duplicate query).
+ *  - The welcome header needs academic labels → one joined query, awaited
+ *    (it's the page's critical content).
+ *  - Stats and the two activity lists are independent, so each streams in
+ *    behind its own <Suspense> boundary with its own skeleton, and each
+ *    catches its own errors (`null` → "unavailable" UI). One failing widget
+ *    never takes down the page.
  */
 export default async function DashboardPage() {
   const { user, profile } = await requireOnboardedUser();
+  const supabase = await createClient();
 
-  // Academic labels are optional polish — never fail the page over them.
-  const academic = await createClient()
-    .then((db) => getProfileWithAcademics(db, user.id))
+  const academic = await getProfileWithAcademics(supabase, user.id)
     .then((p) => p?.academic ?? null)
     .catch(() => null);
 
-  const firstName = profile.full_name?.trim().split(/\s+/)[0] ?? null;
-  const academicLine = [
-    academic?.branch?.code,
-    academic?.semester ? `Semester ${academic.semester.number}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-2xl">
-            Welcome{firstName ? `, ${firstName}` : ""}!
-          </CardTitle>
-          <CardDescription>
-            {academicLine || "Your academic profile is set up."}
-            {academic?.scheme ? ` · ${academic.scheme.name}` : ""}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-4 py-3">
-              <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Signed in as</p>
-                <p className="truncate text-sm font-medium">{user.email}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-4 py-3">
-              <GraduationCap className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Studying</p>
-                <p className="truncate text-sm font-medium">
-                  {academic?.branch?.name ?? "Branch set"}
-                </p>
-              </div>
-            </div>
-          </div>
+    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+      <WelcomeHeader fullName={profile.full_name} academic={academic} />
 
-          <Alert>
-            <AlertTitle>The full dashboard is coming in Phase 5</AlertTitle>
-            <AlertDescription>
-              Your recently generated answers, recent quizzes, and quick
-              actions will appear here.
-            </AlertDescription>
-          </Alert>
-        </CardContent>
-        <CardFooter className="justify-end">
-          <form action={logout}>
-            <button
-              type="submit"
-              className="text-sm font-medium text-muted-foreground underline-offset-4 hover:underline"
-            >
-              Sign out
-            </button>
-          </form>
-        </CardFooter>
-      </Card>
+      <QuickActions />
+
+      <Suspense fallback={<StudyOverviewSkeleton />}>
+        <StudyOverviewSection userId={user.id} />
+      </Suspense>
+
+      <section aria-labelledby="activity-heading" className="space-y-3">
+        <h2 id="activity-heading" className="text-lg font-semibold tracking-tight">
+          Recent activity
+        </h2>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Suspense fallback={<RecentAnswersSkeleton />}>
+            <RecentAnswersSection userId={user.id} />
+          </Suspense>
+          <Suspense fallback={<RecentQuizzesSkeleton />}>
+            <RecentQuizzesSection userId={user.id} />
+          </Suspense>
+        </div>
+      </section>
     </div>
   );
+}
+
+// --- async server sections (each isolated) ---------------------------------
+
+async function StudyOverviewSection({ userId }: { userId: string }) {
+  const stats = await createClient()
+    .then((db) => getDashboardStats(db, userId))
+    .catch(() => null);
+  return <StudyOverview stats={stats} />;
+}
+
+async function RecentAnswersSection({ userId }: { userId: string }) {
+  const answers = await createClient()
+    .then((db) => listRecentAnswers(db, { userId, limit: RECENT_LIMIT }))
+    .catch(() => null);
+  return <RecentAnswers answers={answers} />;
+}
+
+async function RecentQuizzesSection({ userId }: { userId: string }) {
+  const quizzes = await createClient()
+    .then((db) => listRecentQuizzes(db, { userId, limit: RECENT_LIMIT }))
+    .catch(() => null);
+  return <RecentQuizzes quizzes={quizzes} />;
 }

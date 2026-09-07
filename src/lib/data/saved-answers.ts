@@ -72,3 +72,13 @@ export async function listSavedAnswerIds(db: DbClient, userId: string): Promise<
   if (error) throw new DataError(error.message, error.code);
   return new Set(data.map((r) => r.generated_answer_id));
 }
+
+/** Total bookmarks for the user (HEAD request, no rows). */
+export async function countSavedAnswers(db: DbClient, userId: string): Promise<number> {
+  const { count, error } = await db
+    .from("saved_answers")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  if (error) throw new DataError(error.message, error.code);
+  return count ?? 0;
+}

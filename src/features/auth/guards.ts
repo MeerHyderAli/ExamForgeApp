@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 
@@ -11,9 +12,10 @@ import { createClient } from "@/lib/supabase/server";
  *
  * Returns the authenticated user, or redirects to the login page when the
  * request has no valid session. This runs on the server for every request —
- * it is not a client-side check.
+ * it is not a client-side check. Memoised per request with React `cache`
+ * so nested layouts/pages share one `getUser()` call.
  */
-export async function requireUser(): Promise<User> {
+export const requireUser = cache(async (): Promise<User> => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -24,7 +26,7 @@ export async function requireUser(): Promise<User> {
   }
 
   return user;
-}
+});
 
 /**
  * Server-side guard for guest-only routes (login, signup).

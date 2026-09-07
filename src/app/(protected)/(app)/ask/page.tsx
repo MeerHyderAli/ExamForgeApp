@@ -10,8 +10,8 @@ export default function AskPage() {
   return (
     <ComingSoonCard
       title="Ask AI"
-      description="Ask any question, pick your subject and module, choose 2 / 5 / 10 marks and Exam or Learn mode — and get a structured, exam-ready answer."
-      phase="Arrives in Phase 7 — AI Answer Generator"
+      description="AI-powered exam answers are coming next. You'll pick a subject, module, and marks, then choose Exam or Learn mode."
+      phase="Coming next — Phase 7"
     />
   );
 }
