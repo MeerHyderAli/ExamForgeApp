@@ -108,9 +108,12 @@ npm run dev
 
 ## 2. AI provider key (Phase 6)
 
-The app reads **one** provider from `AI_PROVIDER` and only needs *that*
-provider's key. Start with **Gemini** (generous free tier, good for
-structured JSON quizzes); keep a Groq key as a fallback.
+The app reads the **primary** provider from `AI_PROVIDER` and only
+*requires* that provider's key. Any other keys you add are used
+automatically as fallbacks (order: gemini → groq → openrouter, starting
+from the primary) when the primary is rate-limited, down, or times out.
+Start with **Gemini** (generous free tier, native structured JSON
+output); add a Groq key so a free-tier 429 doesn't stop the app.
 
 ### 2.1 Gemini (recommended primary)
 1. https://aistudio.google.com/apikey → **Create API key** (a Google
@@ -132,12 +135,41 @@ Free-tier limits (as of 2026, verify in AI Studio): ~15 requests/min,
    suffix); others need credits.
 2. `AI_PROVIDER=openrouter` + `OPENROUTER_API_KEY=sk-or-...`.
 
-### 2.4 Usage limits
+### 2.4 Usage limits, models, timeout
 ```
 AI_MAX_ANSWERS_PER_DAY=50
 AI_MAX_QUIZZES_PER_DAY=20
+# optional:
+# GEMINI_MODEL=gemini-2.5-flash
+# GROQ_MODEL=llama-3.3-70b-versatile
+# OPENROUTER_MODEL=google/gemini-2.0-flash-001
+# AI_REQUEST_TIMEOUT_MS=30000
 ```
-Per-user daily caps enforced server-side from Phase 7/8. Tune freely.
+Per-user daily caps (rolling 24 h) are tracked in the `ai_usage` table
+and enforced by Phase 7/8 server actions. Tune freely.
+
+### 2.5 Apply the `ai_usage` migration
+Phase 6 added `supabase/migrations/20260907000001_ai_usage.sql`. Run
+`npx supabase db push` again (same as 1.3). Verify: Table Editor shows
+`ai_usage` with RLS enabled.
+
+### 2.6 Smoke-test the AI stack (dev only)
+With `npm run dev` running and while **logged in** in the browser:
+
+- Open http://localhost:3000/api/ai/test → JSON with `config.chain`
+  (providers + models, never keys), `health.ok: true`, and your usage.
+- From the browser console (same tab, so cookies are sent):
+  ```js
+  await (await fetch("/api/ai/test", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind: "answer", marks: 5, mode: "exam" }) })).json()
+  ```
+  → `{ ok: true, meta: { provider, model, fallbackUsed, durationMs }, answer: {...} }`.
+  Use `{ "kind": "quiz", "difficulty": "easy", "questionCount": 5 }` for quizzes.
+- Failure shapes: `kind: "authentication"` → wrong key; `kind: "configuration"`
+  → wrong model name / missing key; `kind: "unavailable"` → every provider
+  failed transiently (check `detail`).
+
+The route returns 404 in production builds and 401 when logged out.
 
 > Switching providers later is an env change only — no code changes.
 
@@ -152,8 +184,8 @@ SUPABASE_SERVICE_ROLE_KEY=eyJ...          # server-only, optional
 
 AI_PROVIDER=gemini
 GEMINI_API_KEY=AIza...
-GROQ_API_KEY=                             # only if AI_PROVIDER=groq
-OPENROUTER_API_KEY=                       # only if AI_PROVIDER=openrouter
+GROQ_API_KEY=gsk_...                      # optional: automatic fallback
+OPENROUTER_API_KEY=                       # optional: automatic fallback
 
 AI_MAX_ANSWERS_PER_DAY=50
 AI_MAX_QUIZZES_PER_DAY=20
@@ -170,7 +202,8 @@ startup only.
 npx tsc --noEmit     # 0 errors
 npm run lint         # 0 problems
 npm run build        # succeeds
-npm run db:test      # 40 passed (offline; proves the migration files)
+npm run db:test      # 43 passed (offline; proves the migration files)
+npm run ai:test      # 38 passed (offline; AI chain / prompts / schemas)
 ```
 
 - [ ] Signup creates a `profiles` row automatically
@@ -180,7 +213,7 @@ npm run db:test      # 40 passed (offline; proves the migration files)
       anon key (RLS) — quick check: Dashboard → **SQL Editor** →
       `select * from profiles;` returns all rows (service role), while the
       app only ever sees the signed-in user's row
-- [ ] `AI_PROVIDER` set and its key present (used from Phase 6)
+- [ ] `AI_PROVIDER` set and its key present; `GET /api/ai/test` shows `health.ok`
 
 ---
 

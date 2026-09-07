@@ -258,6 +258,35 @@ export type Database = {
           },
         ];
       };
+      ai_usage: {
+        Row: {
+          id: string;
+          user_id: string;
+          operation: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          operation: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          operation?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       generated_answers: {
         Row: {
           id: string;

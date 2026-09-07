@@ -1,0 +1,129 @@
+import "server-only";
+
+import { z } from "zod";
+
+import { ANSWER_MARKS, ANSWER_MODES, QUIZ_DIFFICULTIES } from "@/types";
+
+import { AIConfigurationError, AIError } from "./errors";
+import { getAiRuntime, type AiRuntime } from "./factory";
+import { buildExamPrompt } from "./prompts/exam";
+import { buildLearnPrompt } from "./prompts/learn";
+import { buildQuizPrompt } from "./prompts/quiz";
+import {
+  EXAM_ANSWER_JSON_SCHEMA,
+  LEARN_ANSWER_JSON_SCHEMA,
+  examAnswerResponseSchema,
+  learnAnswerResponseSchema,
+} from "./schemas/answer";
+import { QUIZ_JSON_SCHEMA, quizResponseSchemaFor } from "./schemas/quiz";
+import type {
+  AnswerRequest,
+  AiResult,
+  ExamAnswerResponse,
+  LearnAnswerResponse,
+  QuizRequest,
+  QuizResponse,
+} from "./types";
+
+/**
+ * Public server-side AI API. Feature code should import ONLY from here
+ * (plus `./errors` for `instanceof` checks and `./types` for types).
+ */
+
+export * from "./errors";
+export type * from "./types";
+export { getAiConfig, describeAiConfig } from "./config";
+export { checkAiUsage, recordAiUsage, type AiUsageStatus } from "./usage";
+
+const contextSchema = z.object({
+  scheme: z.string().trim().max(50).optional(),
+  branch: z.string().trim().max(100).optional(),
+  semester: z.number().int().min(1).max(8).optional(),
+  subject: z.string().trim().min(1).max(200),
+  module: z.string().trim().min(1).max(200),
+});
+
+export const answerRequestSchema = z.object({
+  question: z.string().trim().min(5, "Question is too short").max(2000, "Question is too long"),
+  marks: z.union(ANSWER_MARKS.map((m) => z.literal(m)) as [z.ZodLiteral<2>, z.ZodLiteral<5>, z.ZodLiteral<10>]),
+  mode: z.enum(ANSWER_MODES),
+  context: contextSchema,
+  extraContext: z.string().max(4000).optional(),
+});
+
+export const quizRequestSchema = z.object({
+  difficulty: z.enum(QUIZ_DIFFICULTIES),
+  questionCount: z.number().int().min(1).max(50),
+  context: contextSchema,
+  extraContext: z.string().max(4000).optional(),
+});
+
+/** Thrown for invalid inputs — never triggers fallback. */
+export class AIInputError extends AIError {
+  readonly issues: string[];
+  constructor(issues: string[]) {
+    super("configuration", `Invalid AI request: ${issues.join("; ")}`);
+    this.name = "AIInputError";
+    this.issues = issues;
+  }
+}
+
+function validate<T>(schema: z.ZodType<T>, input: unknown): T {
+  const r = schema.safeParse(input);
+  if (!r.success) throw new AIInputError(r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`));
+  return r.data;
+}
+
+export function generateExamAnswer(
+  input: AnswerRequest,
+  runtime: AiRuntime = getAiRuntime()
+): Promise<AiResult<ExamAnswerResponse>> {
+  const req = validate(answerRequestSchema, { ...input, mode: "exam" });
+  return runtime.execute({
+    operation: "answer",
+    messages: buildExamPrompt(req),
+    schema: examAnswerResponseSchema,
+    jsonSchema: EXAM_ANSWER_JSON_SCHEMA,
+    maxOutputTokens: req.marks === 10 ? 4096 : 2048,
+  });
+}
+
+export function generateLearnAnswer(
+  input: AnswerRequest,
+  runtime: AiRuntime = getAiRuntime()
+): Promise<AiResult<LearnAnswerResponse>> {
+  const req = validate(answerRequestSchema, { ...input, mode: "learn" });
+  return runtime.execute({
+    operation: "answer",
+    messages: buildLearnPrompt(req),
+    schema: learnAnswerResponseSchema,
+    jsonSchema: LEARN_ANSWER_JSON_SCHEMA,
+    maxOutputTokens: 4096,
+  });
+}
+
+/** Dispatches on `input.mode`. */
+export function generateAnswer(input: AnswerRequest, runtime?: AiRuntime) {
+  return input.mode === "learn" ? generateLearnAnswer(input, runtime) : generateExamAnswer(input, runtime);
+}
+
+export function generateQuiz(input: QuizRequest, runtime: AiRuntime = getAiRuntime()): Promise<AiResult<QuizResponse>> {
+  const req = validate(quizRequestSchema, input);
+  return runtime.execute({
+    operation: "quiz",
+    messages: buildQuizPrompt(req),
+    schema: quizResponseSchemaFor(req.questionCount),
+    jsonSchema: QUIZ_JSON_SCHEMA,
+    maxOutputTokens: Math.min(8192, 400 * req.questionCount + 500),
+  });
+}
+
+/**
+ * Lightweight health check: confirms configuration and that at least one
+ * provider can be constructed. Does NOT call any external API.
+ */
+export function aiHealthCheck(runtime: AiRuntime = getAiRuntime()) {
+  const providers = runtime.providerNames();
+  if (providers.length === 0) throw new AIConfigurationError("No usable AI provider configured");
+  return { ok: true as const, provider: runtime.config.provider, chain: providers };
+}

@@ -2,7 +2,7 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (as of Phase 5 completion)
+## Session state (as of Phase 6 completion)
 
 - **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2–5
   as separate commits). Phase 1 is merged in `main` (PR #1).
@@ -17,8 +17,9 @@
 | 3 — Database architecture | ✅ Done (same branch) |
 | 4 — Student onboarding | ✅ Done (same branch) |
 | 5 — Dashboard | ✅ Done (same branch) |
-| 6 — AI infrastructure | ⬜ Next |
-| 7–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 6 — AI infrastructure | ✅ Done (same branch) |
+| 7 — AI answer generator | ⬜ Next |
+| 8–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -42,11 +43,32 @@
   - Current supabase-js API note: password update is
     `supabase.auth.updateUser({ password })` (`updatePassword` is gone in
     the installed version).
-- **AI abstraction** (built in Phase 6, foundation exists):
-  - `src/lib/ai/config.ts` — the ONLY place AI env vars are read
-    (`AI_PROVIDER` = gemini|groq|openrouter|mock, keys, daily limits),
-    Zod-validated. `mock` needs no key (offline dev).
-  - `providers/`, `prompts/`, `schemas/` are placeholder folders.
+- **AI abstraction (Phase 6)** — `src/lib/ai/`, all `server-only`:
+  - Feature code imports ONLY from `@/lib/ai` (`generateAnswer`,
+    `generateExamAnswer`, `generateLearnAnswer`, `generateQuiz`,
+    `checkAiUsage`, `recordAiUsage`, error classes, types). Never import a
+    provider SDK or read AI env vars elsewhere.
+  - `config.ts` is the ONLY place AI env vars are read (`AI_PROVIDER`,
+    `*_API_KEY`, `*_MODEL`, `AI_REQUEST_TIMEOUT_MS`, `AI_MAX_*_PER_DAY`).
+    It computes the fallback `chain` (primary first, then gemini → groq →
+    openrouter, configured providers only). `mock` needs no key.
+  - `factory.ts` — lazy per-process provider cache; falls back only on
+    `rate_limit | timeout | network | provider(5xx)`. Auth / config /
+    response / input errors stop immediately. Mock is never a fallback.
+  - `runner.ts` — AbortController timeout, `extractJson` (raw → fenced →
+    embedded), Zod validation, ONE retry (repair prompt for malformed JSON).
+  - Results are `{ data, meta }`; `meta` (provider/model/fallbackAttempt/
+    durationMs/retried) is for server logs only — never persist or show it.
+  - Every failure is an `AIError` with `.kind`; show users only
+    `toUserMessage()` ("AI generation is temporarily unavailable…").
+    `AIInputError` (bad request shape) should map to a 400/form error.
+  - Usage limits: `ai_usage` table (append-only, RLS own-rows). Pattern in
+    Phase 7/8 actions: `checkAiUsage` → if allowed `recordAiUsage` (BEFORE
+    the provider call) → `generate*` → persist to `generated_answers` /
+    `quizzes`. Quiz responses match `QuizData` and can be stored as-is.
+  - Dev smoke test: `GET/POST /api/ai/test` (404 in prod, 401 logged out).
+  - Tests: `npm run ai:test` (node:test via tsx, offline, scripted
+    providers). Live provider calls were NOT exercised in the sandbox.
 - **Supabase clients:** `src/lib/supabase/{client,server,admin}.ts`
   (browser / server / service-role, `server-only` guarded), all typed with
   `Database` from `src/types/database.ts`. Do not create duplicate clients.

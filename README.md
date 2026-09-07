@@ -93,11 +93,17 @@ src/
 ├── lib/
 │   ├── supabase/           # Supabase clients (browser / server / admin)
 │   ├── data/               # Data access layer (academic, profiles, answers, quizzes, saved-answers)
-│   ├── ai/                 # AI Provider Abstraction Layer
+│   ├── ai/                 # AI Provider Abstraction Layer (server-only)
+│   │   ├── index.ts        # Public API: generateAnswer / generateQuiz / usage
 │   │   ├── config.ts       # Centralized, Zod-validated AI configuration
-│   │   ├── providers/      # Provider adapters (Phase 6)
-│   │   ├── prompts/        # Prompt builders (Phase 6)
-│   │   └── schemas/        # Zod response validation (Phase 6)
+│   │   ├── factory.ts      # Lazy provider factory + ordered fallback chain
+│   │   ├── runner.ts       # Timeout, JSON extraction, Zod validation, 1 retry
+│   │   ├── errors.ts       # Normalized AIError hierarchy
+│   │   ├── usage.ts        # Daily usage limits (ai_usage table)
+│   │   ├── providers/      # gemini (official SDK), groq, openrouter, mock
+│   │   ├── prompts/        # exam / learn / quiz prompt builders
+│   │   ├── schemas/        # Zod response schemas (+ JSON Schema hints)
+│   │   └── __tests__/      # node:test unit tests (npm run ai:test)
 │   ├── constants.ts        # App identity constants
 │   └── utils.ts            # cn() and shared utilities
 └── types/                  # Shared domain types (academic model, user,
@@ -105,6 +111,7 @@ src/
 supabase/
 ├── migrations/             # SQL migrations: schema, RLS policies, seed data
 └── tests/run.mjs           # Offline migration + RLS tests (npm run db:test)
+app/api/ai/test/route.ts    # Dev-only, authenticated AI smoke-test endpoint
 ```
 
 ## Architecture notes
@@ -149,7 +156,7 @@ supabase/
 - [x] **Phase 3** — Database architecture (schema, RLS, seed data)
 - [x] **Phase 4** — Student onboarding
 - [x] **Phase 5** — Dashboard
-- [ ] **Phase 6** — AI infrastructure (provider abstraction)
+- [x] **Phase 6** — AI infrastructure (provider abstraction)
 - [ ] **Phase 7** — AI answer generator (`/ask`)
 - [ ] **Phase 8** — Quiz generator
 - [ ] **Phase 9** — Saved answers

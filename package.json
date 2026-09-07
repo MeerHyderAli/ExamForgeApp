@@ -7,9 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:test": "node supabase/tests/run.mjs"
+    "db:test": "node supabase/tests/run.mjs",
+    "ai:test": "tsx --test --conditions=react-server \"src/lib/ai/__tests__/*.test.ts\"",
+    "test": "npm run db:test && npm run ai:test"
   },
   "dependencies": {
+    "@google/genai": "^2.21.0",
     "@radix-ui/react-dropdown-menu": "^2.1.24",
     "@radix-ui/react-label": "^2.1.15",
     "@radix-ui/react-radio-group": "^1.4.7",
@@ -38,6 +41,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.4",
     "tailwindcss": "^4",
+    "tsx": "^4.23.13",
     "typescript": "^5"
   }
 }

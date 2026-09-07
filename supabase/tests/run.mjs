@@ -123,7 +123,8 @@ for (const f of files) {
 // Re-run the seed to prove idempotency.
 await ok("seed migration is idempotent (re-run adds nothing)", async () => {
   const before = await q("select count(*)::int c from public.modules");
-  await db.exec(await readFile(path.join(migrationsDir, files.at(-1)), "utf8"));
+  const seedFile = files.find((f) => f.includes("seed_academic_data"));
+  await db.exec(await readFile(path.join(migrationsDir, seedFile), "utf8"));
   const after = await q("select count(*)::int c from public.modules");
   assert(before[0].c === after[0].c && after[0].c > 0, `modules ${before[0].c} -> ${after[0].c}`);
 });
@@ -433,6 +434,41 @@ await ok("anon has no privileges on any public table", async () => {
   const rows = await q(
     "select table_name, privilege_type from information_schema.role_table_grants where grantee='anon' and table_schema='public'");
   assert(rows.length === 0, JSON.stringify(rows));
+});
+
+
+// ---------------------------------------------------------------------------
+// AI usage (Phase 6)
+// ---------------------------------------------------------------------------
+console.log("\nAI usage");
+await ok("users can insert and count their own ai_usage rows only", async () => {
+  await asCommit(alice.id, async () => {
+    await q("insert into public.ai_usage (user_id, operation) values ($1,'answer'),($1,'answer'),($1,'quiz')", [alice.id]);
+  });
+  await as(alice.id, async () => {
+    const mine = await q("select count(*)::int c from public.ai_usage where operation='answer'");
+    assert(mine[0].c === 2, `alice sees ${mine[0].c}`);
+  });
+  await as(bob.id, async () => {
+    const theirs = await q("select count(*)::int c from public.ai_usage");
+    assert(theirs[0].c === 0, `bob sees ${theirs[0].c}`);
+  });
+});
+await ok("ai_usage rejects rows for other users and unknown operations", async () => {
+  await as(bob.id, async () => {
+    await rejects("insert into public.ai_usage (user_id, operation) values ($1,'answer')", /row-level security/, [alice.id]);
+  });
+  await as(alice.id, async () => {
+    await rejects("insert into public.ai_usage (user_id, operation) values ($1,'essay')", /ai_usage_operation_check/, [alice.id]);
+  });
+});
+await ok("ai_usage is append-only for users (no update/delete privilege)", async () => {
+  await as(alice.id, async () => {
+    await rejects("delete from public.ai_usage where user_id=$1", /permission denied/, [alice.id]);
+  });
+  await as(alice.id, async () => {
+    await rejects("update public.ai_usage set created_at=now() where user_id=$1", /permission denied/, [alice.id]);
+  });
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
