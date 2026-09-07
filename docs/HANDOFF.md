@@ -1,6 +1,6 @@
 # Development Handoff / Current State
 
-> Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md).
+> Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
 ## Session state (as of Phase 5 completion)
 

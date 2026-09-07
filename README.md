@@ -40,7 +40,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Then fill in the values in `.env.local`:
+Then fill in the values in `.env.local` (step-by-step guide: [`docs/SETUP.md`](docs/SETUP.md)):
 
 - **Supabase** — `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   (and `SUPABASE_SERVICE_ROLE_KEY` for server-side admin operations). These
