@@ -44,6 +44,14 @@ describe("getAiConfig", () => {
     assert.equal(c.chain[1].model, "custom-groq");
   });
 
+  it("OpenRouter defaults to the free router with the free-only guard", () => {
+    const c = getAiConfig({ AI_PROVIDER: "openrouter", OPENROUTER_API_KEY: "k" });
+    assert.equal(c.chain[0].model, "openrouter/free");
+    assert.equal(c.openrouter.freeOnly, true);
+    assert.equal(getAiConfig({ OPENROUTER_FREE_ONLY: "false" }).openrouter.freeOnly, false);
+    assert.throws(() => getAiConfig({ OPENROUTER_FREE_ONLY: "yes" }), /OPENROUTER_FREE_ONLY/);
+  });
+
   it("validates numeric settings with clear errors", () => {
     assert.throws(() => getAiConfig({ AI_REQUEST_TIMEOUT_MS: "10" }), /AI_REQUEST_TIMEOUT_MS/);
     assert.throws(() => getAiConfig({ AI_MAX_ANSWERS_PER_DAY: "-1" }), /AI_MAX_ANSWERS_PER_DAY/);

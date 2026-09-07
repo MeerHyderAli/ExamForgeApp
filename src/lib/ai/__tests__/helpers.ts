@@ -89,6 +89,7 @@ export function config(chain: RealAiProviderName[], overrides: Partial<AiConfig>
   return {
     provider: chain[0] ?? "mock",
     chain: chain.map((name) => ({ name, apiKey: "x", model: `${name}-model` })),
+    openrouter: { freeOnly: true },
     mockModel: "mock-deterministic-v1",
     requestTimeoutMs: 5_000,
     maxAnswersPerDay: 50,

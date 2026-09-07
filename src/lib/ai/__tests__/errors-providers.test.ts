@@ -78,6 +78,14 @@ describe("OpenAI-compatible adapters (Groq, OpenRouter) — mocked fetch", () =>
     const body = JSON.parse(String(ff.calls[0].init.body));
     assert.equal(body.response_format, undefined);
     assert.equal((ff.calls[0].init.headers as Record<string, string>)["X-Title"], "ExamForge");
+    assert.deepEqual(body.provider, { max_price: { prompt: 0, completion: 0 } }, "free-only guard on by default");
+  });
+
+  it("OpenRouter free-only guard can be disabled explicitly", async () => {
+    const ff = fakeFetch(() => new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }), { status: 200 }));
+    const or = createOpenRouterProvider({ apiKey: "K", model: "m", freeOnly: false, fetchImpl: ff.fetch });
+    await or.complete({ messages, json: true, signal });
+    assert.equal(JSON.parse(String(ff.calls[0].init.body)).provider, undefined);
   });
 
   it("normalises 429 / 401 / 500 / network failures", async () => {

@@ -49,7 +49,9 @@
     `checkAiUsage`, `recordAiUsage`, error classes, types). Never import a
     provider SDK or read AI env vars elsewhere.
   - `config.ts` is the ONLY place AI env vars are read (`AI_PROVIDER`,
-    `*_API_KEY`, `*_MODEL`, `AI_REQUEST_TIMEOUT_MS`, `AI_MAX_*_PER_DAY`).
+    `*_API_KEY`, `*_MODEL`, `OPENROUTER_FREE_ONLY`, `AI_REQUEST_TIMEOUT_MS`,
+    `AI_MAX_*_PER_DAY`). OpenRouter defaults to `openrouter/free` with a
+    `max_price=0` cost guard (never spends credits unless opted in).
     It computes the fallback `chain` (primary first, then gemini → groq →
     openrouter, configured providers only). `mock` needs no key.
   - `factory.ts` — lazy per-process provider cache; falls back only on

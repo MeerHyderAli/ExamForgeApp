@@ -14,6 +14,8 @@ export interface OpenAICompatibleOptions {
   extraHeaders?: Record<string, string>;
   /** Whether the endpoint honours `response_format: {type: "json_object"}`. */
   supportsJsonMode: boolean;
+  /** Extra top-level request fields (e.g. OpenRouter `provider` routing). */
+  extraBody?: Record<string, unknown>;
   fetchImpl?: typeof fetch;
 }
 
@@ -35,6 +37,7 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleOptions): A
           { role: "user", content: messages.user },
         ],
         temperature: 0.4,
+        ...opts.extraBody,
       };
       if (maxOutputTokens) body.max_tokens = maxOutputTokens;
       if (json && opts.supportsJsonMode) body.response_format = { type: "json_object" };

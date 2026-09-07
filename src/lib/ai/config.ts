@@ -27,7 +27,7 @@ export type { AiProviderName };
 export const DEFAULT_MODELS: Record<RealAiProviderName, string> = {
   gemini: "gemini-2.5-flash",
   groq: "llama-3.3-70b-versatile",
-  openrouter: "google/gemini-2.0-flash-001",
+  openrouter: "openrouter/free",
 };
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
@@ -38,6 +38,11 @@ export interface RealProviderConfig {
   model: string;
 }
 
+export interface OpenRouterOptions {
+  /** Refuse paid endpoints (provider.max_price = 0). Default true. */
+  freeOnly: boolean;
+}
+
 export interface AiConfig {
   /** The provider selected by AI_PROVIDER. */
   provider: AiProviderName;
@@ -46,6 +51,7 @@ export interface AiConfig {
    * primary. Empty when provider === "mock".
    */
   chain: RealProviderConfig[];
+  openrouter: OpenRouterOptions;
   /** Model used by the mock provider (for metadata only). */
   mockModel: string;
   requestTimeoutMs: number;
@@ -68,6 +74,10 @@ const aiEnvSchema = z.object({
   GEMINI_MODEL: nonEmpty,
   GROQ_MODEL: nonEmpty,
   OPENROUTER_MODEL: nonEmpty,
+  OPENROUTER_FREE_ONLY: z
+    .enum(["true", "false", "1", "0"])
+    .default("true")
+    .transform((v) => v === "true" || v === "1"),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(DEFAULT_REQUEST_TIMEOUT_MS),
   AI_MAX_ANSWERS_PER_DAY: z.coerce.number().int().positive().default(50),
   AI_MAX_QUIZZES_PER_DAY: z.coerce.number().int().positive().default(20),
@@ -99,6 +109,7 @@ function readEnv(): EnvSource {
     GEMINI_MODEL: process.env.GEMINI_MODEL,
     GROQ_MODEL: process.env.GROQ_MODEL,
     OPENROUTER_MODEL: process.env.OPENROUTER_MODEL,
+    OPENROUTER_FREE_ONLY: process.env.OPENROUTER_FREE_ONLY,
     AI_REQUEST_TIMEOUT_MS: process.env.AI_REQUEST_TIMEOUT_MS,
     AI_MAX_ANSWERS_PER_DAY: process.env.AI_MAX_ANSWERS_PER_DAY,
     AI_MAX_QUIZZES_PER_DAY: process.env.AI_MAX_QUIZZES_PER_DAY,
@@ -144,6 +155,7 @@ export function getAiConfig(env: EnvSource = readEnv()): AiConfig {
   return {
     provider: e.AI_PROVIDER,
     chain,
+    openrouter: { freeOnly: e.OPENROUTER_FREE_ONLY },
     mockModel: "mock-deterministic-v1",
     requestTimeoutMs: e.AI_REQUEST_TIMEOUT_MS,
     maxAnswersPerDay: e.AI_MAX_ANSWERS_PER_DAY,
@@ -159,6 +171,7 @@ export function describeAiConfig(config: AiConfig = getAiConfig()) {
   return {
     provider: config.provider,
     chain: config.chain.map((p) => ({ provider: p.name, model: p.model })),
+    openrouterFreeOnly: config.openrouter.freeOnly,
     requestTimeoutMs: config.requestTimeoutMs,
     limits: { answersPerDay: config.maxAnswersPerDay, quizzesPerDay: config.maxQuizzesPerDay },
   };

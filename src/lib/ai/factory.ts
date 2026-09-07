@@ -29,7 +29,7 @@ export interface AiRuntimeOptions {
   config?: AiConfig;
   logger?: AiLogger;
   /** Test hook: override provider construction. */
-  createProvider?: (cfg: RealProviderConfig) => AIProvider;
+  createProvider?: (cfg: RealProviderConfig, config: AiConfig) => AIProvider;
   /** Test hook: override the mock provider. */
   mockProvider?: AIProvider;
 }
@@ -49,14 +49,14 @@ export interface AiRuntime {
   execute<T>(call: StructuredCall<T>): Promise<AiResult<T>>;
 }
 
-function defaultCreateProvider(cfg: RealProviderConfig): AIProvider {
+function defaultCreateProvider(cfg: RealProviderConfig, config: AiConfig): AIProvider {
   switch (cfg.name) {
     case "gemini":
       return createGeminiProvider(cfg);
     case "groq":
       return createGroqProvider(cfg);
     case "openrouter":
-      return createOpenRouterProvider(cfg);
+      return createOpenRouterProvider({ ...cfg, freeOnly: config.openrouter.freeOnly });
   }
 }
 
@@ -70,7 +70,7 @@ export function createAiRuntime(opts: AiRuntimeOptions = {}): AiRuntime {
     if (cache.has(cfg.name)) return cache.get(cfg.name)!;
     let provider: AIProvider | null = null;
     try {
-      provider = build(cfg);
+      provider = build(cfg, config);
     } catch (err) {
       logger.error("provider.init_failed", { provider: cfg.name, model: cfg.model, error: describe(err) });
     }

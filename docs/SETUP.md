@@ -130,10 +130,17 @@ Free-tier limits (as of 2026, verify in AI Studio): ~15 requests/min,
 1. https://console.groq.com/keys → **Create API key**.
 2. To switch: `AI_PROVIDER=groq` + `GROQ_API_KEY=gsk_...`.
 
-### 2.3 OpenRouter (optional, many models)
-1. https://openrouter.ai/keys → create key. Some models are free (`:free`
-   suffix); others need credits.
-2. `AI_PROVIDER=openrouter` + `OPENROUTER_API_KEY=sk-or-...`.
+### 2.3 OpenRouter (last-resort fallback, free tier only)
+1. https://openrouter.ai/keys → create key (no credits needed).
+2. Add `OPENROUTER_API_KEY=sk-or-...`.
+
+By default ExamForge uses OpenRouter's **Free Models Router**
+(`openrouter/free`), which picks any currently available free model, and
+sends a **cost guard** (`provider.max_price = 0`) with every request, so
+paid endpoints are refused rather than billed — even if you later set
+`OPENROUTER_MODEL` to a paid model. Free-tier accounts get ~50 free
+requests/day (1,000/day after a one-time $10 credit purchase). Set
+`OPENROUTER_FREE_ONLY=false` only if you deliberately want paid models.
 
 ### 2.4 Usage limits, models, timeout
 ```
@@ -142,7 +149,8 @@ AI_MAX_QUIZZES_PER_DAY=20
 # optional:
 # GEMINI_MODEL=gemini-2.5-flash
 # GROQ_MODEL=llama-3.3-70b-versatile
-# OPENROUTER_MODEL=google/gemini-2.0-flash-001
+# OPENROUTER_MODEL=openrouter/free
+# OPENROUTER_FREE_ONLY=true
 # AI_REQUEST_TIMEOUT_MS=30000
 ```
 Per-user daily caps (rolling 24 h) are tracked in the `ai_usage` table
