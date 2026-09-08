@@ -95,7 +95,8 @@ export async function generateAnswerForUser(ctx: AskContext, raw: unknown): Prom
       getModule(db, input.moduleId),
       getProfileWithAcademics(db, user.id).then((p) => p?.academic ?? null),
     ]);
-  } catch {
+  } catch (err) {
+    log("academic_lookup_failed", { userId: user.id, error: describe(err) });
     return fail("unavailable");
   }
   if (!subjectBelongsToProfile(subject, profile) || !mod || mod.subject_id !== subject.id) {
@@ -106,7 +107,9 @@ export async function generateAnswerForUser(ctx: AskContext, raw: unknown): Prom
   let usage: AiUsageStatus;
   try {
     usage = await checkAiUsage(db, user.id, "answer");
-  } catch {
+  } catch (err) {
+    // Most common cause: the `ai_usage` migration hasn't been applied.
+    log("usage_check_failed", { userId: user.id, error: describe(err) });
     return fail("unavailable");
   }
   if (!usage.allowed) return { ...fail("limit_reached"), usage };
