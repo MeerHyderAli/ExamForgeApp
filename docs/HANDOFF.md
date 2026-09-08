@@ -19,7 +19,7 @@
 | 5 — Dashboard | ✅ Done (same branch) |
 | 6 — AI infrastructure | ✅ Done (same branch) |
 | 7 — Ask AI (`/ask`) | ✅ Done (same branch) |
-| 8 — Quiz generator | ⬜ Next |
+| 8 — Quiz generator (`/quiz`) | ✅ Done (same branch) |
 | 9–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -72,6 +72,29 @@
   - Dev smoke test: `GET/POST /api/ai/test` (404 in prod, 401 logged out).
   - Tests: `npm run ai:test` (node:test via tsx, offline, scripted
     providers). Live provider calls were NOT exercised in the sandbox.
+- **Quiz generator (Phase 8)** — same split as Ask AI:
+  - `src/features/quiz/core.ts` (framework-free): Zod (`schemas.ts`:
+    subject/module uuid, difficulty easy|medium|hard, count 5|10) → academic
+    integrity (subject ∈ profile scheme/branch/semester, module ∈ subject)
+    → `checkAiUsage(db, uid, "quiz")` → `generateQuiz` (Phase 6, Zod-validated:
+    exact count, 4 distinct options, index 0–3, explanation) → `createQuiz`
+    → `recordAiUsage`. Quota is consumed ONLY after the quiz row is durable
+    (AI failure, malformed response or DB failure → no quota).
+  - **Security**: `ActiveQuiz` returned to the client contains only
+    `{question, options}` per question — no `correctAnswer`/`explanation`.
+    `submitQuizForUser` reloads the quiz under RLS (other users → `not_found`),
+    requires `answers.length === questions.length` (`null` = unanswered),
+    scores server-side, writes `quiz_attempts` (create + complete) and only
+    then returns the key + explanations + score.
+  - `actions.ts` ("use server"): `generateQuizAction`, `submitQuizAction`
+    (`requireOnboardedUser` + cookie client + `revalidatePath("/dashboard")`).
+  - UI is client-state only on `/quiz` (`src/components/quiz/quiz-flow.tsx`:
+    configure → attempt → results). Refresh during an attempt resets it (MVP
+    decision). No `/quiz/[id]` route; `loadActiveQuiz` exists if one is added.
+  - Errors cross as `QuizErrorCode` + safe message (`errors.ts`); the
+    limit code is `limit_reached`.
+  - Tests: `npm run quiz:test` (24, offline, real migrations + scripted
+    provider). No live provider or browser testing was done in the sandbox.
 - **Ask AI (Phase 7)** — reference implementation for Phase 8 (quiz):
   - `src/features/answers/generate.ts` is the framework-free core
     (`generateAnswerForUser(ctx, raw)`): Zod → academic integrity

@@ -161,7 +161,7 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 5** — Dashboard
 - [x] **Phase 6** — AI infrastructure (provider abstraction)
 - [x] **Phase 7** — AI answer generator (`/ask`)
-- [ ] **Phase 8** — Quiz generator
+- [x] **Phase 8** — Quiz generator (`/quiz`)
 - [ ] **Phase 9** — Saved answers
 - [ ] **Phase 10** — Error handling & polish
 - [ ] **Phase 11** — Testing
