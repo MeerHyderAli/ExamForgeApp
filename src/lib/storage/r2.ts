@@ -15,12 +15,11 @@ import { type DocumentStorage, StorageOperationError } from "./types";
  * Cloudflare R2 implementation of `DocumentStorage` via the S3-compatible
  * API. Server-only: the secret key never leaves this module.
  *
- * Objects are private. `getDocumentUrl` returns either a URL under
- * `R2_PUBLIC_URL` (when the operator chose to expose the bucket) or a
- * short-lived presigned GET URL.
+ * The bucket is private. `getDocumentUrl` ALWAYS returns a short-lived
+ * presigned GET URL (default 15 minutes, `R2_URL_TTL_SECONDS`); there is no
+ * permanent/public URL path. The endpoint is the account-specific
+ * `https://<account>.r2.cloudflarestorage.com`, built in `config.ts`.
  */
-
-const DEFAULT_URL_TTL_SECONDS = 15 * 60;
 
 export function createR2Storage(config: StorageConfig = getStorageConfig()): DocumentStorage {
   const client = new S3Client({
@@ -56,10 +55,9 @@ export function createR2Storage(config: StorageConfig = getStorageConfig()): Doc
     },
 
     async getDocumentUrl(key, options) {
-      if (config.publicUrl) return `${config.publicUrl}/${key.split("/").map(encodeURIComponent).join("/")}`;
       try {
         return await getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), {
-          expiresIn: options?.expiresInSeconds ?? DEFAULT_URL_TTL_SECONDS,
+          expiresIn: Math.min(options?.expiresInSeconds ?? config.urlTtlSeconds, config.urlTtlSeconds),
         });
       } catch (cause) {
         throw new StorageOperationError("url", `R2 presign failed for ${key}`, cause);

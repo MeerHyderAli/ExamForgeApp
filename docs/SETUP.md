@@ -201,7 +201,10 @@ table with admin-only RLS. Existing users are untouched apart from gaining
 
 ### 2A.2 Create the R2 bucket and credentials
 1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**, e.g.
-   `examforge-documents`. Leave it **private** (no public access needed).
+   `examforge-documents`. Leave it **private** — do **not** enable public
+   access or a custom domain. The application accesses documents
+   server-side; when an admin opens a PDF the server (after `requireAdmin()`)
+   mints a presigned URL that expires after 15 minutes.
 2. On the R2 overview page copy the **Account ID**.
 3. **Manage R2 API Tokens** → **Create API token**:
    - Permissions: **Object Read & Write**
@@ -215,29 +218,51 @@ R2_ACCOUNT_ID=<account id>
 R2_ACCESS_KEY_ID=<access key id>
 R2_SECRET_ACCESS_KEY=<secret access key>
 R2_BUCKET_NAME=examforge-documents
-# R2_PUBLIC_URL=            # only if you deliberately made the bucket public
-# DOCUMENT_MAX_UPLOAD_MB=20 # optional, 1–100
+# R2_URL_TTL_SECONDS=900    # optional presigned-URL lifetime, 60–3600
 ```
 All of these are server-only (no `NEXT_PUBLIC_` prefix); the secret never
-reaches the browser. Restart `npm run dev` afterwards. When they are
-missing, `/admin` still loads and shows "Document storage is not
-configured" with uploads disabled.
+reaches the browser. Restart `npm run dev` afterwards. When all four are
+missing, `/admin` still loads, lists existing documents and shows
+"Document storage is not configured" with uploads disabled. When only
+*some* are set, `/admin` shows "partially configured" naming the missing
+variables (never their values) — fix them; a partial client is never built.
+
+#### Upload size limit
+The maximum PDF size is `DOCUMENT_MAX_UPLOAD_MB` (default **20**, allowed
+1–100). The same value is consumed twice by one parser
+(`src/lib/storage/upload-limit.ts`):
+
+| Layer | Limit | When read |
+| --- | --- | --- |
+| Next.js Server Action body (`next.config.ts`) | `DOCUMENT_MAX_UPLOAD_MB + 1` MB (room for form fields) | build / `next dev` start |
+| Application validation (`validatePdfFile`) | exactly `DOCUMENT_MAX_UPLOAD_MB` MB, before any R2 call | every request |
+
+**Changing the variable requires restarting `npm run dev` or re-running
+`npm run build`** — Next.js evaluates its configuration at startup. If the
+two ever differ (variable changed at runtime only), the smaller limit wins
+and the form reports "The upload was rejected. Maximum size is N MB."
 
 ### 2A.4 Promote the first administrator (manual SQL, one time)
 There is deliberately no UI, env-var bypass or "first user" rule for this.
-Sign up normally, then run in Dashboard → **SQL Editor**:
+`public.profiles` has `id` (= `auth.users.id`), `email` (mirrored from
+`auth.users` by trigger) and `role text` (`student` | `admin`, default
+`student`). In Dashboard → **SQL Editor**:
 
 ```sql
--- profiles.email is mirrored from auth.users by trigger
-update public.profiles
-set role = 'admin'
-where email = 'you@example.com';
+-- 1. find your user (confirms the email is spelled as stored)
+select id, email, role from public.profiles where email = 'you@example.com';
 
--- verify
+-- 2. promote
+update public.profiles set role = 'admin' where email = 'you@example.com';
+
+-- 3. confirm
 select id, email, role from public.profiles where role = 'admin';
 ```
 
-Refresh the app: **Admin** appears in the avatar menu and `/admin` opens.
+4. Reload the app (no sign-out needed — the role is read from the database
+   on every request). **Admin** appears in the avatar menu.
+5. Open `/admin`; a student account visiting the same URL is sent to
+   `/dashboard`.
 Students cannot set this column (`role` is excluded from the UPDATE grant).
 To demote: `update public.profiles set role = 'student' where email = '…';`
 
@@ -282,7 +307,7 @@ npm run ask:test     # 24 passed (offline; Ask AI core against real migrations)
 npm run quiz:test    # 24 passed (offline; quiz generation/scoring/RLS against real migrations)
 npm run answers:test # 13 passed (offline; answer library: list/search/filters/detail/save/delete/RLS)
 npm run profile:test # 16 passed (profile & account settings)
-npm run admin:test   # 21 passed (offline; admin role + documents with an in-memory storage adapter)
+npm run admin:test   # 28 passed (offline; admin role + documents with an in-memory storage adapter)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

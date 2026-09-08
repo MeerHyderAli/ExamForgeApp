@@ -14,13 +14,8 @@ import {
  * database.
  */
 
-/** Upload ceiling in bytes. Override with DOCUMENT_MAX_UPLOAD_MB (1–100). */
-export const DEFAULT_MAX_UPLOAD_MB = 20;
-export function getMaxUploadBytes(raw: string | undefined = process.env.DOCUMENT_MAX_UPLOAD_MB): number {
-  const mb = Number(raw);
-  const safe = Number.isInteger(mb) && mb >= 1 && mb <= 100 ? mb : DEFAULT_MAX_UPLOAD_MB;
-  return safe * 1024 * 1024;
-}
+// Upload ceiling (DOCUMENT_MAX_UPLOAD_MB, default 20) — shared with next.config.ts.
+export { DEFAULT_MAX_UPLOAD_MB, getMaxUploadBytes, getMaxUploadMb } from "@/lib/storage/upload-limit";
 
 export const PDF_MIME = "application/pdf";
 

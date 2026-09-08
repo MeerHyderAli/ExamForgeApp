@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AlertTriangle } from "lucide-react";
 
 import { DocumentFilters } from "@/components/admin/document-filters";
 import { DocumentList, DocumentListSkeleton } from "@/components/admin/document-list";
 import { DocumentUploadForm } from "@/components/admin/document-upload-form";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { StorageNotice } from "@/components/admin/storage-notice";
 import { requireAdmin } from "@/features/admin/guards";
 import { documentFiltersSchema, getMaxUploadBytes } from "@/features/admin/schemas";
 import { listDocuments } from "@/lib/data/documents";
-import { isStorageConfigured } from "@/lib/storage";
+import { getStorageStatus } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Documents · Admin" };
@@ -27,7 +26,8 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
     status: first(raw.status),
   });
   const f = parsed.success ? parsed.data : {};
-  const storageReady = isStorageConfigured();
+  const storageStatus = getStorageStatus();
+  const storageReady = storageStatus.state === "ready";
   const filtered = Object.values(f).some(Boolean);
 
   return (
@@ -37,13 +37,7 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
         <p className="text-muted-foreground">Upload and manage syllabus and previous-year question paper PDFs.</p>
       </header>
 
-      {!storageReady && (
-        <Alert>
-          <AlertTriangle aria-hidden />
-          <AlertTitle>Document storage is not configured.</AlertTitle>
-          <AlertDescription>Configure Cloudflare R2 environment variables to enable document uploads.</AlertDescription>
-        </Alert>
-      )}
+      <StorageNotice status={storageStatus} />
 
       <section id="upload" aria-label="Upload document">
         <DocumentUploadForm maxUploadBytes={getMaxUploadBytes()} storageReady={storageReady} />

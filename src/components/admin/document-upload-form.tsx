@@ -46,7 +46,14 @@ export function DocumentUploadForm({ maxUploadBytes, storageReady }: { maxUpload
     setMessage(null);
     setFieldErrors({});
     startTransition(async () => {
-      const result = await uploadDocumentAction(formData);
+      let result: Awaited<ReturnType<typeof uploadDocumentAction>>;
+      try {
+        result = await uploadDocumentAction(formData);
+      } catch {
+        // The request itself was refused (e.g. the Server Action body limit,
+        // which is aligned with DOCUMENT_MAX_UPLOAD_MB) or the network dropped.
+        result = { ok: false, fieldErrors: { file: `The upload was rejected. Maximum size is ${maxMb} MB.` } };
+      }
       if (result.ok) {
         setMessage({ kind: "success", text: `"${result.document.file_name}" uploaded successfully.` });
         setFileName(null);

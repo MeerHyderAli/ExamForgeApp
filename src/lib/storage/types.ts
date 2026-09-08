@@ -24,8 +24,9 @@ export interface DocumentStorage {
   /** Deletes the object; resolving means the object no longer exists (missing objects are fine). */
   deleteDocument(key: string): Promise<void>;
   /**
-   * Short-lived URL for admins to open the raw PDF. Returns `null` when the
-   * provider cannot produce one (e.g. no public URL and signing unavailable).
+   * Short-lived (presigned) URL for an admin to open the raw PDF. Never a
+   * permanent public URL. Implementations cap `expiresInSeconds` at their
+   * configured maximum. Returns `null` only if signing is unsupported.
    */
   getDocumentUrl(key: string, options?: { expiresInSeconds?: number }): Promise<string | null>;
 }

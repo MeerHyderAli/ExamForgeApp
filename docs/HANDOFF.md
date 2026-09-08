@@ -256,10 +256,14 @@
     Promotion = manual SQL (docs/SETUP.md §2A.4). `public.is_admin()`
     (SECURITY DEFINER, stable) backs the `document_sources` policies.
   - **Storage:** `lib/storage/` — `config.ts` is the only reader of `R2_*`
-    env; `r2.ts` = S3-compatible client (`@aws-sdk/client-s3` +
-    `s3-request-presigner`); `index.ts#getDocumentStorage()` returns `null`
-    when unconfigured so admin pages degrade instead of crashing. Feature
-    code depends only on the `DocumentStorage` interface.
+    env and exposes `getStorageStatus()` = `unconfigured | misconfigured
+    (variable names) | ready`; `r2.ts` = S3-compatible client
+    (`@aws-sdk/client-s3` + `s3-request-presigner`) against
+    `https://<account>.r2.cloudflarestorage.com`; `index.ts#getDocumentStorage()`
+    returns `null` unless `ready` (partial config is logged, never
+    initialised). **Private bucket only** — there is no public-URL option;
+    `getDocumentUrl()` always presigns (default 900 s, `R2_URL_TTL_SECONDS`,
+    callers can shorten but not extend). Listing metadata never touches R2.
   - **Keys:** `documents/{scheme}/{branch}/{semester}/{subject}/syllabus/{id}.pdf`
     or `.../question-papers/{year}-{month}-{id}.pdf` — ids only, never the
     original filename (kept in `file_name` for display).
@@ -272,8 +276,12 @@
   - **Statuses** beyond `uploaded` exist only as constraints/labels; there
     is no UPDATE grant on `document_sources` yet — Phase 11B adds a scoped
     one (`status`, `error_message`).
-  - `next.config.ts` raises `serverActions.bodySizeLimit` to 100 MB so
-    `DOCUMENT_MAX_UPLOAD_MB` (default 20) can be tuned without a rebuild.
+  - **Upload limit:** `lib/storage/upload-limit.ts` is the single parser of
+    `DOCUMENT_MAX_UPLOAD_MB` (default 20, clamp 1–100). `next.config.ts`
+    sets `serverActions.bodySizeLimit` to that + 1 MB at build/start;
+    `validatePdfFile` enforces the exact cap at runtime before any R2 call.
+    Changing the variable needs a restart/rebuild. The form catches a
+    413-rejected action and shows the limit.
   - Tests: `npm run admin:test` (mock Supabase + in-memory storage; the
     mock exposes a test-only `/__test/set-role` that stands in for the
     operator's SQL). `run.mjs` covers the migration/RLS directly.

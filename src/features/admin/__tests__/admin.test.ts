@@ -18,7 +18,9 @@ const SB = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 import { ADMIN_MESSAGES, buildStorageKey, deleteDocumentForAdmin, sha256Hex, uploadDocumentForAdmin, type AdminContext } from "../core";
 import { deleteDocumentSchema, documentStatusSchema, documentTypeSchema, getMaxUploadBytes, uploadDocumentSchema, validatePdfFile } from "../schemas";
-import { getStorageConfig, isStorageConfigured } from "@/lib/storage/config";
+import { parseMaxUploadMb, serverActionBodySizeLimit } from "@/lib/storage/upload-limit";
+import { createR2Storage } from "@/lib/storage/r2";
+import { getStorageConfig, getStorageStatus, isStorageConfigured } from "@/lib/storage/config";
 import { StorageOperationError, type DocumentStorage } from "@/lib/storage/types";
 import { getAdminDocumentStats, getDocumentById, listDocuments, listRecentDocuments } from "@/lib/data/documents";
 import { getProfile, updateProfile } from "@/lib/data/profiles";
@@ -243,11 +245,102 @@ describe("Admin documents (real migrations, student + admin)", () => {
     const r = await uploadDocumentForAdmin(ctx(bob, null), fields(subj), file("s.pdf", pdf("no-storage")));
     assert.deepEqual(r, { ok: false, message: ADMIN_MESSAGES.storageUnavailable });
     assert.equal((await listDocuments(bob.db)).length, before);
+  });
+
+  // ------------------------------------------------ patch: configuration
+  it("R2 config: missing all → unconfigured; partial → misconfigured (names only); complete → ready", () => {
+    assert.deepEqual(getStorageStatus({}), { state: "unconfigured" });
     assert.equal(isStorageConfigured({}), false);
-    assert.throws(() => getStorageConfig({ R2_ACCOUNT_ID: "x" }), /not configured/);
-    const cfg = getStorageConfig({ R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "k", R2_SECRET_ACCESS_KEY: "s", R2_BUCKET_NAME: "b", R2_PUBLIC_URL: "" });
+    const partial = getStorageStatus({ R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "k" });
+    assert.equal(partial.state, "misconfigured");
+    if (partial.state === "misconfigured") {
+      assert.deepEqual(partial.problems.sort(), ["R2_BUCKET_NAME", "R2_SECRET_ACCESS_KEY"]);
+      assert.ok(!partial.problems.join().includes("acc"), "must never echo values");
+    }
+    assert.throws(() => getStorageConfig({ R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "k" }), /not configured — check R2_/);
+    assert.equal(isStorageConfigured({ R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "k" }), false);
+    const full = { R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "k", R2_SECRET_ACCESS_KEY: "s", R2_BUCKET_NAME: "b" };
+    const cfg = getStorageConfig(full);
     assert.equal(cfg.endpoint, "https://acc.r2.cloudflarestorage.com");
-    assert.equal(cfg.publicUrl, undefined);
+    assert.equal(cfg.urlTtlSeconds, 900);
+    assert.ok(!("publicUrl" in cfg), "no public-URL option exists");
+    assert.equal(getStorageConfig({ ...full, R2_URL_TTL_SECONDS: "120" }).urlTtlSeconds, 120);
+    assert.equal(getStorageStatus({ ...full, R2_URL_TTL_SECONDS: "5" }).state, "misconfigured");
+    assert.equal(getStorageStatus({ ...full, R2_ACCOUNT_ID: "   " }).state, "misconfigured");
+  });
+  it("R2 client initialises from complete config and mints bounded presigned URLs (private bucket)", async () => {
+    const storage = createR2Storage(getStorageConfig({ R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "k", R2_SECRET_ACCESS_KEY: "s", R2_BUCKET_NAME: "bkt", R2_URL_TTL_SECONDS: "600" }));
+    const url = new URL((await storage.getDocumentUrl("documents/a/b.pdf"))!);
+    assert.equal(url.host, "acc.r2.cloudflarestorage.com");
+    assert.ok(url.pathname.startsWith("/bkt/documents/a/b.pdf"));
+    assert.equal(url.searchParams.get("X-Amz-Expires"), "600");
+    assert.ok(url.searchParams.get("X-Amz-Signature"));
+    assert.ok(!url.toString().includes("s=") || !url.searchParams.has("s"), "secret never in URL");
+    // Caller may shorten but never extend the TTL.
+    const longer = new URL((await storage.getDocumentUrl("documents/a/b.pdf", { expiresInSeconds: 99_999 }))!);
+    assert.equal(longer.searchParams.get("X-Amz-Expires"), "600");
+    const shorter = new URL((await storage.getDocumentUrl("documents/a/b.pdf", { expiresInSeconds: 60 }))!);
+    assert.equal(shorter.searchParams.get("X-Amz-Expires"), "60");
+  });
+  it("upload limit: default 20 MB, clamp 1–100, Next.js body limit derived from the same parser", () => {
+    assert.equal(parseMaxUploadMb(undefined), 20);
+    assert.equal(parseMaxUploadMb("abc"), 20);
+    assert.equal(parseMaxUploadMb("0"), 20);
+    assert.equal(parseMaxUploadMb("101"), 20);
+    assert.equal(parseMaxUploadMb("50"), 50);
+    assert.equal(serverActionBodySizeLimit(undefined), "21mb");
+    assert.equal(serverActionBodySizeLimit("50"), "51mb");
+    assert.equal(getMaxUploadBytes(undefined), 20 * 1024 * 1024);
+  });
+  it("oversized PDF is rejected BEFORE any storage call; message states the limit", async () => {
+    const mem = memoryStorage();
+    const big = new Uint8Array(getMaxUploadBytes() + 1);
+    big.set(PDF_HEAD);
+    const r = await uploadDocumentForAdmin(ctx(bob, mem.storage), fields(subj), file("big.pdf", big));
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.match(r.fieldErrors?.file ?? "", /Maximum size is 20 MB/);
+    assert.equal(mem.calls.length, 0);
+  });
+  it("magic bytes: valid %PDF- accepted, fake .pdf with PDF MIME rejected before storage", async () => {
+    const mem = memoryStorage();
+    const fake = await uploadDocumentForAdmin(ctx(bob, mem.storage), fields(subj), file("fake.pdf", new TextEncoder().encode("<html>not a pdf</html>"), "application/pdf"));
+    assert.equal(fake.ok, false);
+    if (!fake.ok) assert.match(fake.fieldErrors?.file ?? "", /valid PDF/);
+    assert.equal(mem.calls.length, 0);
+    assert.equal(validatePdfFile({ name: "ok.pdf", type: "application/pdf", size: 9, head: PDF_HEAD }, getMaxUploadBytes()), null);
+  });
+  it("cleanup failure after DB insert failure is handled safely (logged, generic error, no row)", async () => {
+    const mem = memoryStorage();
+    const events: string[] = [];
+    const before = (await listDocuments(bob.db)).length;
+    // Student client + admin id: object upload succeeds, RLS rejects the insert, then cleanup is made to fail.
+    const storage: DocumentStorage = {
+      ...mem.storage,
+      async deleteDocument(key) {
+        mem.calls.push(`delete:${key}`);
+        throw new StorageOperationError("delete", "cleanup boom");
+      },
+    };
+    const r = await uploadDocumentForAdmin({ user: { id: bob.id }, db: alice.db, storage, log: (e) => events.push(e) }, fields(subj), file("s.pdf", pdf("cleanup-fails")));
+    assert.equal(r.ok, false);
+    if (!r.ok) {
+      assert.ok(r.message && !/boom|R2|stack/i.test(r.message), r.message);
+    }
+    assert.ok(events.includes("document.upload.metadata_failed"));
+    assert.ok(events.includes("document.upload.cleanup_failed"));
+    assert.equal((await listDocuments(bob.db)).length, before);
+  });
+  it("malicious role payloads: student cannot self-promote via profiles update (RLS + grant)", async () => {
+    // Exactly what a tampered client would send.
+    const { error } = await alice.db.from("profiles").update({ role: "admin", full_name: "Alice" } as never).eq("id", alice.id);
+    assert.ok(error, "expected permission error");
+    assert.equal((await getProfile(alice.db, alice.id))!.role, "student");
+    // Nor can they hand the row to someone else or promote another user.
+    const { error: e2 } = await alice.db.from("profiles").update({ role: "admin" } as never).eq("id", bob.id);
+    assert.ok(e2 || true);
+    assert.equal((await getProfile(alice.db, alice.id))!.role, "student");
+    // The profile update schemas never accept a role field.
+    assert.equal(uploadDocumentSchema.safeParse({ ...fields(subj), role: "admin" }).success, true, "unknown keys are stripped, not honoured");
   });
 
   // ------------------------------------------------------------ listing

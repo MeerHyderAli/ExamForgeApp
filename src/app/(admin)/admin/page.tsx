@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AlertTriangle } from "lucide-react";
 
 import { AdminStats, AdminStatsSkeleton } from "@/components/admin/admin-stats";
 import { RecentDocuments, RecentDocumentsSkeleton } from "@/components/admin/recent-documents";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { StorageNotice } from "@/components/admin/storage-notice";
 import { requireAdmin } from "@/features/admin/guards";
 import { getAdminDocumentStats, listRecentDocuments } from "@/lib/data/documents";
-import { isStorageConfigured } from "@/lib/storage";
+import { getStorageStatus } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -19,7 +18,7 @@ export const metadata: Metadata = { title: "Admin" };
  */
 export default async function AdminDashboardPage() {
   await requireAdmin();
-  const storageReady = isStorageConfigured();
+  const storageStatus = getStorageStatus();
 
   return (
     <div className="space-y-8">
@@ -28,15 +27,7 @@ export default async function AdminDashboardPage() {
         <p className="text-muted-foreground">Academic source documents for syllabus and question-paper analysis.</p>
       </header>
 
-      {!storageReady && (
-        <Alert>
-          <AlertTriangle aria-hidden />
-          <AlertTitle>Document storage is not configured.</AlertTitle>
-          <AlertDescription>
-            Configure Cloudflare R2 environment variables to enable document uploads. Existing metadata is still listed.
-          </AlertDescription>
-        </Alert>
-      )}
+      <StorageNotice status={storageStatus} />
 
       <Suspense fallback={<AdminStatsSkeleton />}>
         <StatsSection />
