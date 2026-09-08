@@ -185,6 +185,64 @@ The route returns 404 in production builds and 401 when logged out.
 
 ---
 
+## 2A. Cloudflare R2 + first admin (Phase 11A)
+
+Optional — the student app works without it. Needed only for the admin
+document area (`/admin`).
+
+### 2A.1 Apply the Phase 11A migration
+```bash
+npx supabase db push        # applies 20260908000001_admin_documents.sql
+```
+(or paste the file into the SQL Editor). It adds `profiles.role`
+(default `student`), the `is_admin()` helper and the `document_sources`
+table with admin-only RLS. Existing users are untouched apart from gaining
+`role = 'student'`.
+
+### 2A.2 Create the R2 bucket and credentials
+1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**, e.g.
+   `examforge-documents`. Leave it **private** (no public access needed).
+2. On the R2 overview page copy the **Account ID**.
+3. **Manage R2 API Tokens** → **Create API token**:
+   - Permissions: **Object Read & Write**
+   - Specify bucket: only the bucket from step 1
+   - TTL: as you prefer
+4. Copy the **Access Key ID** and **Secret Access Key** (shown once).
+
+### 2A.3 Configure `.env.local`
+```dotenv
+R2_ACCOUNT_ID=<account id>
+R2_ACCESS_KEY_ID=<access key id>
+R2_SECRET_ACCESS_KEY=<secret access key>
+R2_BUCKET_NAME=examforge-documents
+# R2_PUBLIC_URL=            # only if you deliberately made the bucket public
+# DOCUMENT_MAX_UPLOAD_MB=20 # optional, 1–100
+```
+All of these are server-only (no `NEXT_PUBLIC_` prefix); the secret never
+reaches the browser. Restart `npm run dev` afterwards. When they are
+missing, `/admin` still loads and shows "Document storage is not
+configured" with uploads disabled.
+
+### 2A.4 Promote the first administrator (manual SQL, one time)
+There is deliberately no UI, env-var bypass or "first user" rule for this.
+Sign up normally, then run in Dashboard → **SQL Editor**:
+
+```sql
+-- profiles.email is mirrored from auth.users by trigger
+update public.profiles
+set role = 'admin'
+where email = 'you@example.com';
+
+-- verify
+select id, email, role from public.profiles where role = 'admin';
+```
+
+Refresh the app: **Admin** appears in the avatar menu and `/admin` opens.
+Students cannot set this column (`role` is excluded from the UPDATE grant).
+To demote: `update public.profiles set role = 'student' where email = '…';`
+
+---
+
 ## 3. Final `.env.local` shape
 
 ```dotenv
@@ -199,6 +257,12 @@ OPENROUTER_API_KEY=                       # optional: automatic fallback
 
 AI_MAX_ANSWERS_PER_DAY=50
 AI_MAX_QUIZZES_PER_DAY=20
+
+# optional — admin document storage (Phase 11A)
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET_NAME=
 ```
 
 Restart `npm run dev` after editing `.env.local` — Next.js reads it at
@@ -212,12 +276,13 @@ startup only.
 npx tsc --noEmit     # 0 errors
 npm run lint         # 0 problems
 npm run build        # succeeds
-npm run db:test      # 43 passed (offline; proves the migration files)
+npm run db:test      # 56 passed (offline; proves the migration files)
 npm run ai:test      # 40 passed (offline; AI chain / prompts / schemas)
 npm run ask:test     # 24 passed (offline; Ask AI core against real migrations)
 npm run quiz:test    # 24 passed (offline; quiz generation/scoring/RLS against real migrations)
 npm run answers:test # 13 passed (offline; answer library: list/search/filters/detail/save/delete/RLS)
-npm run profile:test # profile & account settings (name, academics, password mechanism, ownership)
+npm run profile:test # 16 passed (profile & account settings)
+npm run admin:test   # 21 passed (offline; admin role + documents with an in-memory storage adapter)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

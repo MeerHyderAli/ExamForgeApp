@@ -164,5 +164,6 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 8** — Quiz generator (`/quiz`)
 - [x] **Phase 9** — Answer library (`/answers`, `/answers/[id]`, `/saved`)
 - [x] **Phase 10** — Profile & account settings (`/profile`)
-- [ ] **Phase 11** — Testing
+- [x] **Phase 11A** — Admin dashboard & academic document management (`/admin`, `/admin/documents`)
+- [ ] **Phase 11B** — Document extraction & analysis
 - [ ] **Phase 12** — Deployment

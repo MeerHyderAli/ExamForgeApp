@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { AppHeader } from "@/components/layout/app-header";
 import { requireOnboardedUser } from "@/features/profile/guards";
+import { isAdminProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <AppHeader email={user.email ?? profile.email ?? ""} name={profile.full_name} />
+      <AppHeader email={user.email ?? profile.email ?? ""} name={profile.full_name} isAdmin={isAdminProfile(profile)} />
       {/* bottom padding keeps content clear of the mobile tab bar */}
       <main className="flex-1 pb-20 md:pb-0">{children}</main>
     </>

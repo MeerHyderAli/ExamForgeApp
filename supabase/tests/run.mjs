@@ -480,6 +480,79 @@ await ok("ai_usage is append-only for users (no update/delete privilege)", async
   });
 });
 
+console.log("\nAdmin role & document_sources (Phase 11A)");
+await ok("profiles.role defaults to student for existing and new users", async () => {
+  const rows = await q("select role from public.profiles where id in ($1,$2)", [alice.id, bob.id]);
+  assert(rows.length === 2 && rows.every((r) => r.role === "student"), JSON.stringify(rows));
+});
+await ok("role accepts only student|admin", async () => {
+  await rejects("update public.profiles set role='superuser' where id=$1", /profiles_role_valid/, [alice.id]);
+});
+await ok("students cannot change their own role (column privilege)", async () => {
+  await as(alice.id, () => rejects("update public.profiles set role='admin' where id=$1", /permission denied/, [alice.id]));
+  const r = await q("select role from public.profiles where id=$1", [alice.id]);
+  assert(r[0].role === "student");
+});
+await ok("students still update the Phase 10 columns", async () => {
+  await as(alice.id, async () => {
+    const r = await q("update public.profiles set full_name='Alice K' where id=$1 returning full_name, role", [alice.id]);
+    assert(r.length === 1 && r[0].full_name === "Alice K" && r[0].role === "student");
+  });
+});
+await ok("is_admin() reflects the caller only", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  await as(alice.id, async () => assert((await q("select public.is_admin() a"))[0].a === false));
+  await as(bob.id, async () => assert((await q("select public.is_admin() a"))[0].a === true));
+  await as(null, () => rejects("select public.is_admin()", /permission denied/));
+});
+const CK = "a".repeat(64);
+const docCols = "subject_id, document_type, file_name, storage_key, file_size, checksum, uploaded_by";
+await ok("student cannot read/insert/delete document_sources", async () => {
+  await as(alice.id, () => rejects(
+    `insert into public.document_sources (${docCols}) values ($1,'syllabus','s.pdf','k/1.pdf',10,$2,$3)`,
+    /row-level security/, [python.id, CK, alice.id]));
+  await as(alice.id, async () => assert((await q("select count(*)::int c from public.document_sources"))[0].c === 0));
+});
+let docId;
+await ok("admin can insert a syllabus as themselves and read it back", async () => {
+  docId = await asCommit(bob.id, async () => {
+    const r = await q(`insert into public.document_sources (${docCols}) values ($1,'syllabus','Syllabus.pdf','k/2.pdf',10,$2,$3) returning id, status, storage_provider, mime_type`, [python.id, CK, bob.id]);
+    assert(r[0].status === "uploaded" && r[0].storage_provider === "r2" && r[0].mime_type === "application/pdf");
+    return r[0].id;
+  });
+  await as(bob.id, async () => assert((await q("select count(*)::int c from public.document_sources"))[0].c === 1));
+});
+await ok("admin cannot insert on behalf of another user", async () => {
+  await as(bob.id, () => rejects(
+    `insert into public.document_sources (${docCols}) values ($1,'syllabus','s.pdf','k/3.pdf',10,$2,$3)`,
+    /row-level security/, [python.id, "b".repeat(64), alice.id]));
+});
+await ok("document_sources rejects invalid type/status/month/year/checksum", async () => {
+  await rejects(`insert into public.document_sources (${docCols}) values ($1,'notes','s.pdf','k/4.pdf',10,$2,$3)`, /document_sources_type_valid|document_sources_exam_metadata_matches_type/, [python.id, "c".repeat(64), bob.id]);
+  await rejects(`insert into public.document_sources (${docCols}, status) values ($1,'syllabus','s.pdf','k/4.pdf',10,$2,$3,'done')`, /document_sources_status_valid/, [python.id, "c".repeat(64), bob.id]);
+  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q.pdf','k/4.pdf',10,$2,$3,'march',2024)`, /document_sources_exam_month_valid|document_sources_exam_metadata_matches_type/, [python.id, "c".repeat(64), bob.id]);
+  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q.pdf','k/4.pdf',10,$2,$3,'june',1999)`, /document_sources_exam_year_valid|document_sources_exam_metadata_matches_type/, [python.id, "c".repeat(64), bob.id]);
+  await rejects(`insert into public.document_sources (${docCols}) values ($1,'syllabus','s.pdf','k/4.pdf',10,'nothex',$2)`, /document_sources_checksum_sha256/, [python.id, bob.id]);
+});
+await ok("question papers require exam session; syllabi must not have one", async () => {
+  await rejects(`insert into public.document_sources (${docCols}) values ($1,'question_paper','q.pdf','k/5.pdf',10,$2,$3)`, /document_sources_exam_metadata_matches_type/, [python.id, "d".repeat(64), bob.id]);
+  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'syllabus','s.pdf','k/5.pdf',10,$2,$3,'june',2024)`, /document_sources_exam_metadata_matches_type/, [python.id, "d".repeat(64), bob.id]);
+});
+await ok("duplicate checksum per subject and duplicate QP session are rejected", async () => {
+  await rejects(`insert into public.document_sources (${docCols}) values ($1,'syllabus','again.pdf','k/6.pdf',10,$2,$3)`, /document_sources_subject_checksum_unique_idx/, [python.id, CK, bob.id]);
+  await q(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q.pdf','k/7.pdf',10,$2,$3,'june',2024)`, [python.id, "e".repeat(64), bob.id]);
+  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q2.pdf','k/8.pdf',10,$2,$3,'june',2024)`, /document_sources_question_paper_session_unique_idx/, [python.id, "f".repeat(64), bob.id]);
+});
+await ok("nobody has UPDATE on document_sources yet; admin can delete", async () => {
+  await as(bob.id, () => rejects("update public.document_sources set status='processed' where id=$1", /permission denied/, [docId]));
+  await as(alice.id, async () => assert((await q("delete from public.document_sources where id=$1 returning id", [docId])).length === 0));
+  await asCommit(bob.id, async () => assert((await q("delete from public.document_sources where id=$1 returning id", [docId])).length === 1));
+});
+await ok("anon has no access to document_sources", async () => {
+  await as(null, () => rejects("select * from public.document_sources", /permission denied/));
+});
+await q("update public.profiles set role='student' where id=$1", [bob.id]);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.close();
 process.exit(failed ? 1 : 0);

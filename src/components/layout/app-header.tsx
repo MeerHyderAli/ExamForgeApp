@@ -19,10 +19,13 @@ export function AppHeader({
   email,
   name = null,
   showNav = true,
+  isAdmin = false,
 }: {
   email: string;
   name?: string | null;
   showNav?: boolean;
+  /** Server-determined; only toggles the Admin menu link. */
+  isAdmin?: boolean;
 }) {
   return (
     <>
@@ -42,7 +45,7 @@ export function AppHeader({
 
           <div className="flex items-center gap-3">
             {showNav ? (
-              <UserMenu name={name} email={email} />
+              <UserMenu name={name} email={email} isAdmin={isAdmin} />
             ) : (
               <>
                 <span

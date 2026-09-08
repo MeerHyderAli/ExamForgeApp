@@ -10,12 +10,15 @@
     "db:test": "node supabase/tests/run.mjs",
     "ai:test": "tsx --test --conditions=react-server \"src/lib/ai/__tests__/*.test.ts\"",
     "ask:test": "tsx --test --conditions=react-server \"src/features/answers/__tests__/*.test.ts\"",
-    "test": "npm run db:test && npm run ai:test && npm run ask:test && npm run quiz:test && npm run answers:test && npm run profile:test",
+    "test": "npm run db:test && npm run ai:test && npm run ask:test && npm run quiz:test && npm run answers:test && npm run profile:test && npm run admin:test",
     "quiz:test": "tsx --test --conditions=react-server \"src/features/quiz/__tests__/*.test.ts\"",
     "answers:test": "tsx --test --conditions=react-server \"src/features/answers/__tests__/library.test.ts\"",
-    "profile:test": "tsx --test --conditions=react-server \"src/features/profile/__tests__/*.test.ts\""
+    "profile:test": "tsx --test --conditions=react-server \"src/features/profile/__tests__/*.test.ts\"",
+    "admin:test": "tsx --test --conditions=react-server \"src/features/admin/__tests__/*.test.ts\""
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1127.0",
+    "@aws-sdk/s3-request-presigner": "^3.1127.0",
     "@google/genai": "^2.21.0",
     "@radix-ui/react-dropdown-menu": "^2.1.24",
     "@radix-ui/react-label": "^2.1.15",

@@ -209,6 +209,7 @@ export type Database = {
           branch_id: string | null;
           semester_id: string | null;
           onboarding_completed: boolean;
+          role: string;
           created_at: string;
           updated_at: string;
         };
@@ -220,6 +221,7 @@ export type Database = {
           branch_id?: string | null;
           semester_id?: string | null;
           onboarding_completed?: boolean;
+          role?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -231,6 +233,7 @@ export type Database = {
           branch_id?: string | null;
           semester_id?: string | null;
           onboarding_completed?: boolean;
+          role?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -484,9 +487,86 @@ export type Database = {
           },
         ];
       };
+      document_sources: {
+        Row: {
+          id: string;
+          subject_id: string;
+          document_type: string;
+          file_name: string;
+          storage_provider: string;
+          storage_key: string;
+          file_size: number;
+          mime_type: string;
+          checksum: string;
+          exam_month: string | null;
+          exam_year: number | null;
+          status: string;
+          error_message: string | null;
+          uploaded_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          subject_id: string;
+          document_type: string;
+          file_name: string;
+          storage_provider?: string;
+          storage_key: string;
+          file_size: number;
+          mime_type?: string;
+          checksum: string;
+          exam_month?: string | null;
+          exam_year?: number | null;
+          status?: string;
+          error_message?: string | null;
+          uploaded_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          subject_id?: string;
+          document_type?: string;
+          file_name?: string;
+          storage_provider?: string;
+          storage_key?: string;
+          file_size?: number;
+          mime_type?: string;
+          checksum?: string;
+          exam_month?: string | null;
+          exam_year?: number | null;
+          status?: string;
+          error_message?: string | null;
+          uploaded_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "document_sources_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "document_sources_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      is_admin: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

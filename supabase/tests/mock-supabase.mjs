@@ -33,6 +33,7 @@ const EMB = {
   generated_answers: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], saved_answers: ["saved_answers", "<-", "generated_answer_id"] },
   quizzes: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], quiz_attempts: ["quiz_attempts", "<-", "quiz_id"] },
   subjects: { modules: ["modules", "<-", "subject_id"] },
+  document_sources: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"] },
   saved_answers: { generated_answer: ["generated_answers", "generated_answer_id"], generated_answers: ["generated_answers", "generated_answer_id"] },
 };
 function parseSelect(table, sel) {
@@ -49,7 +50,7 @@ function parseSelect(table, sel) {
   const fkCols = embeds.filter((e) => !e.reverse).map((e) => e.fk).filter(Boolean);
   const needId = embeds.some((e) => e.reverse) ? ["id"] : [];
   const plainCols = plain.length ? [...new Set([...plain, ...fkCols, ...needId])].join(",") : "*";
-  return { plain: plainCols, embeds, hidden: plain.length ? [...fkCols, ...needId].filter((c) => !plain.includes(c)) : [] };
+  return { plain: plainCols, embeds, hidden: plain.length && !plain.includes("*") ? [...fkCols, ...needId].filter((c) => !plain.includes(c)) : [] };
 }
 const OPS = { eq: "=", gte: ">=", lte: "<=", gt: ">", lt: "<", neq: "<>", like: "like", ilike: "ilike" };
 async function rest(req, res, body, u, user) {
@@ -136,5 +137,7 @@ http.createServer(async (req, res) => {
   }
   if (u.pathname === "/auth/v1/user") return authUser ? send(200, authUser) : send(401, { message: "invalid JWT" });
   if (u.pathname === "/auth/v1/logout") return send(204, {});
+  // TEST-ONLY: emulates the operator's manual `update profiles set role=...` SQL.
+  if (u.pathname === "/__test/set-role") { await db.query("update public.profiles set role=$1 where id=$2", [j.role, j.userId]); return send(200, {}); }
   return send(404, { message: "nf " + u.pathname });
 }).listen(54321, "0.0.0.0", () => console.log("mock supabase on 54321"));

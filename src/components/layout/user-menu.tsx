@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -21,10 +21,12 @@ function initials(name: string | null, email: string): string {
 }
 
 /**
- * Avatar button → name / email, Profile link, Log out.
+ * Avatar button → name / email, Profile link, (Admin link), Log out.
  * Logout calls the Phase 2 `logout` server action directly.
+ * `isAdmin` is decided by the SERVER (profile.role read via RLS) and only
+ * controls whether the link is rendered — /admin is guarded independently.
  */
-export function UserMenu({ name, email }: { name: string | null; email: string }) {
+export function UserMenu({ name, email, isAdmin = false }: { name: string | null; email: string; isAdmin?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -54,6 +56,14 @@ export function UserMenu({ name, email }: { name: string | null; email: string }
             Profile
           </Link>
         </DropdownMenuItem>
+        {isAdmin && (
+          <DropdownMenuItem asChild>
+            <Link href="/admin">
+              <ShieldCheck />
+              Admin
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void logout()}>
           <LogOut />

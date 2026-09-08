@@ -22,7 +22,8 @@
 | 8 — Quiz generator (`/quiz`) | ✅ Done (same branch) |
 | 9 — Answer library (`/answers`, `/saved`) | ✅ Done (same branch) |
 | 10 — Profile & account settings (`/profile`) | ✅ Done (same branch) |
-| 11–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 11A — Admin dashboard & document management (`/admin`) | ✅ Done (same branch) |
+| 11B–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -244,6 +245,38 @@
   - UI: `components/profile/*` (settings-section, personal-information,
     academic-information incl. native `<dialog>` confirmation,
     security-settings, account-actions reusing `logout`).
+- **Admin & documents (Phase 11A)** — `features/admin/`:
+  `guards.ts` (`requireAdmin()` → redirect, `requireAdminActor()` → throw;
+  role read from `profiles.role` via `loadProfile`), `schemas.ts`
+  (upload/delete/filter Zod + `validatePdfFile` = extension + MIME + `%PDF-`
+  magic bytes + configurable size), `core.ts` (framework-free upload/delete
+  orchestration with injectable `DocumentStorage`), `actions.ts`.
+  - **Role:** `profiles.role text check in ('student','admin') default
+    'student'`; NOT in the column UPDATE grant, so users cannot self-promote.
+    Promotion = manual SQL (docs/SETUP.md §2A.4). `public.is_admin()`
+    (SECURITY DEFINER, stable) backs the `document_sources` policies.
+  - **Storage:** `lib/storage/` — `config.ts` is the only reader of `R2_*`
+    env; `r2.ts` = S3-compatible client (`@aws-sdk/client-s3` +
+    `s3-request-presigner`); `index.ts#getDocumentStorage()` returns `null`
+    when unconfigured so admin pages degrade instead of crashing. Feature
+    code depends only on the `DocumentStorage` interface.
+  - **Keys:** `documents/{scheme}/{branch}/{semester}/{subject}/syllabus/{id}.pdf`
+    or `.../question-papers/{year}-{month}-{id}.pdf` — ids only, never the
+    original filename (kept in `file_name` for display).
+  - **Upload order:** validate → SHA-256 → duplicate probes (checksum per
+    subject; one QP per subject+session) → put object → insert row → on
+    insert failure delete object (logged if that also fails).
+  - **Delete order:** delete object → delete row. Object failure keeps the
+    row (retry); row failure after object deletion is reported, not hidden,
+    and a retry succeeds (S3 delete is idempotent).
+  - **Statuses** beyond `uploaded` exist only as constraints/labels; there
+    is no UPDATE grant on `document_sources` yet — Phase 11B adds a scoped
+    one (`status`, `error_message`).
+  - `next.config.ts` raises `serverActions.bodySizeLimit` to 100 MB so
+    `DOCUMENT_MAX_UPLOAD_MB` (default 20) can be tuned without a rebuild.
+  - Tests: `npm run admin:test` (mock Supabase + in-memory storage; the
+    mock exposes a test-only `/__test/set-role` that stands in for the
+    operator's SQL). `run.mjs` covers the migration/RLS directly.
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the

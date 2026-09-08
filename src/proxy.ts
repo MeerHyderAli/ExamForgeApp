@@ -22,6 +22,7 @@ const PROTECTED_PREFIXES = [
   "/quiz",
   "/saved",
   "/profile",
+  "/admin",
 ] as const;
 
 function isProtectedPath(pathname: string): boolean {

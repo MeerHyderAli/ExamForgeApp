@@ -6,7 +6,16 @@ import type { Tables, TablesUpdate } from "./database";
  * academic data.
  */
 
+/** Authorization roles (CHECK constraint `profiles_role_valid`). */
+export const USER_ROLES = ["student", "admin"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+/** `role` is a CHECK-constrained text column; compare via `isAdminProfile`. */
 export type Profile = Tables<"profiles">;
+
+export function isAdminProfile(profile: Pick<Profile, "role">): boolean {
+  return (profile.role as UserRole) === "admin";
+}
 
 /** Columns a user may change through the API (matches the column-level grant). */
 export type ProfileUpdate = Pick<
