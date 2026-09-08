@@ -20,7 +20,8 @@
 | 6 — AI infrastructure | ✅ Done (same branch) |
 | 7 — Ask AI (`/ask`) | ✅ Done (same branch) |
 | 8 — Quiz generator (`/quiz`) | ✅ Done (same branch) |
-| 9–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 9 — Answer library (`/answers`, `/saved`) | ✅ Done (same branch) |
+| 10–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -72,6 +73,30 @@
   - Dev smoke test: `GET/POST /api/ai/test` (404 in prod, 401 logged out).
   - Tests: `npm run ai:test` (node:test via tsx, offline, scripted
     providers). Live provider calls were NOT exercised in the sandbox.
+- **Answer library (Phase 9)** — lives inside `features/answers` (same domain):
+  - `library-schemas.ts`: Zod contract for URL search params (`q` ≤120 chars,
+    `subject`/`module` uuid, `marks` 2|5|10, `mode`, `page`); invalid values
+    `.catch(undefined)` → safe defaults, never a crash. `answerLibraryQuery()`
+    rebuilds the query string for pagination links.
+  - `library.ts`: `loadAnswerLibrary(ctx, params, {savedOnly})` (drops a
+    subject outside the user's semester / a module outside the subject, one
+    paginated query, then a 1-row probe only when empty to distinguish
+    "no answers yet" from "no matches"), `loadAnswerDetail`,
+    `deleteAnswerForUser`. Save/unsave reuses Phase 7 `toggleSavedAnswer`.
+  - Data layer (`lib/data/answers.ts`): `listAnswerSummaries` (metadata +
+    embedded `saved_answers(created_at)` → `saved_at`; `!inner` for /saved;
+    `ilike` on question with LIKE wildcards escaped; `count: "exact"` +
+    `.range`), `getAnswerDetail` (body included), `deleteGeneratedAnswer`
+    now returns whether a row was deleted.
+  - UI: `components/answers/{answer-library,answer-filters,answer-card,
+    answer-detail,save-answer-button,delete-answer-button}.tsx`. Filters are
+    URL-driven (`router.replace`, debounced search, page reset, module reset
+    on subject change). Delete confirmation uses the native `<dialog>`
+    (modal, focus-trapped) — no new dependency. Detail reuses `Markdown`.
+  - `saved_answers.generated_answer_id` is `on delete cascade` → deleting an
+    answer removes its bookmark (covered by a test). No migration.
+  - Tests: `npm run answers:test` (13). Mock PostgREST gained `ilike`,
+    `offset`, count-with-rows and reverse `!inner` embeds for this.
 - **Quiz generator (Phase 8)** — same split as Ask AI:
   - `src/features/quiz/core.ts` (framework-free): Zod (`schemas.ts`:
     subject/module uuid, difficulty easy|medium|hard, count 5|10) → academic

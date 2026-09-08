@@ -225,7 +225,7 @@ export async function toggleSavedAnswer(
     }
     return { ok: true, saved: input.saved };
   } catch {
-    return { ok: false, message: "We couldn't update your saved answers. Please try again." };
+    return { ok: false, message: "We couldn't update the saved status. Please try again." };
   }
 }
 

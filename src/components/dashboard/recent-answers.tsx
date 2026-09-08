@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { MessageSquareText } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,9 @@ export function RecentAnswers({ answers }: { answers: RecentAnswer[] | null }) {
         <ul className="divide-y">
           {answers.map((a) => (
             <li key={a.id} className="py-3 first:pt-0 last:pb-0">
-              <p className="line-clamp-2 text-sm font-medium">{a.question}</p>
+              <Link href={`/answers/${a.id}`} className="line-clamp-2 text-sm font-medium underline-offset-4 hover:underline">
+                {a.question}
+              </Link>
               <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                 <span className="truncate">
                   {a.subject?.name ?? "Subject"}

@@ -15,6 +15,7 @@ export function NativeSelect({
   placeholder,
   disabled,
   className,
+  allowEmpty,
   ...rest
 }: {
   id: string;
@@ -24,6 +25,8 @@ export function NativeSelect({
   placeholder: string;
   disabled?: boolean;
   className?: string;
+  /** Make the placeholder a real, selectable option (e.g. "All subjects"). */
+  allowEmpty?: boolean;
 } & Omit<React.ComponentProps<"select">, "onChange" | "value" | "id">) {
   return (
     <div className="relative">
@@ -36,12 +39,12 @@ export function NativeSelect({
           "border-input bg-background h-11 w-full appearance-none rounded-md border py-2 pr-10 pl-3 text-sm shadow-xs",
           "focus-visible:border-ring focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
           "disabled:cursor-not-allowed disabled:opacity-60",
-          !value && "text-muted-foreground",
+          !value && !allowEmpty && "text-muted-foreground",
           className
         )}
         {...rest}
       >
-        <option value="" disabled>
+        <option value="" disabled={!allowEmpty}>
           {placeholder}
         </option>
         {options.map((o) => (

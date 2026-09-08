@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { GeneratedAnswer, GeneratedAnswerInsert } from "@/types";
+import type { AnswerMarks, AnswerMode, GeneratedAnswer, GeneratedAnswerInsert } from "@/types";
 
 import { DataError, type DbClient } from "./types";
 
@@ -51,9 +51,15 @@ export async function listGeneratedAnswers(
   return data.map(asGeneratedAnswer);
 }
 
-export async function deleteGeneratedAnswer(db: DbClient, answerId: string): Promise<void> {
-  const { error } = await db.from("generated_answers").delete().eq("id", answerId);
+/**
+ * Deletes an answer. Returns `false` when nothing was deleted (unknown id or
+ * not the caller's row — RLS hides both the same way). `saved_answers` rows
+ * go with it via `on delete cascade`.
+ */
+export async function deleteGeneratedAnswer(db: DbClient, answerId: string): Promise<boolean> {
+  const { data, error } = await db.from("generated_answers").delete().eq("id", answerId).select("id");
   if (error) throw new DataError(error.message, error.code);
+  return data.length > 0;
 }
 
 /** Number of answers the user generated since `since` (for daily usage limits). */
@@ -112,4 +118,104 @@ export async function countGeneratedAnswers(db: DbClient, userId: string): Promi
     .eq("user_id", userId);
   if (error) throw new DataError(error.message, error.code);
   return count ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// Answer library (Phase 9)
+// ---------------------------------------------------------------------------
+
+export interface AnswerListFilters {
+  /** Case-insensitive substring match on `question`. */
+  q?: string;
+  subjectId?: string;
+  moduleId?: string;
+  marks?: AnswerMarks;
+  mode?: AnswerMode;
+}
+
+/** List row: metadata + saved status. Never the answer body. */
+export interface AnswerSummary extends RecentAnswer {
+  /** Bookmark timestamp when saved by the caller, else null. */
+  saved_at: string | null;
+}
+
+export interface AnswerPage {
+  items: AnswerSummary[];
+  /** Total matching rows (for pagination). */
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Escape LIKE wildcards so user input is matched literally. */
+function likeLiteral(term: string): string {
+  return term.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+const SUMMARY_COLUMNS =
+  "id, question, marks, mode, created_at, subject:subjects(id, name, code), module:modules!generated_answers_module_id_fkey(id, name, number)";
+
+/**
+ * Paginated, filterable answer list for /answers and /saved — one query,
+ * no bodies. Saved status comes from the embedded `saved_answers` rows,
+ * which RLS already scopes to the caller (so no N+1 and no second query).
+ * `savedOnly` turns that embed into an inner join → only bookmarked rows.
+ */
+export async function listAnswerSummaries(
+  db: DbClient,
+  params: { userId: string; filters?: AnswerListFilters; page?: number; pageSize?: number; savedOnly?: boolean }
+): Promise<AnswerPage> {
+  const page = Math.max(1, params.page ?? 1);
+  const pageSize = params.pageSize ?? 10;
+  const from = (page - 1) * pageSize;
+  const f = params.filters ?? {};
+
+  let query = db
+    .from("generated_answers")
+    .select(
+      `${SUMMARY_COLUMNS}, saved_answers${params.savedOnly ? "!inner" : ""}(created_at)`,
+      { count: "exact" }
+    )
+    .eq("user_id", params.userId);
+
+  if (f.q) query = query.ilike("question", `%${likeLiteral(f.q)}%`);
+  if (f.subjectId) query = query.eq("subject_id", f.subjectId);
+  if (f.moduleId) query = query.eq("module_id", f.moduleId);
+  if (f.marks !== undefined) query = query.eq("marks", f.marks);
+  if (f.mode) query = query.eq("mode", f.mode);
+
+  const { data, error, count } = await query
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, from + pageSize - 1);
+  if (error) throw new DataError(error.message, error.code);
+
+  return {
+    items: data.map(({ saved_answers, ...row }) => ({
+      ...row,
+      saved_at: saved_answers[0]?.created_at ?? null,
+    })),
+    total: count ?? 0,
+    page,
+    pageSize,
+  };
+}
+
+/** Full answer (body included) with labels + saved status — for /answers/[id]. */
+export interface AnswerDetail extends AnswerSummary {
+  answer: string;
+  subject_id: string;
+  module_id: string;
+}
+
+export async function getAnswerDetail(db: DbClient, answerId: string): Promise<AnswerDetail | null> {
+  const { data, error } = await db
+    .from("generated_answers")
+    .select(`${SUMMARY_COLUMNS}, answer, subject_id, module_id, saved_answers(created_at)`)
+    .eq("id", answerId)
+    .maybeSingle();
+  if (error) throw new DataError(error.message, error.code);
+  if (!data) return null;
+  const { saved_answers, ...row } = data;
+  return { ...row, saved_at: saved_answers[0]?.created_at ?? null };
 }

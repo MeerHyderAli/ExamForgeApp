@@ -30,7 +30,7 @@ const session = (u) => { const t = tok(); sessions.set(t, u); return { access_to
 // table -> { alias -> [table, "<-", fkcol] }      (one-to-many: child[fk] = row.id)
 const EMB = {
   profiles: { scheme: ["schemes", "scheme_id"], branch: ["branches", "branch_id"], semester: ["semesters", "semester_id"], schemes: ["schemes", "scheme_id"], branches: ["branches", "branch_id"], semesters: ["semesters", "semester_id"] },
-  generated_answers: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
+  generated_answers: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], saved_answers: ["saved_answers", "<-", "generated_answer_id"] },
   quizzes: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], quiz_attempts: ["quiz_attempts", "<-", "quiz_id"] },
   subjects: { modules: ["modules", "<-", "subject_id"] },
   saved_answers: { generated_answer: ["generated_answers", "generated_answer_id"], generated_answers: ["generated_answers", "generated_answer_id"] },
@@ -51,18 +51,18 @@ function parseSelect(table, sel) {
   const plainCols = plain.length ? [...new Set([...plain, ...fkCols, ...needId])].join(",") : "*";
   return { plain: plainCols, embeds, hidden: plain.length ? [...fkCols, ...needId].filter((c) => !plain.includes(c)) : [] };
 }
-const OPS = { eq: "=", gte: ">=", lte: "<=", gt: ">", lt: "<", neq: "<>" };
+const OPS = { eq: "=", gte: ">=", lte: "<=", gt: ">", lt: "<", neq: "<>", like: "like", ilike: "ilike" };
 async function rest(req, res, body, u, user) {
   const table = u.pathname.replace("/rest/v1/", "");
   const params = [];
   const P = (v) => { params.push(v); return `$${params.length}`; };
   const where = [];
-  let order = "", limit = "", select = "*";
+  let order = "", limit = "", offset = "", select = "*";
   for (const [k, v] of u.searchParams) {
     if (k === "select") select = v;
     else if (k === "order") order = " order by " + v.split(",").map((o) => { const [c, ...f] = o.split("."); return `"${c}" ${f.includes("desc") ? "desc" : "asc"}${f.includes("nullslast") ? " nulls last" : f.includes("nullsfirst") ? " nulls first" : ""}`; }).join(",");
     else if (k === "limit") limit = ` limit ${+v}`;
-    else if (k === "offset") {}
+    else if (k === "offset") offset = ` offset ${+v}`;
     else { const [op, ...rest] = v.split("."); const val = rest.join("."); if (OPS[op]) where.push(`"${k}" ${OPS[op]} ${P(val)}`); else if (op === "is") where.push(`"${k}" is ${val}`); else if (op === "not") { const [op2, ...r2] = rest; const v2 = r2.join("."); if (op2 === "is") where.push(`"${k}" is not ${v2}`); else if (OPS[op2]) where.push(`not ("${k}" ${OPS[op2]} ${P(v2)})`); } else if (op === "in") where.push(`"${k}" in (${val.slice(1, -1).split(",").map((x) => P(x)).join(",")})`); }
   }
   const { plain, embeds, hidden } = parseSelect(table, select);
@@ -75,9 +75,12 @@ async function rest(req, res, body, u, user) {
   const w = where.length ? " where " + where.join(" and ") : "";
   const prefer = req.headers.prefer ?? "";
   let sql;
+  const innerRev = embeds.filter((e) => e.reverse && e.hint === "inner").map((e) => ` and exists (select 1 from "${e.table}" x where x."${e.fk}" = "${table}".id)`).join("");
+  const w2 = innerRev ? (w ? w + innerRev : " where true" + innerRev) : w;
   if (req.method === "GET" || req.method === "HEAD") {
-    if (/count=exact/.test(prefer)) sql = `select count(*)::int c from "${table}"${w}`;
-    else sql = `select ${plain} from "${table}"${w}${order}${limit}`;
+    if (/count=exact/.test(prefer) && req.method === "HEAD") sql = `select count(*)::int c from "${table}"${w2}`;
+    else if (/count=exact/.test(prefer)) sql = `select ${plain}, (select count(*) from "${table}"${w2})::int __total from "${table}"${w2}${order}${limit}${offset}`;
+    else sql = `select ${plain} from "${table}"${w2}${order}${limit}${offset}`;
   } else if (req.method === "POST") {
     const rows = Array.isArray(body) ? body : [body]; const keys = Object.keys(rows[0]);
     sql = `insert into "${table}" (${keys.map((k) => `"${k}"`).join(",")}) values ${rows.map((r) => `(${keys.map((k) => P(typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k])).join(",")})`).join(",")} returning *`;
@@ -99,7 +102,8 @@ async function rest(req, res, body, u, user) {
     }
     for (const r of rows) for (const h of hidden) delete r[h];
     await db.exec("commit");
-    if (/count=exact/.test(prefer)) { res.writeHead(206, { "content-range": `0-0/${rows[0].c}`, "content-type": "application/json" }); return res.end(req.method === "HEAD" ? undefined : "[]"); }
+    if (/count=exact/.test(prefer) && req.method === "HEAD") { res.writeHead(206, { "content-range": `0-0/${rows[0].c}`, "content-type": "application/json" }); return res.end(); }
+    if (/count=exact/.test(prefer)) { const total = rows[0]?.__total ?? (await db.query(`select count(*)::int c from "${table}"${w2}`, params)).rows[0].c; for (const r of rows) delete r.__total; res.writeHead(206, { "content-range": `0-${Math.max(0, rows.length - 1)}/${total}`, "content-type": "application/json" }); return res.end(JSON.stringify(rows)); }
     const acceptSingle = /vnd\.pgrst\.object/.test(req.headers.accept ?? "");
     if (acceptSingle) { if (rows.length !== 1) return send(406, { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned", details: `${rows.length} rows` }); return send(200, rows[0]); }
     if (req.method !== "GET" && !/return=representation/.test(prefer)) return send(204, null);

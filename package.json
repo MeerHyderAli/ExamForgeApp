@@ -10,8 +10,9 @@
     "db:test": "node supabase/tests/run.mjs",
     "ai:test": "tsx --test --conditions=react-server \"src/lib/ai/__tests__/*.test.ts\"",
     "ask:test": "tsx --test --conditions=react-server \"src/features/answers/__tests__/*.test.ts\"",
-    "test": "npm run db:test && npm run ai:test && npm run ask:test && npm run quiz:test",
-    "quiz:test": "tsx --test --conditions=react-server \"src/features/quiz/__tests__/*.test.ts\""
+    "test": "npm run db:test && npm run ai:test && npm run ask:test && npm run quiz:test && npm run answers:test",
+    "quiz:test": "tsx --test --conditions=react-server \"src/features/quiz/__tests__/*.test.ts\"",
+    "answers:test": "tsx --test --conditions=react-server \"src/features/answers/__tests__/library.test.ts\""
   },
   "dependencies": {
     "@google/genai": "^2.21.0",

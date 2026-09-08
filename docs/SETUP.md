@@ -216,6 +216,7 @@ npm run db:test      # 43 passed (offline; proves the migration files)
 npm run ai:test      # 40 passed (offline; AI chain / prompts / schemas)
 npm run ask:test     # 24 passed (offline; Ask AI core against real migrations)
 npm run quiz:test    # 24 passed (offline; quiz generation/scoring/RLS against real migrations)
+npm run answers:test # 13 passed (offline; answer library: list/search/filters/detail/save/delete/RLS)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

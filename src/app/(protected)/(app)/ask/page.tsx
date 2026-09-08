@@ -48,8 +48,7 @@ export default async function AskPage() {
         subjects={subjects.items.filter((s) => s.is_active)}
         subjectsError={subjects.error}
         initialUsage={usage}
-        // /saved is still a Phase 9 placeholder — don't advertise it yet.
-        savedPageAvailable={false}
+        savedPageAvailable
       />
     </div>
   );

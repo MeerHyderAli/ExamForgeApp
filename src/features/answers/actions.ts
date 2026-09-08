@@ -17,7 +17,10 @@ import {
   type ToggleSaveResult,
 } from "./generate";
 
+import { deleteAnswerForUser, type DeleteAnswerResult } from "./library";
+
 export type { AskResult, GeneratedAnswerView, AskContextSummary, ListResult, ToggleSaveResult } from "./generate";
+export type { DeleteAnswerResult } from "./library";
 
 /**
  * Ask AI server actions — thin wrappers that resolve the request context
@@ -58,6 +61,23 @@ export async function toggleSavedAnswerAction(input: {
   const { user } = await requireOnboardedUser();
   const db = await createClient();
   const result = await toggleSavedAnswer({ user, db }, input);
-  if (result.ok) revalidatePath("/dashboard");
+  if (result.ok) {
+    revalidatePath("/dashboard");
+    revalidatePath("/answers");
+    revalidatePath("/saved");
+  }
+  return result;
+}
+
+/** Phase 9: delete one of the caller's answers (saved rows cascade). */
+export async function deleteAnswerAction(answerId: string): Promise<DeleteAnswerResult> {
+  await requireOnboardedUser(); // session + onboarding; RLS scopes the delete
+  const db = await createClient();
+  const result = await deleteAnswerForUser({ db }, answerId);
+  if (result.ok) {
+    revalidatePath("/dashboard");
+    revalidatePath("/answers");
+    revalidatePath("/saved");
+  }
   return result;
 }
