@@ -4,11 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
-import { DOCUMENT_TYPE_LABELS, type DocumentSourceWithSubject } from "@/types";
+import { DOCUMENT_TYPE_SHORT_LABELS, type DocumentSourceWithScope } from "@/types";
 
-import { DocumentStatusBadge } from "./document-status-badge";
+import { scopeLabel } from "./document-list";
+import { PublicationStatusBadge } from "./document-status-badge";
 
-export function RecentDocuments({ documents }: { documents: DocumentSourceWithSubject[] | null }) {
+export function RecentDocuments({ documents }: { documents: DocumentSourceWithScope[] | null }) {
   return (
     <Card>
       <CardHeader>
@@ -29,14 +30,14 @@ export function RecentDocuments({ documents }: { documents: DocumentSourceWithSu
             {documents.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium" title={d.file_name}>
-                    {d.file_name}
+                  <p className="truncate text-sm font-medium" title={d.title}>
+                    {d.title}
                   </p>
                   <p className="text-muted-foreground truncate text-xs">
-                    {d.subject.name} · {DOCUMENT_TYPE_LABELS[d.document_type]} · {formatDate(d.created_at)}
+                    {scopeLabel(d)} · {DOCUMENT_TYPE_SHORT_LABELS[d.document_type]} · {formatDate(d.created_at)}
                   </p>
                 </div>
-                <DocumentStatusBadge status={d.status} />
+                <PublicationStatusBadge status={d.publication_status} />
               </li>
             ))}
           </ul>

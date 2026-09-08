@@ -190,14 +190,25 @@ The route returns 404 in production builds and 401 when logged out.
 Optional — the student app works without it. Needed only for the admin
 document area (`/admin`).
 
-### 2A.1 Apply the Phase 11A migration
+### 2A.1 Apply the Phase 11A / 11A.1 migrations
 ```bash
 npx supabase db push        # applies 20260908000001_admin_documents.sql
+                            #     and 20260908000002_document_model_upgrade.sql
 ```
-(or paste the file into the SQL Editor). It adds `profiles.role`
-(default `student`), the `is_admin()` helper and the `document_sources`
-table with admin-only RLS. Existing users are untouched apart from gaining
+(or paste each file, in order, into the SQL Editor). 11A adds
+`profiles.role` (default `student`), the `is_admin()` helper and the
+`document_sources` table with admin-only RLS. 11A.1 upgrades
+`document_sources` in place (semester-level scope, `pyq` /
+`important_questions` types, title/description/admin notes/source
+attribution, `publication_status` + `processing_status`, PDF/JPEG/PNG,
+`sha256`). Existing documents are preserved: scope is back-filled from
+their subject, they become `draft`, and legacy syllabi are detached from
+their subject (the original subject is noted in `admin_notes`). Nothing in
+R2 changes. Existing users are untouched apart from gaining
 `role = 'student'`.
+
+Uploads: PDFs up to `DOCUMENT_MAX_UPLOAD_MB` (default 20), JPEG/PNG up to
+10 MB. Documents are never deleted from the admin UI — publish or archive.
 
 ### 2A.2 Create the R2 bucket and credentials
 1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**, e.g.
@@ -301,13 +312,13 @@ startup only.
 npx tsc --noEmit     # 0 errors
 npm run lint         # 0 problems
 npm run build        # succeeds
-npm run db:test      # 56 passed (offline; proves the migration files)
+npm run db:test      # 61 passed (offline; proves the migration files)
 npm run ai:test      # 40 passed (offline; AI chain / prompts / schemas)
 npm run ask:test     # 24 passed (offline; Ask AI core against real migrations)
 npm run quiz:test    # 24 passed (offline; quiz generation/scoring/RLS against real migrations)
 npm run answers:test # 13 passed (offline; answer library: list/search/filters/detail/save/delete/RLS)
 npm run profile:test # 16 passed (profile & account settings)
-npm run admin:test   # 28 passed (offline; admin role + documents with an in-memory storage adapter)
+npm run admin:test   # 26 passed (offline; admin role + documents with an in-memory storage adapter)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

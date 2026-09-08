@@ -1,69 +1,139 @@
-import type { Subject } from "./academic";
+import type { Module, Subject } from "./academic";
 import type { Tables, TablesInsert } from "./database";
 
 /**
- * Academic source document types, mirroring `document_sources`.
+ * Academic source document types, mirroring `document_sources`
+ * (Phase 11A, upgraded in Phase 11A.1).
  *
- * The allowed values are also enforced by CHECK constraints in the database
- * (`document_sources_type_valid`, `document_sources_status_valid`,
- * `document_sources_exam_month_valid`).
+ * Every const array below is also CHECK-constrained in the database
+ * (`document_sources_*_valid`), so the DB remains the source of truth and
+ * these are typed views of the same values.
  */
 
-export const DOCUMENT_TYPES = ["syllabus", "question_paper"] as const;
+export const DOCUMENT_TYPES = ["syllabus", "pyq", "important_questions"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
-export const DOCUMENT_STATUSES = [
-  "uploaded",
-  "extracting",
-  "extracted",
-  "analyzing",
-  "processed",
-  "failed",
-] as const;
-export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
+/** draft → published → archived. Archived stays in the table (recoverable). */
+export const PUBLICATION_STATUSES = ["draft", "published", "archived"] as const;
+export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
 
-/** VTU examination sessions currently modelled. Stored lowercase. */
-export const EXAM_MONTHS = ["june", "december"] as const;
-export type ExamMonth = (typeof EXAM_MONTHS)[number];
+/** Phase 11B pipeline state — independent of publication. */
+export const PROCESSING_STATUSES = ["pending", "processing", "ready", "failed"] as const;
+export type ProcessingStatus = (typeof PROCESSING_STATUSES)[number];
+
+/** VTU examination sessions. Stored lowercase; `unknown` when not determinable. */
+export const EXAM_SESSIONS = ["jan", "jun", "jul", "dec", "other", "unknown"] as const;
+export type ExamSession = (typeof EXAM_SESSIONS)[number];
+
+export const SOURCE_TYPES = ["official", "faculty", "examforge", "external", "unknown"] as const;
+export type SourceType = (typeof SOURCE_TYPES)[number];
+
+export const DOCUMENT_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+export type DocumentMimeType = (typeof DOCUMENT_MIME_TYPES)[number];
 
 export const EXAM_YEAR_MIN = 2000;
 export const EXAM_YEAR_MAX = 2100;
 
-export type DocumentSource = Omit<
-  Tables<"document_sources">,
-  "document_type" | "status" | "exam_month"
-> & {
+type Narrowed = {
   document_type: DocumentType;
-  status: DocumentStatus;
-  exam_month: ExamMonth | null;
+  publication_status: PublicationStatus;
+  processing_status: ProcessingStatus;
+  exam_session: ExamSession | null;
+  source_type: SourceType;
+  mime_type: DocumentMimeType;
 };
+
+export type DocumentSource = Omit<Tables<"document_sources">, keyof Narrowed> & Narrowed;
 
 export type DocumentSourceInsert = Omit<
   TablesInsert<"document_sources">,
-  "created_at" | "updated_at" | "document_type" | "status" | "exam_month"
+  "created_at" | "updated_at" | keyof Narrowed
 > & {
   document_type: DocumentType;
-  exam_month: ExamMonth | null;
+  exam_session: ExamSession | null;
+  source_type: SourceType;
+  mime_type: DocumentMimeType;
+  publication_status?: PublicationStatus;
+  processing_status?: ProcessingStatus;
 };
 
-/** A document joined with its subject (for admin lists). */
-export type DocumentSourceWithSubject = DocumentSource & { subject: Subject };
+/** A document joined with its optional subject / module (for admin lists). */
+export type DocumentSourceWithScope = DocumentSource & {
+  subject: Subject | null;
+  module: Module | null;
+};
+
+/**
+ * Student-safe projection: everything an eventual student-facing feature may
+ * see. `admin_notes`, `source_url`, `storage_key`, `uploaded_by`,
+ * `error_message` and `original_filename` are deliberately absent. No
+ * student route uses this yet (Phase 11A.1 keeps documents admin-only); it
+ * exists so the boundary is defined — and tested — before it is needed.
+ */
+export type StudentSafeDocument = Pick<
+  DocumentSource,
+  | "id"
+  | "scheme_id"
+  | "branch_id"
+  | "semester_id"
+  | "subject_id"
+  | "module_id"
+  | "document_type"
+  | "title"
+  | "description"
+  | "mime_type"
+  | "exam_session"
+  | "exam_year"
+  | "source_type"
+  | "source_name"
+  | "publication_status"
+  | "created_at"
+>;
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   syllabus: "Syllabus",
-  question_paper: "Question Paper",
+  pyq: "Previous Year Question Paper",
+  important_questions: "Important Questions",
 };
 
-export const DOCUMENT_STATUS_LABELS: Record<DocumentStatus, string> = {
-  uploaded: "Uploaded",
-  extracting: "Extracting",
-  extracted: "Extracted",
-  analyzing: "Analyzing",
-  processed: "Processed",
+export const DOCUMENT_TYPE_SHORT_LABELS: Record<DocumentType, string> = {
+  syllabus: "Syllabus",
+  pyq: "PYQ",
+  important_questions: "Important Qs",
+};
+
+export const PUBLICATION_STATUS_LABELS: Record<PublicationStatus, string> = {
+  draft: "Draft",
+  published: "Published",
+  archived: "Archived",
+};
+
+export const PROCESSING_STATUS_LABELS: Record<ProcessingStatus, string> = {
+  pending: "Pending",
+  processing: "Processing",
+  ready: "Ready",
   failed: "Failed",
 };
 
-export const EXAM_MONTH_LABELS: Record<ExamMonth, string> = {
-  june: "June",
-  december: "December",
+export const EXAM_SESSION_LABELS: Record<ExamSession, string> = {
+  jan: "January",
+  jun: "June",
+  jul: "July",
+  dec: "December",
+  other: "Other",
+  unknown: "Unknown",
+};
+
+export const SOURCE_TYPE_LABELS: Record<SourceType, string> = {
+  official: "Official (VTU)",
+  faculty: "Faculty material",
+  examforge: "ExamForge",
+  external: "External",
+  unknown: "Unknown",
+};
+
+export const DOCUMENT_MIME_LABELS: Record<DocumentMimeType, string> = {
+  "application/pdf": "PDF",
+  "image/jpeg": "JPEG",
+  "image/png": "PNG",
 };

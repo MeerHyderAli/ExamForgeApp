@@ -114,7 +114,24 @@ await db.exec(`
 // ---------------------------------------------------------------------------
 console.log("Applying migrations");
 const files = (await readdir(migrationsDir)).filter((f) => f.endsWith(".sql")).sort();
+// A legacy Phase 11A document is inserted right before the Phase 11A.1
+// migration runs, so the "existing rows survive migration" test below is real.
+const LEGACY_DOC_ID = "00000000-0000-4000-8000-00000000d0c1";
+const LEGACY_QP_ID = "00000000-0000-4000-8000-00000000d0c2";
+const LEGACY_SHA = "1".repeat(64);
 for (const f of files) {
+  if (f.includes("document_model_upgrade")) {
+    const [legacyUser] = await q("insert into auth.users (email, raw_user_meta_data) values ('legacy-admin@example.com', '{}') returning id");
+    const [legacySubject] = await q("select id from public.subjects where code = 'BCS303' limit 1");
+    await q(
+      `insert into public.document_sources (id, subject_id, document_type, file_name, storage_key, file_size, checksum, uploaded_by, status)
+       values ($1, $2, 'syllabus', 'Old Syllabus.pdf', 'documents/legacy/syllabus.pdf', 10, $3, $4, 'processed')`,
+      [LEGACY_DOC_ID, legacySubject.id, LEGACY_SHA, legacyUser.id]);
+    await q(
+      `insert into public.document_sources (id, subject_id, document_type, file_name, storage_key, file_size, checksum, uploaded_by, exam_month, exam_year)
+       values ($1, $2, 'question_paper', 'Old QP.pdf', 'documents/legacy/qp.pdf', 10, $3, $4, 'june', 2023)`,
+      [LEGACY_QP_ID, legacySubject.id, "2".repeat(64), legacyUser.id]);
+  }
   const sql = await readFile(path.join(migrationsDir, f), "utf8");
   await db.exec(sql);
   console.log(`  ✓ ${f}`);
@@ -506,47 +523,134 @@ await ok("is_admin() reflects the caller only", async () => {
   await as(null, () => rejects("select public.is_admin()", /permission denied/));
 });
 const CK = "a".repeat(64);
-const docCols = "subject_id, document_type, file_name, storage_key, file_size, checksum, uploaded_by";
-await ok("student cannot read/insert/delete document_sources", async () => {
-  await as(alice.id, () => rejects(
-    `insert into public.document_sources (${docCols}) values ($1,'syllabus','s.pdf','k/1.pdf',10,$2,$3)`,
-    /row-level security/, [python.id, CK, alice.id]));
+// Base scope of the seeded 2022/CSE/sem-3 subjects (python, os) — filled from `python`.
+const [pyScope] = await q("select scheme_id, branch_id, semester_id from public.subjects where id=$1", [python.id]);
+const SCOPE = [pyScope.scheme_id, pyScope.branch_id, pyScope.semester_id];
+const docCols = "scheme_id, branch_id, semester_id, subject_id, module_id, document_type, title, original_filename, storage_key, file_size, mime_type, sha256, uploaded_by";
+let keyN = 0;
+/** INSERT helper: returns the SQL + params for one document. */
+function docInsert({ subject = null, module = null, type, sha = null, mime = "application/pdf", user = bob.id, extra = "", extraVals = [] }) {
+  keyN++;
+  const cols = docCols + (extra ? ", " + extra : "");
+  const base = [...SCOPE, subject, module, type, `Doc ${keyN}`, `doc-${keyN}.pdf`, `k/${keyN}`, 10, mime, sha, user];
+  const ph = [...base, ...extraVals].map((_, i) => `$${i + 1}`).join(",");
+  return [`insert into public.document_sources (${cols}) values (${ph}) returning *`, [...base, ...extraVals]];
+}
+const insertDoc = (o) => q(...docInsert(o)).then((r) => r[0]);
+const rejectDoc = (o, re) => rejects(...[docInsert(o)[0], re, docInsert(o)[1]]);
+
+await ok("10. legacy documents survive the 11A.1 migration with back-filled scope and mapped statuses", async () => {
+  const [d] = await q("select * from public.document_sources where id=$1", [LEGACY_DOC_ID]);
+  assert(d, "legacy row missing");
+  assert(d.scheme_id && d.branch_id && d.semester_id, "scope not back-filled");
+  const [s] = await q("select scheme_id, branch_id, semester_id, id from public.subjects where code = 'BCS303' limit 1");
+  assert(d.semester_id === s.semester_id && d.scheme_id === s.scheme_id && d.branch_id === s.branch_id, "scope mismatch");
+  assert(d.subject_id === null && d.admin_notes.includes(s.id), "legacy syllabus detached from subject, subject kept in admin_notes");
+  assert(d.title === "Old Syllabus.pdf" && d.original_filename === "Old Syllabus.pdf", "title/filename");
+  assert(d.storage_key === "documents/legacy/syllabus.pdf" && d.sha256 === LEGACY_SHA, "storage key / hash changed");
+  assert(d.publication_status === "draft" && d.processing_status === "ready" && d.analysis_enabled === true, JSON.stringify(d));
+  const [qp] = await q("select * from public.document_sources where id=$1", [LEGACY_QP_ID]);
+  assert(qp.document_type === "pyq" && qp.exam_session === "jun" && qp.exam_year === 2023 && qp.processing_status === "pending", JSON.stringify(qp));
+  assert(qp.subject_id === s.id, "legacy pyq keeps its subject");
+});
+await ok("11/12. student cannot read/insert/update document_sources", async () => {
+  await as(alice.id, () => rejectDoc({ type: "syllabus", sha: CK, user: alice.id }, /row-level security/));
   await as(alice.id, async () => assert((await q("select count(*)::int c from public.document_sources"))[0].c === 0));
+  await as(alice.id, async () => assert((await q("update public.document_sources set publication_status='published' where id=$1 returning id", [LEGACY_DOC_ID])).length === 0));
 });
 let docId;
-await ok("admin can insert a syllabus as themselves and read it back", async () => {
+await ok("1/21. admin can insert a semester-level syllabus; defaults draft/pending/analysis on", async () => {
   docId = await asCommit(bob.id, async () => {
-    const r = await q(`insert into public.document_sources (${docCols}) values ($1,'syllabus','Syllabus.pdf','k/2.pdf',10,$2,$3) returning id, status, storage_provider, mime_type`, [python.id, CK, bob.id]);
-    assert(r[0].status === "uploaded" && r[0].storage_provider === "r2" && r[0].mime_type === "application/pdf");
-    return r[0].id;
+    const r = await insertDoc({ type: "syllabus", sha: CK });
+    assert(r.subject_id === null && r.module_id === null, "syllabus must be semester-level");
+    assert(r.publication_status === "draft" && r.processing_status === "pending" && r.analysis_enabled === true && r.source_type === "unknown", JSON.stringify(r));
+    return r.id;
   });
-  await as(bob.id, async () => assert((await q("select count(*)::int c from public.document_sources"))[0].c === 1));
 });
 await ok("admin cannot insert on behalf of another user", async () => {
-  await as(bob.id, () => rejects(
-    `insert into public.document_sources (${docCols}) values ($1,'syllabus','s.pdf','k/3.pdf',10,$2,$3)`,
-    /row-level security/, [python.id, "b".repeat(64), alice.id]));
+  await as(bob.id, () => rejectDoc({ type: "syllabus", sha: "b".repeat(64), user: alice.id }, /row-level security/));
 });
-await ok("document_sources rejects invalid type/status/month/year/checksum", async () => {
-  await rejects(`insert into public.document_sources (${docCols}) values ($1,'notes','s.pdf','k/4.pdf',10,$2,$3)`, /document_sources_type_valid|document_sources_exam_metadata_matches_type/, [python.id, "c".repeat(64), bob.id]);
-  await rejects(`insert into public.document_sources (${docCols}, status) values ($1,'syllabus','s.pdf','k/4.pdf',10,$2,$3,'done')`, /document_sources_status_valid/, [python.id, "c".repeat(64), bob.id]);
-  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q.pdf','k/4.pdf',10,$2,$3,'march',2024)`, /document_sources_exam_month_valid|document_sources_exam_metadata_matches_type/, [python.id, "c".repeat(64), bob.id]);
-  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q.pdf','k/4.pdf',10,$2,$3,'june',1999)`, /document_sources_exam_year_valid|document_sources_exam_metadata_matches_type/, [python.id, "c".repeat(64), bob.id]);
-  await rejects(`insert into public.document_sources (${docCols}) values ($1,'syllabus','s.pdf','k/4.pdf',10,'nothex',$2)`, /document_sources_checksum_sha256/, [python.id, bob.id]);
+await ok("2/3. syllabus cannot have subject_id or module_id", async () => {
+  await rejectDoc({ type: "syllabus", subject: python.id }, /document_sources_scope_matches_type/);
+  await rejectDoc({ type: "syllabus", subject: python.id, module: pyMod1.id }, /document_sources_scope_matches_type/);
 });
-await ok("question papers require exam session; syllabi must not have one", async () => {
-  await rejects(`insert into public.document_sources (${docCols}) values ($1,'question_paper','q.pdf','k/5.pdf',10,$2,$3)`, /document_sources_exam_metadata_matches_type/, [python.id, "d".repeat(64), bob.id]);
-  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'syllabus','s.pdf','k/5.pdf',10,$2,$3,'june',2024)`, /document_sources_exam_metadata_matches_type/, [python.id, "d".repeat(64), bob.id]);
+await ok("4/5/6. pyq works with or without subject, never with module; exam metadata optional", async () => {
+  const a = await insertDoc({ type: "pyq" });
+  assert(a.subject_id === null && a.exam_year === null && a.exam_session === null);
+  const b = await insertDoc({ type: "pyq", subject: python.id, extra: "exam_year, exam_session", extraVals: [2025, "jan"] });
+  assert(b.subject_id === python.id && b.exam_year === 2025 && b.exam_session === "jan");
+  await rejectDoc({ type: "pyq", subject: python.id, module: pyMod1.id }, /document_sources_scope_matches_type/);
+  await rejectDoc({ type: "pyq", extra: "exam_session", extraVals: ["march"] }, /document_sources_exam_session_valid/);
+  await rejectDoc({ type: "pyq", extra: "exam_year", extraVals: [1999] }, /document_sources_exam_year_valid/);
+  // exam metadata is only for pyq
+  await rejectDoc({ type: "syllabus", extra: "exam_year", extraVals: [2024] }, /document_sources_exam_metadata_only_for_pyq/);
+  await rejectDoc({ type: "important_questions", extra: "exam_session", extraVals: ["jun"] }, /document_sources_exam_metadata_only_for_pyq/);
 });
-await ok("duplicate checksum per subject and duplicate QP session are rejected", async () => {
-  await rejects(`insert into public.document_sources (${docCols}) values ($1,'syllabus','again.pdf','k/6.pdf',10,$2,$3)`, /document_sources_subject_checksum_unique_idx/, [python.id, CK, bob.id]);
-  await q(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q.pdf','k/7.pdf',10,$2,$3,'june',2024)`, [python.id, "e".repeat(64), bob.id]);
-  await rejects(`insert into public.document_sources (${docCols}, exam_month, exam_year) values ($1,'question_paper','q2.pdf','k/8.pdf',10,$2,$3,'june',2024)`, /document_sources_question_paper_session_unique_idx/, [python.id, "f".repeat(64), bob.id]);
+await ok("7. important_questions at semester, subject and module level", async () => {
+  const a = await insertDoc({ type: "important_questions", mime: "image/jpeg" });
+  const b = await insertDoc({ type: "important_questions", subject: python.id, mime: "image/png" });
+  const c = await insertDoc({ type: "important_questions", subject: python.id, module: pyMod1.id });
+  assert(a.subject_id === null && b.subject_id === python.id && c.module_id === pyMod1.id);
 });
-await ok("nobody has UPDATE on document_sources yet; admin can delete", async () => {
-  await as(bob.id, () => rejects("update public.document_sources set status='processed' where id=$1", /permission denied/, [docId]));
-  await as(alice.id, async () => assert((await q("delete from public.document_sources where id=$1 returning id", [docId])).length === 0));
-  await asCommit(bob.id, async () => assert((await q("delete from public.document_sources where id=$1 returning id", [docId])).length === 1));
+await ok("8. module cannot exist without subject (any type)", async () => {
+  await rejectDoc({ type: "important_questions", module: pyMod1.id }, /document_sources_module_requires_subject|document_sources_module_matches_subject/);
+});
+await ok("9. academic integrity: module must belong to subject; subject to semester; semester to scheme+branch", async () => {
+  await rejectDoc({ type: "important_questions", subject: python.id, module: osMod1.id }, /document_sources_module_matches_subject/);
+  const [foreign] = await q("select id from public.subjects where semester_id=$1 limit 1", [other_semester_id]);
+  await rejectDoc({ type: "pyq", subject: foreign.id }, /document_sources_subject_matches_semester/);
+  keyN++;
+  await rejects(`insert into public.document_sources (${docCols}) values ($1,$2,$3,null,null,'syllabus','t','f.pdf',$4,10,'application/pdf',null,$5)`,
+    /document_sources_semester_matches_scheme_branch/, [pyScope.scheme_id, pyScope.branch_id, other_semester_id, `k/${keyN}`, bob.id]);
+});
+await ok("document_sources rejects invalid type/status/mime/hash/source/url/title", async () => {
+  await rejectDoc({ type: "notes" }, /document_sources_type_valid|document_sources_scope_matches_type/);
+  await rejectDoc({ type: "question_paper" }, /document_sources_type_valid|document_sources_scope_matches_type/);
+  await rejectDoc({ type: "syllabus", mime: "application/msword" }, /document_sources_mime_valid/);
+  await rejectDoc({ type: "syllabus", sha: "nothex" }, /document_sources_sha256_hex/);
+  await rejectDoc({ type: "syllabus", extra: "processing_status", extraVals: ["done"] }, /document_sources_processing_status_valid/);
+  await rejectDoc({ type: "syllabus", extra: "publication_status", extraVals: ["live"] }, /document_sources_publication_status_valid/);
+  await rejectDoc({ type: "syllabus", extra: "source_type", extraVals: ["random"] }, /document_sources_source_type_valid/);
+  await rejectDoc({ type: "syllabus", extra: "source_url", extraVals: ["javascript:alert(1)"] }, /document_sources_source_url_format/);
+  keyN++;
+  await rejects(`insert into public.document_sources (${docCols}) values ($1,$2,$3,null,null,'syllabus','   ','f.pdf',$4,10,'application/pdf',null,$5)`,
+    /document_sources_title_length/, [...SCOPE, `k/${keyN}`, bob.id]);
+  await rejectDoc({ type: "syllabus", extra: "error_message", extraVals: ["x"] }, /document_sources_error_only_when_failed/);
+});
+await ok("18. duplicate sha256 per semester rejected; NULL sha256 rows never collide", async () => {
+  await rejectDoc({ type: "pyq", subject: python.id, sha: CK }, /document_sources_semester_sha256_unique_idx/);
+  const [foreign] = await q("select id from public.subjects where semester_id=$1 limit 1", [other_semester_id]);
+  keyN++;
+  const [sc] = await q("select scheme_id, branch_id from public.semesters where id=$1", [other_semester_id]);
+  const r = await q(`insert into public.document_sources (${docCols}) values ($1,$2,$3,$4,null,'pyq','t','f.pdf',$5,10,'application/pdf',$6,$7) returning id`,
+    [sc.scheme_id, sc.branch_id, other_semester_id, foreign.id, `k/${keyN}`, CK, bob.id]);
+  assert(r.length === 1, "same bytes in another semester are allowed");
+  await insertDoc({ type: "syllabus" });
+  await insertDoc({ type: "syllabus" });
+});
+await ok("22/23/24/25. lifecycle: admin publishes and archives via scoped UPDATE; students cannot; scope/storage not updatable; no DELETE", async () => {
+  await as(bob.id, async () => {
+    const r = await q("update public.document_sources set publication_status='published' where id=$1 returning publication_status", [docId]);
+    assert(r[0].publication_status === "published");
+    const r2 = await q("update public.document_sources set publication_status='archived', admin_notes='old' where id=$1 returning publication_status, admin_notes", [docId]);
+    assert(r2[0].publication_status === "archived" && r2[0].admin_notes === "old");
+    const r3 = await q("select id from public.document_sources where id=$1", [docId]);
+    assert(r3.length === 1, "archived row still exists (recoverable)");
+  });
+  for (const sql of [
+    "update public.document_sources set semester_id=$2 where id=$1",
+    "update public.document_sources set storage_key='x' where id=$1",
+    "update public.document_sources set analysis_enabled=false where id=$1",
+    "update public.document_sources set processing_status='ready' where id=$1",
+    "update public.document_sources set subject_id=null where id=$1",
+    "delete from public.document_sources where id=$1",
+  ]) {
+    await as(bob.id, () => rejects(sql, /permission denied/, sql.includes("$2") ? [docId, other_semester_id] : [docId]));
+  }
+  await as(alice.id, async () => {
+    assert((await q("update public.document_sources set publication_status='published' where id=$1 returning id", [docId])).length === 0);
+  });
+  await as(alice.id, () => rejects("delete from public.document_sources where id=$1", /permission denied/, [docId]));
 });
 await ok("anon has no access to document_sources", async () => {
   await as(null, () => rejects("select * from public.document_sources", /permission denied/));

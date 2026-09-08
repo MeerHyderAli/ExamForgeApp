@@ -33,7 +33,7 @@ const EMB = {
   generated_answers: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], saved_answers: ["saved_answers", "<-", "generated_answer_id"] },
   quizzes: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], quiz_attempts: ["quiz_attempts", "<-", "quiz_id"] },
   subjects: { modules: ["modules", "<-", "subject_id"] },
-  document_sources: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"] },
+  document_sources: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
   saved_answers: { generated_answer: ["generated_answers", "generated_answer_id"], generated_answers: ["generated_answers", "generated_answer_id"] },
 };
 function parseSelect(table, sel) {
@@ -139,5 +139,7 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/auth/v1/logout") return send(204, {});
   // TEST-ONLY: emulates the operator's manual `update profiles set role=...` SQL.
   if (u.pathname === "/__test/set-role") { await db.query("update public.profiles set role=$1 where id=$2", [j.role, j.userId]); return send(200, {}); }
+  // TEST-ONLY: superuser SQL for fixtures the API can never create (e.g. legacy rows without a hash).
+  if (u.pathname === "/__test/sql") { try { return send(200, (await db.query(j.sql, j.params ?? [])).rows); } catch (e) { return send(400, { message: e.message }); } }
   return send(404, { message: "nf " + u.pathname });
 }).listen(54321, "0.0.0.0", () => console.log("mock supabase on 54321"));

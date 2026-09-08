@@ -2,29 +2,29 @@
 
 import { revalidatePath } from "next/cache";
 
-import { listSubjects } from "@/lib/data/academic";
+import { listModules, listSubjects } from "@/lib/data/academic";
 import { getDocumentById } from "@/lib/data/documents";
 import { getDocumentStorage } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
-import type { Subject } from "@/types";
+import type { Module, Subject } from "@/types";
 
 import {
   ADMIN_MESSAGES,
-  deleteDocumentForAdmin,
-  type DeleteResult,
+  type LifecycleResult,
+  setPublicationStatusForAdmin,
   uploadDocumentForAdmin,
   type UploadResult,
 } from "./core";
 import { AdminAccessDeniedError, requireAdminActor } from "./guards";
 
 /**
- * Admin server actions (Phase 11A). Every action independently requires an
+ * Admin server actions (Phase 11A / 11A.1). Every action independently requires an
  * admin actor — the admin layout is not the security boundary — then hands
  * an RLS-scoped client plus the server-only storage adapter to the core.
  * Nothing here ever returns provider errors or credentials.
  */
 
-export type { DeleteResult, UploadResult };
+export type { LifecycleResult, UploadResult };
 
 const DENIED = "You don't have permission to perform this action.";
 
@@ -52,16 +52,26 @@ export async function uploadDocumentAction(formData: FormData): Promise<UploadRe
   }
 
   const file = formData.get("file");
-  if (!(file instanceof File)) return { ok: false, fieldErrors: { file: "Please choose a PDF file." } };
+  if (!(file instanceof File)) return { ok: false, fieldErrors: { file: "Please choose a PDF, JPEG or PNG file." } };
 
+  const str = (k: string) => formData.get(k);
   const fields = {
-    schemeId: formData.get("schemeId"),
-    branchId: formData.get("branchId"),
-    semesterId: formData.get("semesterId"),
-    subjectId: formData.get("subjectId"),
-    documentType: formData.get("documentType"),
-    examMonth: formData.get("examMonth"),
-    examYear: formData.get("examYear"),
+    documentType: str("documentType"),
+    schemeId: str("schemeId"),
+    branchId: str("branchId"),
+    semesterId: str("semesterId"),
+    subjectId: str("subjectId"),
+    moduleId: str("moduleId"),
+    title: str("title"),
+    description: str("description"),
+    adminNotes: str("adminNotes"),
+    sourceType: str("sourceType"),
+    sourceName: str("sourceName"),
+    sourceUrl: str("sourceUrl"),
+    examSession: str("examSession"),
+    examYear: str("examYear"),
+    // Unchecked checkboxes are absent from FormData; the form always sends an explicit value.
+    analysisEnabled: str("analysisEnabled"),
   };
 
   const result = await uploadDocumentForAdmin(ctx, fields, {
@@ -73,21 +83,25 @@ export async function uploadDocumentAction(formData: FormData): Promise<UploadRe
   return result;
 }
 
-export async function deleteDocumentAction(input: { documentId: string }): Promise<DeleteResult> {
+/** Publish or archive. There is no delete action: archived documents stay recoverable. */
+export async function setPublicationStatusAction(input: {
+  documentId: string;
+  status: "published" | "archived";
+}): Promise<LifecycleResult> {
   let ctx: Awaited<ReturnType<typeof adminContext>>;
   try {
     ctx = await adminContext();
   } catch (e) {
-    return { ok: false, message: e instanceof AdminAccessDeniedError ? DENIED : ADMIN_MESSAGES.deleteFailed };
+    return { ok: false, message: e instanceof AdminAccessDeniedError ? DENIED : ADMIN_MESSAGES.updateFailed };
   }
-  const result = await deleteDocumentForAdmin(ctx, input);
+  const result = await setPublicationStatusForAdmin(ctx, input);
   if (result.ok) revalidateAdminViews();
   return result;
 }
 
 export type DocumentUrlResult = { ok: true; url: string } | { ok: false; message: string };
 
-/** Short-lived link to the raw PDF (admin only). */
+/** Short-lived link to the raw file (admin only; private bucket, presigned). */
 export async function getDocumentUrlAction(input: { documentId: string }): Promise<DocumentUrlResult> {
   try {
     const ctx = await adminContext();
@@ -111,6 +125,19 @@ export async function fetchSubjectsForSemester(input: { semesterId: string }): P
     await requireAdminActor();
     const db = await createClient();
     return { ok: true, items: await listSubjects(db, { semesterId: String(input?.semesterId ?? "") }) };
+  } catch {
+    return { ok: false, message: ADMIN_MESSAGES.academicsUnavailable };
+  }
+}
+
+export type ModuleListResult = { ok: true; items: Module[] } | { ok: false; message: string };
+
+/** Modules of a subject (important-questions module scope). */
+export async function fetchModulesForSubjectAdmin(input: { subjectId: string }): Promise<ModuleListResult> {
+  try {
+    await requireAdminActor();
+    const db = await createClient();
+    return { ok: true, items: await listModules(db, { subjectId: String(input?.subjectId ?? "") }) };
   } catch {
     return { ok: false, message: ADMIN_MESSAGES.academicsUnavailable };
   }

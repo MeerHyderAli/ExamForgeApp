@@ -2,67 +2,66 @@ import { createHash } from "node:crypto";
 
 import type { z } from "zod";
 
-import { getSubject, listBranches, listSchemes, listSemesters } from "@/lib/data/academic";
+import { getModule, getSubject, listBranches, listSchemes, listSemesters } from "@/lib/data/academic";
 import {
   createDocumentSource,
-  deleteDocumentSource,
-  findDocumentByChecksum,
-  findQuestionPaperForSession,
+  findDocumentBySha256,
   getDocumentById,
+  updatePublicationStatus,
 } from "@/lib/data/documents";
 import { DataError, type DbClient, UNIQUE_VIOLATION } from "@/lib/data/types";
 import type { DocumentStorage } from "@/lib/storage/types";
-import type { DocumentSource, DocumentSourceWithSubject } from "@/types";
+import type { DocumentMimeType, DocumentSource, DocumentType, PublicationStatus } from "@/types";
 
 import {
-  deleteDocumentSchema,
+  canTransitionPublication,
   getMaxUploadBytes,
-  PDF_MIME,
+  IMAGE_MAX_BYTES,
   sanitizeFileName,
+  setPublicationStatusSchema,
+  type UploadDocumentInput,
   type UploadFieldErrors,
   uploadDocumentSchema,
-  validatePdfFile,
+  validateDocumentFile,
 } from "./schemas";
 
 /**
- * Admin document core (Phase 11A) — framework-free so it runs against the
- * real migrations with an injected storage adapter.
+ * Admin document core (Phase 11A / 11A.1) — framework-free so it runs
+ * against the real migrations with an injected storage adapter.
  *
  * Callers (server actions) have ALREADY proven the actor is an admin; the
  * database re-checks via RLS (`is_admin()`), so a non-admin client here
  * still cannot read or write anything.
  *
  * Upload ordering (R2 and Postgres cannot share a transaction):
- *   validate → checksum → duplicate probes → upload bytes → insert metadata
- *   → on insert failure: best-effort delete of the uploaded object.
+ *   validate → academic scope → sha256 → duplicate probe → upload bytes →
+ *   insert metadata → on insert failure: best-effort delete of the object.
  * A failed upload therefore never leaves a metadata row; the worst case is
  * an orphaned object if the cleanup delete also fails (logged).
  *
- * Delete ordering: delete object → delete metadata. If the object delete
- * fails the row stays (admin can retry). If the row delete fails after the
- * object is gone, the row is left pointing at nothing — logged and reported
- * as a failure so the admin retries; the second attempt succeeds because a
- * missing object deletes idempotently.
+ * There is no delete in this phase: documents move draft → published →
+ * archived and the object stays in storage.
  */
 
 export const ADMIN_MESSAGES = {
   uploadFailed: "We couldn't upload this document. Please try again.",
   storageUnavailable: "Document storage is not configured. Configure Cloudflare R2 environment variables to enable document uploads.",
   storageFailed: "Document storage is currently unavailable. Please try again later.",
-  duplicateFile: "This document has already been uploaded.",
-  duplicateSession: "A question paper for this subject and exam session already exists. Delete it first to replace it.",
+  duplicateFile: "This file has already been uploaded for this academic scope.",
   academicsUnavailable: "Academic data is currently unavailable. Please try again later.",
-  invalidAcademics: "The selected subject does not belong to the chosen scheme, branch and semester.",
-  deleteFailed: "We couldn't delete this document. Please try again.",
-  deleteMetadataFailed: "The file was removed from storage but its record could not be deleted. Please try again.",
+  invalidSemester: "That semester is not available for the selected scheme and branch.",
+  invalidSubject: "The selected subject does not belong to the chosen scheme, branch and semester.",
+  invalidModule: "The selected module does not belong to the chosen subject.",
   notFound: "Document not found.",
+  invalidTransition: "This status change is not allowed for the document's current state.",
+  updateFailed: "We couldn't update this document. Please try again.",
 } as const;
 
 export type UploadResult =
   | { ok: true; document: DocumentSource }
   | { ok: false; message?: string; fieldErrors?: UploadFieldErrors };
 
-export type DeleteResult = { ok: true } | { ok: false; message: string };
+export type LifecycleResult = { ok: true; document: DocumentSource } | { ok: false; message: string };
 
 export interface AdminContext {
   user: { id: string };
@@ -91,52 +90,66 @@ export function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+export function fileLimits() {
+  return { pdfMaxBytes: getMaxUploadBytes(), imageMaxBytes: IMAGE_MAX_BYTES };
+}
+
+const EXT: Record<DocumentMimeType, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
+const TYPE_SEGMENT: Record<DocumentType, string> = {
+  syllabus: "syllabus",
+  pyq: "question-papers",
+  important_questions: "important-questions",
+};
+
 /**
- * Deterministic object key. Uses ids only (never the original filename) so
- * keys are safe, unique and reconstructible from metadata.
+ * Deterministic object key built from ids only (never the original
+ * filename). Phase 11A keys (`documents/{scheme}/{branch}/{semester}/{subject}/
+ * syllabus|question-papers/...pdf`) remain valid — keys are stored per row
+ * and never recomputed — so existing objects stay addressable.
+ *
+ * 11A.1 layout:
+ *   documents/{scheme}/{branch}/{semester}/{subject|_semester}/{module?}/{segment}/{id}.{ext}
  */
 export function buildStorageKey(params: {
   schemeId: string;
   branchId: string;
   semesterId: string;
-  subjectId: string;
-  documentType: "syllabus" | "question_paper";
+  subjectId: string | null;
+  moduleId: string | null;
+  documentType: DocumentType;
   documentId: string;
-  examYear?: number | null;
-  examMonth?: string | null;
+  mimeType: DocumentMimeType;
 }): string {
-  const base = `documents/${params.schemeId}/${params.branchId}/${params.semesterId}/${params.subjectId}`;
-  return params.documentType === "syllabus"
-    ? `${base}/syllabus/${params.documentId}.pdf`
-    : `${base}/question-papers/${params.examYear}-${params.examMonth}-${params.documentId}.pdf`;
+  const parts = ["documents", params.schemeId, params.branchId, params.semesterId, params.subjectId ?? "_semester"];
+  if (params.moduleId) parts.push(params.moduleId);
+  parts.push(TYPE_SEGMENT[params.documentType], `${params.documentId}.${EXT[params.mimeType]}`);
+  return parts.join("/");
 }
 
 /**
- * The subject must exist (RLS: active) and its stored hierarchy must match
- * the selection; the scheme/branch must be active and the semester must
- * belong to the pair — the same checks onboarding/profile use.
+ * Server-side academic verification (never trusts client ids):
+ *   scheme & branch active → semester belongs to the pair → subject (if any)
+ *   belongs to the semester → module (if any) belongs to the subject.
+ * The database re-checks the same relationships via composite FKs.
  */
-async function verifyAcademicContext(
-  db: DbClient,
-  sel: { schemeId: string; branchId: string; semesterId: string; subjectId: string }
-): Promise<UploadFieldErrors | null> {
-  const [schemes, branches, semesters, subject] = await Promise.all([
+async function verifyAcademicScope(db: DbClient, sel: UploadDocumentInput): Promise<UploadFieldErrors | null> {
+  const [schemes, branches, semesters, subject, module] = await Promise.all([
     listSchemes(db),
     listBranches(db),
     listSemesters(db, { schemeId: sel.schemeId, branchId: sel.branchId }),
-    getSubject(db, sel.subjectId),
+    sel.subjectId ? getSubject(db, sel.subjectId) : Promise.resolve(null),
+    sel.moduleId ? getModule(db, sel.moduleId) : Promise.resolve(null),
   ]);
   const errors: UploadFieldErrors = {};
   if (!schemes.some((s) => s.id === sel.schemeId)) errors.schemeId = "That scheme is not available.";
   if (!branches.some((b) => b.id === sel.branchId)) errors.branchId = "That branch is not available.";
-  if (!semesters.some((s) => s.id === sel.semesterId)) errors.semesterId = "That semester is not available for the selected scheme and branch.";
+  if (!semesters.some((s) => s.id === sel.semesterId)) errors.semesterId = ADMIN_MESSAGES.invalidSemester;
   if (
-    !subject ||
-    subject.scheme_id !== sel.schemeId ||
-    subject.branch_id !== sel.branchId ||
-    subject.semester_id !== sel.semesterId
+    sel.subjectId &&
+    (!subject || subject.scheme_id !== sel.schemeId || subject.branch_id !== sel.branchId || subject.semester_id !== sel.semesterId)
   )
-    errors.subjectId = ADMIN_MESSAGES.invalidAcademics;
+    errors.subjectId = ADMIN_MESSAGES.invalidSubject;
+  if (sel.moduleId && (!module || module.subject_id !== sel.subjectId)) errors.moduleId = ADMIN_MESSAGES.invalidModule;
   return Object.keys(errors).length ? errors : null;
 }
 
@@ -146,56 +159,48 @@ export async function uploadDocumentForAdmin(
   file: UploadFile
 ): Promise<UploadResult> {
   const parsed = uploadDocumentSchema.safeParse(rawFields);
-  const fileError = validatePdfFile(
+  const checked = validateDocumentFile(
     { name: file.name, type: file.type, size: file.bytes.byteLength, head: file.bytes.subarray(0, 8) },
-    getMaxUploadBytes()
+    fileLimits()
   );
-  if (!parsed.success || fileError) {
+  if (!parsed.success || !checked.ok) {
     const fieldErrors = parsed.success ? {} : toFieldErrors(parsed.error);
-    if (fileError) fieldErrors.file = fileError;
+    if (!checked.ok) fieldErrors.file = checked.error;
     return { ok: false, fieldErrors };
   }
   const input = parsed.data;
+  const mimeType = checked.mime;
 
   if (!ctx.storage) return { ok: false, message: ADMIN_MESSAGES.storageUnavailable };
 
   // Academic relationships
   let academicErrors: UploadFieldErrors | null;
   try {
-    academicErrors = await verifyAcademicContext(ctx.db, input);
+    academicErrors = await verifyAcademicScope(ctx.db, input);
   } catch {
     return { ok: false, message: ADMIN_MESSAGES.academicsUnavailable };
   }
   if (academicErrors) return { ok: false, fieldErrors: academicErrors };
 
-  // Duplicate probes (cheap, before touching storage)
-  const checksum = sha256Hex(file.bytes);
+  // Duplicate probe (cheap, before touching storage)
+  const sha256 = sha256Hex(file.bytes);
   try {
-    if (await findDocumentByChecksum(ctx.db, { subjectId: input.subjectId, checksum }))
+    if (await findDocumentBySha256(ctx.db, { semesterId: input.semesterId, sha256 }))
       return { ok: false, message: ADMIN_MESSAGES.duplicateFile };
-    if (
-      input.documentType === "question_paper" &&
-      (await findQuestionPaperForSession(ctx.db, {
-        subjectId: input.subjectId,
-        examYear: input.examYear,
-        examMonth: input.examMonth,
-      }))
-    )
-      return { ok: false, message: ADMIN_MESSAGES.duplicateSession };
   } catch {
     return { ok: false, message: ADMIN_MESSAGES.uploadFailed };
   }
 
   const documentId = crypto.randomUUID();
-  const storageKey = buildStorageKey({ ...input, documentId });
+  const storageKey = buildStorageKey({ ...input, documentId, mimeType });
 
   // 1. Upload bytes
   try {
     await ctx.storage.uploadDocument({
       key: storageKey,
       body: file.bytes,
-      contentType: PDF_MIME,
-      metadata: { "document-id": documentId, "subject-id": input.subjectId, "document-type": input.documentType },
+      contentType: mimeType,
+      metadata: { "document-id": documentId, "semester-id": input.semesterId, "document-type": input.documentType },
     });
   } catch (e) {
     ctx.log?.("document.upload.storage_failed", { documentId, error: String(e) });
@@ -206,16 +211,30 @@ export async function uploadDocumentForAdmin(
   try {
     const document = await createDocumentSource(ctx.db, {
       id: documentId,
+      scheme_id: input.schemeId,
+      branch_id: input.branchId,
+      semester_id: input.semesterId,
       subject_id: input.subjectId,
+      module_id: input.moduleId,
       document_type: input.documentType,
-      file_name: sanitizeFileName(file.name),
+      title: input.title,
+      original_filename: sanitizeFileName(file.name),
+      description: input.description,
+      admin_notes: input.adminNotes,
       storage_provider: ctx.storage.provider,
       storage_key: storageKey,
       file_size: file.bytes.byteLength,
-      mime_type: PDF_MIME,
-      checksum,
-      exam_month: input.examMonth,
+      mime_type: mimeType,
+      sha256,
+      exam_session: input.examSession,
       exam_year: input.examYear,
+      source_type: input.sourceType,
+      source_name: input.sourceName,
+      source_url: input.sourceUrl,
+      analysis_enabled: input.analysisEnabled,
+      // Nothing will ever process a document that opted out of analysis, so
+      // it is "ready" on arrival; everything else waits for Phase 11B.
+      processing_status: input.analysisEnabled ? "pending" : "ready",
       uploaded_by: ctx.user.id,
     });
     return { ok: true, document };
@@ -227,45 +246,35 @@ export async function uploadDocumentForAdmin(
       ctx.log?.("document.upload.cleanup_failed", { documentId, storageKey, error: String(cleanupError) });
     }
     if (e instanceof DataError && e.code === UNIQUE_VIOLATION) {
-      // Raced with another upload of the same bytes / session.
-      return { ok: false, message: input.documentType === "question_paper" ? ADMIN_MESSAGES.duplicateSession : ADMIN_MESSAGES.duplicateFile };
+      // Raced with another upload of the same bytes.
+      return { ok: false, message: ADMIN_MESSAGES.duplicateFile };
     }
     return { ok: false, message: ADMIN_MESSAGES.uploadFailed };
   }
 }
 
-export async function deleteDocumentForAdmin(ctx: AdminContext, raw: unknown): Promise<DeleteResult> {
-  const parsed = deleteDocumentSchema.safeParse(raw);
+/** draft → published | archived; published → archived. Never deletes anything. */
+export async function setPublicationStatusForAdmin(ctx: AdminContext, raw: unknown): Promise<LifecycleResult> {
+  const parsed = setPublicationStatusSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: ADMIN_MESSAGES.notFound };
+  const { documentId, status } = parsed.data;
 
-  let document: DocumentSourceWithSubject | null;
+  let current: PublicationStatus;
   try {
-    document = await getDocumentById(ctx.db, parsed.data.documentId);
+    const document = await getDocumentById(ctx.db, documentId);
+    if (!document) return { ok: false, message: ADMIN_MESSAGES.notFound };
+    current = document.publication_status;
   } catch {
-    return { ok: false, message: ADMIN_MESSAGES.deleteFailed };
+    return { ok: false, message: ADMIN_MESSAGES.updateFailed };
   }
-  if (!document) return { ok: false, message: ADMIN_MESSAGES.notFound };
-  if (!ctx.storage) return { ok: false, message: ADMIN_MESSAGES.storageUnavailable };
+  if (!canTransitionPublication(current, status)) return { ok: false, message: ADMIN_MESSAGES.invalidTransition };
 
-  // 1. Object first — if this fails the row stays and the admin can retry.
   try {
-    await ctx.storage.deleteDocument(document.storage_key);
+    const updated = await updatePublicationStatus(ctx.db, { id: documentId, from: current, to: status });
+    // null: the row moved on concurrently (or RLS hid it) — report as a transition problem, not success.
+    return updated ? { ok: true, document: updated } : { ok: false, message: ADMIN_MESSAGES.invalidTransition };
   } catch (e) {
-    ctx.log?.("document.delete.storage_failed", { documentId: document.id, error: String(e) });
-    return { ok: false, message: ADMIN_MESSAGES.storageFailed };
-  }
-
-  // 2. Metadata. Failure here leaves a dangling row (object already gone);
-  //    retrying is safe because the object delete is idempotent.
-  try {
-    const removed = await deleteDocumentSource(ctx.db, document.id);
-    if (!removed) {
-      ctx.log?.("document.delete.metadata_missing", { documentId: document.id });
-      return { ok: false, message: ADMIN_MESSAGES.deleteMetadataFailed };
-    }
-    return { ok: true };
-  } catch (e) {
-    ctx.log?.("document.delete.metadata_failed", { documentId: document.id, error: String(e) });
-    return { ok: false, message: ADMIN_MESSAGES.deleteMetadataFailed };
+    ctx.log?.("document.publication.update_failed", { documentId, error: String(e) });
+    return { ok: false, message: ADMIN_MESSAGES.updateFailed };
   }
 }

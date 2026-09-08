@@ -248,9 +248,9 @@
 - **Admin & documents (Phase 11A)** — `features/admin/`:
   `guards.ts` (`requireAdmin()` → redirect, `requireAdminActor()` → throw;
   role read from `profiles.role` via `loadProfile`), `schemas.ts`
-  (upload/delete/filter Zod + `validatePdfFile` = extension + MIME + `%PDF-`
-  magic bytes + configurable size), `core.ts` (framework-free upload/delete
-  orchestration with injectable `DocumentStorage`), `actions.ts`.
+  (upload/lifecycle/filter Zod + `validateDocumentFile` = extension + MIME +
+  magic bytes + per-type size), `core.ts` (framework-free upload/publish/
+  archive orchestration with injectable `DocumentStorage`), `actions.ts`.
   - **Role:** `profiles.role text check in ('student','admin') default
     'student'`; NOT in the column UPDATE grant, so users cannot self-promote.
     Promotion = manual SQL (docs/SETUP.md §2A.4). `public.is_admin()`
@@ -264,22 +264,62 @@
     initialised). **Private bucket only** — there is no public-URL option;
     `getDocumentUrl()` always presigns (default 900 s, `R2_URL_TTL_SECONDS`,
     callers can shorten but not extend). Listing metadata never touches R2.
-  - **Keys:** `documents/{scheme}/{branch}/{semester}/{subject}/syllabus/{id}.pdf`
-    or `.../question-papers/{year}-{month}-{id}.pdf` — ids only, never the
-    original filename (kept in `file_name` for display).
-  - **Upload order:** validate → SHA-256 → duplicate probes (checksum per
-    subject; one QP per subject+session) → put object → insert row → on
-    insert failure delete object (logged if that also fails).
-  - **Delete order:** delete object → delete row. Object failure keeps the
-    row (retry); row failure after object deletion is reported, not hidden,
-    and a retry succeeds (S3 delete is idempotent).
-  - **Statuses** beyond `uploaded` exist only as constraints/labels; there
-    is no UPDATE grant on `document_sources` yet — Phase 11B adds a scoped
-    one (`status`, `error_message`).
+  - **Keys:** ids only, never the original filename. Phase 11A keys
+    (`documents/{scheme}/{branch}/{semester}/{subject}/syllabus|question-papers/…pdf`)
+    stay valid — `storage_key` is stored per row and never recomputed.
+    11A.1 keys: `documents/{scheme}/{branch}/{semester}/{subject|_semester}/{module?}/{syllabus|question-papers|important-questions}/{id}.{pdf|jpg|png}`.
+  - **Upload order:** validate (Zod + file) → academic scope verification
+    (scheme/branch active, semester ∈ pair, subject ∈ semester, module ∈
+    subject) → SHA-256 → duplicate probe (same hash within the same
+    semester, any level) → put object → insert row → on insert failure
+    delete object (logged if that also fails).
+  - **No delete (11A.1):** the DELETE grant and policy were removed;
+    documents are archived. Column-scoped UPDATE grant: `title, description,
+    admin_notes, source_type, source_name, source_url, publication_status`.
+- **Document model (Phase 11A.1)** — migration
+  `20260908000002_document_model_upgrade.sql` (forward-only, data-preserving):
+  - Scope: `scheme_id, branch_id, semester_id` NOT NULL; `subject_id`,
+    `module_id` nullable. CHECKs: syllabus ⇒ no subject/module; pyq ⇒ no
+    module; module ⇒ subject. Composite FKs prove semester∈(scheme,branch),
+    subject∈semester, module∈subject (same pattern as subjects/modules).
+  - Types `syllabus | pyq | important_questions` (was `question_paper`).
+  - Metadata: `title` (display, required), `original_filename` (renamed
+    `file_name`), `description`, `admin_notes` (never student-facing),
+    `source_type` (`official|faculty|examforge|external|unknown`),
+    `source_name`, `source_url` (http(s) only).
+  - PYQ metadata: `exam_session` (`jan|jun|jul|dec|other|unknown`, renamed
+    from `exam_month`) and `exam_year` — both optional, only on pyq.
+  - Lifecycle: `publication_status` (`draft|published|archived`, default
+    draft; transitions in `schemas.ts#PUBLICATION_TRANSITIONS`, archived is
+    terminal for now) is independent of `processing_status`
+    (`pending|processing|ready|failed`, renamed from `status`).
+    `analysis_enabled` defaults true (syllabus/pyq) / false (important
+    questions); rows with analysis off are inserted `ready`, others
+    `pending`. **Phase 11B** should: pick `pending` rows with
+    `analysis_enabled`, set `processing`, then `ready|failed` (+
+    `error_message`), through a server-side grant it adds itself — no UPDATE
+    grant on processing columns exists today.
+  - Files: `application/pdf | image/jpeg | image/png`; extension, declared
+    MIME and magic bytes must agree (`validateDocumentFile`). PDFs ≤
+    `DOCUMENT_MAX_UPLOAD_MB` (20), images ≤ 10 MB (`IMAGE_MAX_BYTES`).
+  - Dedup: `sha256` (renamed `checksum`, nullable for legacy tolerance —
+    the app always writes it); partial unique index `(semester_id, sha256)
+    where sha256 is not null`.
+  - Legacy rows: scope back-filled from the subject; `question_paper → pyq`;
+    `june/december → jun/dec`; `uploaded → pending`, `extracting|extracted|
+    analyzing → processing`, `processed → ready`; `title = original
+    filename`; publication = draft; legacy **syllabi are detached from
+    their subject** (semester-wide model) with the original subject noted
+    in `admin_notes`. Storage keys and hashes untouched.
+  - `StudentSafeDocument` + `toStudentSafeDocument()` define the future
+    student projection (no admin_notes/source_url/storage_key/uploaded_by/
+    error_message/original_filename/sha256). No student route uses it yet.
+  - Embeds need FK hints (`subjects!document_sources_subject_id_fkey`)
+    because the composite FKs create second relationships.
   - **Upload limit:** `lib/storage/upload-limit.ts` is the single parser of
     `DOCUMENT_MAX_UPLOAD_MB` (default 20, clamp 1–100). `next.config.ts`
     sets `serverActions.bodySizeLimit` to that + 1 MB at build/start;
-    `validatePdfFile` enforces the exact cap at runtime before any R2 call.
+    `validateDocumentFile` enforces the exact cap at runtime before any R2 call.
     Changing the variable needs a restart/rebuild. The form catches a
     413-rejected action and shows the limit.
   - Tests: `npm run admin:test` (mock Supabase + in-memory storage; the

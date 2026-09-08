@@ -490,17 +490,29 @@ export type Database = {
       document_sources: {
         Row: {
           id: string;
-          subject_id: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id: string | null;
+          module_id: string | null;
           document_type: string;
-          file_name: string;
+          title: string;
+          original_filename: string;
+          description: string | null;
+          admin_notes: string | null;
           storage_provider: string;
           storage_key: string;
           file_size: number;
           mime_type: string;
-          checksum: string;
-          exam_month: string | null;
+          sha256: string | null;
+          exam_session: string | null;
           exam_year: number | null;
-          status: string;
+          source_type: string;
+          source_name: string | null;
+          source_url: string | null;
+          publication_status: string;
+          processing_status: string;
+          analysis_enabled: boolean;
           error_message: string | null;
           uploaded_by: string;
           created_at: string;
@@ -508,17 +520,29 @@ export type Database = {
         };
         Insert: {
           id?: string;
-          subject_id: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id?: string | null;
+          module_id?: string | null;
           document_type: string;
-          file_name: string;
+          title: string;
+          original_filename: string;
+          description?: string | null;
+          admin_notes?: string | null;
           storage_provider?: string;
           storage_key: string;
           file_size: number;
           mime_type?: string;
-          checksum: string;
-          exam_month?: string | null;
+          sha256?: string | null;
+          exam_session?: string | null;
           exam_year?: number | null;
-          status?: string;
+          source_type?: string;
+          source_name?: string | null;
+          source_url?: string | null;
+          publication_status?: string;
+          processing_status?: string;
+          analysis_enabled?: boolean;
           error_message?: string | null;
           uploaded_by: string;
           created_at?: string;
@@ -526,17 +550,29 @@ export type Database = {
         };
         Update: {
           id?: string;
-          subject_id?: string;
+          scheme_id?: string;
+          branch_id?: string;
+          semester_id?: string;
+          subject_id?: string | null;
+          module_id?: string | null;
           document_type?: string;
-          file_name?: string;
+          title?: string;
+          original_filename?: string;
+          description?: string | null;
+          admin_notes?: string | null;
           storage_provider?: string;
           storage_key?: string;
           file_size?: number;
           mime_type?: string;
-          checksum?: string;
-          exam_month?: string | null;
+          sha256?: string | null;
+          exam_session?: string | null;
           exam_year?: number | null;
-          status?: string;
+          source_type?: string;
+          source_name?: string | null;
+          source_url?: string | null;
+          publication_status?: string;
+          processing_status?: string;
+          analysis_enabled?: boolean;
           error_message?: string | null;
           uploaded_by?: string;
           created_at?: string;
@@ -544,10 +580,38 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "document_sources_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "schemes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "document_sources_branch_id_fkey";
+            columns: ["branch_id"];
+            isOneToOne: false;
+            referencedRelation: "branches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "document_sources_semester_id_fkey";
+            columns: ["semester_id"];
+            isOneToOne: false;
+            referencedRelation: "semesters";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "document_sources_subject_id_fkey";
             columns: ["subject_id"];
             isOneToOne: false;
             referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "document_sources_module_id_fkey";
+            columns: ["module_id"];
+            isOneToOne: false;
+            referencedRelation: "modules";
             referencedColumns: ["id"];
           },
           {

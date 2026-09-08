@@ -6,7 +6,7 @@ import { DocumentList, DocumentListSkeleton } from "@/components/admin/document-
 import { DocumentUploadForm } from "@/components/admin/document-upload-form";
 import { StorageNotice } from "@/components/admin/storage-notice";
 import { requireAdmin } from "@/features/admin/guards";
-import { documentFiltersSchema, getMaxUploadBytes } from "@/features/admin/schemas";
+import { documentFiltersSchema, getMaxUploadBytes, IMAGE_MAX_BYTES } from "@/features/admin/schemas";
 import { listDocuments } from "@/lib/data/documents";
 import { getStorageStatus } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
@@ -23,7 +23,8 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
     semester: first(raw.semester),
     subject: first(raw.subject),
     type: first(raw.type),
-    status: first(raw.status),
+    publication: first(raw.publication),
+    processing: first(raw.processing),
   });
   const f = parsed.success ? parsed.data : {};
   const storageStatus = getStorageStatus();
@@ -34,13 +35,13 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
     <div className="space-y-8">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Documents</h1>
-        <p className="text-muted-foreground">Upload and manage syllabus and previous-year question paper PDFs.</p>
+        <p className="text-muted-foreground">Upload and manage semester syllabi, previous-year question papers and important-questions material.</p>
       </header>
 
       <StorageNotice status={storageStatus} />
 
       <section id="upload" aria-label="Upload document">
-        <DocumentUploadForm maxUploadBytes={getMaxUploadBytes()} storageReady={storageReady} />
+        <DocumentUploadForm pdfMaxBytes={getMaxUploadBytes()} imageMaxBytes={IMAGE_MAX_BYTES} storageReady={storageReady} />
       </section>
 
       <section aria-labelledby="documents-heading" className="space-y-4">
@@ -53,13 +54,23 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
             branchId: f.branch ?? "",
             semesterId: f.semester ?? "",
             subjectId: f.subject ?? "",
+            moduleId: "",
             type: f.type ?? "",
-            status: f.status ?? "",
+            publication: f.publication ?? "",
+            processing: f.processing ?? "",
           }}
         />
         <Suspense key={JSON.stringify(f)} fallback={<DocumentListSkeleton />}>
           <DocumentsSection
-            filters={{ subjectId: f.subject, semesterId: f.semester, documentType: f.type, status: f.status }}
+            filters={{
+              schemeId: f.scheme,
+              branchId: f.branch,
+              semesterId: f.semester,
+              subjectId: f.subject,
+              documentType: f.type,
+              publicationStatus: f.publication,
+              processingStatus: f.processing,
+            }}
             filtered={filtered}
             storageReady={storageReady}
           />

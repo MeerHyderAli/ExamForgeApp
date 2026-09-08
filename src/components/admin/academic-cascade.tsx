@@ -4,14 +4,17 @@ import { useEffect, useState } from "react";
 
 import { NativeSelect } from "@/components/ask/native-select";
 import { Label } from "@/components/ui/label";
-import { fetchSubjectsForSemester } from "@/features/admin/actions";
+import { fetchModulesForSubjectAdmin, fetchSubjectsForSemester } from "@/features/admin/actions";
 import { fetchBranches, fetchSchemes, fetchSemesters } from "@/features/profile/actions";
-import type { Branch, Scheme, Semester, Subject } from "@/types";
+import type { Branch, Module, Scheme, Semester, Subject } from "@/types";
 
 /**
- * Scheme → Branch → Semester → Subject cascade for admin forms. Reuses the
- * Phase 4 list actions for the first three levels and one admin action for
- * subjects. Downstream selections reset whenever an upstream value changes.
+ * Scheme → Branch → Semester → Subject (→ Module) cascade for admin forms.
+ * Reuses the Phase 4 list actions for the first three levels and admin
+ * actions for subjects / modules. Downstream selections reset whenever an
+ * upstream value changes. Scheme/branch/semester are always required for
+ * uploads; subject and module visibility/optionality depend on the
+ * document type (Phase 11A.1).
  */
 
 export interface AcademicSelection {
@@ -19,9 +22,10 @@ export interface AcademicSelection {
   branchId: string;
   semesterId: string;
   subjectId: string;
+  moduleId: string;
 }
 
-export const EMPTY_SELECTION: AcademicSelection = { schemeId: "", branchId: "", semesterId: "", subjectId: "" };
+export const EMPTY_SELECTION: AcademicSelection = { schemeId: "", branchId: "", semesterId: "", subjectId: "", moduleId: "" };
 
 type Lists =
   | { status: "loading" }
@@ -36,6 +40,10 @@ export function AcademicCascade({
   idPrefix = "academic",
   /** Make every level optional (filters) instead of required (upload). */
   allowEmpty = false,
+  /** Whether the subject level is rendered, and if so whether it may stay empty. */
+  subject = "required",
+  /** Whether the module level is rendered (always optional; needs a subject). */
+  showModule = false,
 }: {
   value: AcademicSelection;
   onChange: (next: AcademicSelection) => void;
@@ -43,10 +51,13 @@ export function AcademicCascade({
   errors?: Partial<Record<keyof AcademicSelection, string>>;
   idPrefix?: string;
   allowEmpty?: boolean;
+  subject?: "required" | "optional" | "hidden";
+  showModule?: boolean;
 }) {
   const [lists, setLists] = useState<Lists>({ status: "loading" });
   const [semesters, setSemesters] = useState<{ key: string; items: Semester[] } | null>(null);
   const [subjects, setSubjects] = useState<{ key: string; items: Subject[] } | null>(null);
+  const [modules, setModules] = useState<{ key: string; items: Module[] } | null>(null);
   const [subError, setSubError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,15 +101,32 @@ export function AcademicCascade({
     };
   }, [semKey]);
 
+  const subjKey = showModule && value.subjectId ? value.subjectId : null;
+  useEffect(() => {
+    if (!subjKey) return;
+    let alive = true;
+    fetchModulesForSubjectAdmin({ subjectId: subjKey }).then((r) => {
+      if (!alive) return;
+      setModules({ key: subjKey, items: r.ok ? r.items : [] });
+      setSubError(r.ok ? null : r.message);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [subjKey]);
+
   const semesterItems = semesters?.key === pairKey ? semesters.items : [];
   const subjectItems = subjects?.key === semKey ? subjects.items : [];
+  const moduleItems = modules?.key === subjKey ? modules.items : [];
   const ready = lists.status === "ready";
   const off = disabled || !ready;
+  const subjectOptional = allowEmpty || subject === "optional";
 
   const set = (patch: Partial<AcademicSelection>) => {
     const next = { ...value, ...patch };
-    if ("schemeId" in patch || "branchId" in patch) Object.assign(next, { semesterId: "", subjectId: "" });
-    if ("semesterId" in patch) next.subjectId = "";
+    if ("schemeId" in patch || "branchId" in patch) Object.assign(next, { semesterId: "", subjectId: "", moduleId: "" });
+    if ("semesterId" in patch) Object.assign(next, { subjectId: "", moduleId: "" });
+    if ("subjectId" in patch) next.moduleId = "";
     onChange(next);
   };
 
@@ -107,7 +135,8 @@ export function AcademicCascade({
     label: string,
     options: { value: string; label: string }[],
     placeholder: string,
-    isDisabled: boolean
+    isDisabled: boolean,
+    optional = allowEmpty
   ) => {
     const id = `${idPrefix}-${key}`;
     const err = errors[key];
@@ -121,7 +150,7 @@ export function AcademicCascade({
           options={options}
           placeholder={placeholder}
           disabled={isDisabled}
-          allowEmpty={allowEmpty}
+          allowEmpty={optional}
           aria-invalid={err ? true : undefined}
           aria-describedby={err ? `${id}-error` : undefined}
         />
@@ -162,13 +191,24 @@ export function AcademicCascade({
         !pairKey ? "Select scheme and branch first" : allowEmpty ? "All semesters" : "Select semester",
         off || !pairKey
       )}
-      {field(
-        "subjectId",
-        "Subject",
-        subjectItems.map((s) => ({ value: s.id, label: s.code ? `${s.code} — ${s.name}` : s.name })),
-        !semKey ? "Select semester first" : allowEmpty ? "All subjects" : "Select subject",
-        off || !semKey
-      )}
+      {subject !== "hidden" &&
+        field(
+          "subjectId",
+          subject === "optional" ? "Subject (optional)" : "Subject",
+          subjectItems.map((s) => ({ value: s.id, label: s.code ? `${s.code} — ${s.name}` : s.name })),
+          !semKey ? "Select semester first" : allowEmpty ? "All subjects" : subject === "optional" ? "Whole semester / not subject-specific" : "Select subject",
+          off || !semKey,
+          subjectOptional
+        )}
+      {showModule &&
+        field(
+          "moduleId",
+          "Module (optional)",
+          moduleItems.map((m) => ({ value: m.id, label: `Module ${m.number} — ${m.name}` })),
+          !subjKey ? "Select subject first" : "Whole subject",
+          off || !subjKey,
+          true
+        )}
       {subError && (
         <p role="alert" className="text-destructive text-sm sm:col-span-2">
           {subError}

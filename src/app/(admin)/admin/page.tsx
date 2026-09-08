@@ -24,7 +24,7 @@ export default async function AdminDashboardPage() {
     <div className="space-y-8">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Admin dashboard</h1>
-        <p className="text-muted-foreground">Academic source documents for syllabus and question-paper analysis.</p>
+        <p className="text-muted-foreground">Academic source documents: semester syllabi, question papers and important-questions material.</p>
       </header>
 
       <StorageNotice status={storageStatus} />
