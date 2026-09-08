@@ -93,7 +93,9 @@ export async function listRecentAnswers(
   const { data, error } = await db
     .from("generated_answers")
     .select(
-      "id, question, marks, mode, created_at, subject:subjects(id, name, code), module:modules(id, name, number)"
+      // modules is reachable via two FKs (module_id + the composite subject
+      // integrity FK) — hint the plain one so PostgREST doesn't error.
+      "id, question, marks, mode, created_at, subject:subjects(id, name, code), module:modules!generated_answers_module_id_fkey(id, name, number)"
     )
     .eq("user_id", params.userId)
     .order("created_at", { ascending: false })

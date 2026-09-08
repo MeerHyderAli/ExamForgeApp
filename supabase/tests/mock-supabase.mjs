@@ -42,8 +42,8 @@ function parseSelect(table, sel) {
   if (cur) cols.push(cur);
   const plain = [];
   for (const c of cols) {
-    const m = c.match(/^(?:(\w+):)?(\w+)(?:!\w+)?\((.*)\)$/);
-    if (m) { const alias = m[1] ?? m[2]; const spec = (EMB[table] ?? {})[m[2]] ?? [m[2], null]; const reverse = spec[1] === "<-"; embeds.push({ alias, table: spec[0], fk: reverse ? spec[2] : spec[1], reverse, cols: m[3].trim() || "*" }); }
+    const m = c.match(/^(?:(\w+):)?(\w+)(?:!(\w+))?\((.*)\)$/);
+    if (m) { const alias = m[1] ?? m[2]; const hint = m[3]; const spec = (EMB[table] ?? {})[m[2]] ?? [m[2], null]; const reverse = spec[1] === "<-"; embeds.push({ alias, table: spec[0], fk: reverse ? spec[2] : spec[1], reverse, cols: m[4].trim() || "*", hint }); }
     else plain.push(c);
   }
   const fkCols = embeds.filter((e) => !e.reverse).map((e) => e.fk).filter(Boolean);
@@ -66,6 +66,12 @@ async function rest(req, res, body, u, user) {
     else { const [op, ...rest] = v.split("."); const val = rest.join("."); if (OPS[op]) where.push(`"${k}" ${OPS[op]} ${P(val)}`); else if (op === "is") where.push(`"${k}" is ${val}`); else if (op === "not") { const [op2, ...r2] = rest; const v2 = r2.join("."); if (op2 === "is") where.push(`"${k}" is not ${v2}`); else if (OPS[op2]) where.push(`not ("${k}" ${OPS[op2]} ${P(v2)})`); } else if (op === "in") where.push(`"${k}" in (${val.slice(1, -1).split(",").map((x) => P(x)).join(",")})`); }
   }
   const { plain, embeds, hidden } = parseSelect(table, select);
+  for (const e of embeds) {
+    if (e.reverse) continue;
+    const fks = (await db.query(`select conname from pg_constraint where contype='f' and conrelid=$1::regclass and confrelid=$2::regclass`, [`public.${table}`, `public.${e.table}`])).rows.map((r) => r.conname);
+    if (e.hint && !fks.includes(e.hint) && e.hint !== "inner") { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ code: "PGRST200", message: `Could not find a relationship between '${table}' and '${e.table}' using the hint '${e.hint}'` })); }
+    if (!e.hint && fks.length > 1) { res.writeHead(300, { "content-type": "application/json" }); return res.end(JSON.stringify({ code: "PGRST201", message: `Could not embed because more than one relationship was found for '${table}' and '${e.table}'` })); }
+  }
   const w = where.length ? " where " + where.join(" and ") : "";
   const prefer = req.headers.prefer ?? "";
   let sql;

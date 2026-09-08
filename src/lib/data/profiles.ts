@@ -24,7 +24,9 @@ export async function getProfileWithAcademics(
 ): Promise<ProfileWithAcademics | null> {
   const { data, error } = await db
     .from("profiles")
-    .select("*, scheme:schemes(*), branch:branches(*), semester:semesters(*)")
+    // `profiles` has TWO FK paths to `semesters` (the plain semester_id FK and
+    // the composite integrity FK), so PostgREST needs the constraint hint.
+    .select("*, scheme:schemes(*), branch:branches(*), semester:semesters!profiles_semester_id_fkey(*)")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new DataError(error.message, error.code);

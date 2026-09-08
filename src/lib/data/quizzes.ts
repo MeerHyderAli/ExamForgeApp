@@ -149,7 +149,8 @@ export async function listRecentQuizzes(
   const { data, error } = await db
     .from("quizzes")
     .select(
-      "id, difficulty, question_count, created_at, subject:subjects(id, name, code), module:modules(id, name, number), quiz_attempts(score, total_questions, completed_at)"
+      // see answers.ts: two FK paths to modules → hint the plain one.
+      "id, difficulty, question_count, created_at, subject:subjects(id, name, code), module:modules!quizzes_module_id_fkey(id, name, number), quiz_attempts(score, total_questions, completed_at)"
     )
     .eq("user_id", params.userId)
     .order("created_at", { ascending: false })
