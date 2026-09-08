@@ -129,6 +129,11 @@ http.createServer(async (req, res) => {
     users.set(j.email, { ...user, password: j.password }); return send(200, session(user));
   }
   if (u.pathname === "/auth/v1/token") { const x = users.get(j.email); if (!x || x.password !== j.password) return send(400, { error: "invalid_grant", error_description: "Invalid login credentials" }); const user = { ...x }; delete user.password; return send(200, session(user)); }
+  if (u.pathname === "/auth/v1/user" && req.method === "PUT") {
+    if (!authUser) return send(401, { message: "invalid JWT" });
+    if (typeof j.password === "string") { if (j.password.length < 6) return send(422, { code: "weak_password", error_code: "weak_password", msg: "Password should be at least 6 characters." }); const x = users.get(authUser.email); if (x && x.password === j.password) return send(422, { code: "same_password", error_code: "same_password", msg: "New password should be different from the old password." }); if (x) x.password = j.password; }
+    return send(200, authUser);
+  }
   if (u.pathname === "/auth/v1/user") return authUser ? send(200, authUser) : send(401, { message: "invalid JWT" });
   if (u.pathname === "/auth/v1/logout") return send(204, {});
   return send(404, { message: "nf " + u.pathname });

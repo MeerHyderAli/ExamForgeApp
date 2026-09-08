@@ -10,7 +10,15 @@ import { DataError, FOREIGN_KEY_VIOLATION } from "@/lib/data/types";
 import { createClient } from "@/lib/supabase/server";
 import type { Branch, Scheme, Semester } from "@/types";
 
+import { requireOnboardedUser } from "./guards";
 import { onboardingSchema, type OnboardingFieldErrors } from "./schemas";
+import {
+  changePasswordForUser,
+  updateAcademicsForUser,
+  updateNameForUser,
+  type ChangePasswordResult,
+  type SettingsResult,
+} from "./settings";
 
 /**
  * Server actions for the onboarding flow.
@@ -130,4 +138,44 @@ export async function completeOnboarding(
 
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Profile & account settings (Phase 10)
+// ---------------------------------------------------------------------------
+
+export type { SettingsResult, ChangePasswordResult } from "./settings";
+
+/** Pages that render the name or academic context. */
+const PROFILE_DEPENDENT_PATHS = ["/profile", "/dashboard", "/ask", "/quiz", "/answers", "/saved"] as const;
+
+function revalidateProfileViews() {
+  // The (app) layout header shows the name on every page → layout-level.
+  revalidatePath("/", "layout");
+  for (const p of PROFILE_DEPENDENT_PATHS) revalidatePath(p);
+}
+
+export async function updateProfileNameAction(raw: unknown): Promise<SettingsResult> {
+  const { user } = await requireOnboardedUser();
+  const db = await createClient();
+  const result = await updateNameForUser({ user, db }, raw);
+  if (result.ok) revalidateProfileViews();
+  return result;
+}
+
+export async function updateAcademicProfileAction(raw: unknown): Promise<SettingsResult> {
+  const { user } = await requireOnboardedUser();
+  const db = await createClient();
+  const result = await updateAcademicsForUser({ user, db }, raw);
+  if (result.ok) revalidateProfileViews();
+  return result;
+}
+
+export async function changePasswordAction(raw: unknown): Promise<ChangePasswordResult> {
+  const { user } = await requireOnboardedUser();
+  const supabase = await createClient();
+  return changePasswordForUser({ user }, {
+    signInWithPassword: (input) => supabase.auth.signInWithPassword(input),
+    updatePassword: (password) => supabase.auth.updateUser({ password }),
+  }, raw);
 }

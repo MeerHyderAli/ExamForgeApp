@@ -16,7 +16,8 @@ const email = z
   .email("Enter a valid email address.")
   .max(EMAIL_MAX, "Email address is too long.");
 
-const password = z
+/** Shared password policy (signup, reset, change password). */
+export const passwordSchema = z
   .string("Password is required.")
   .min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters.`)
   .max(
@@ -32,7 +33,7 @@ export const signupSchema = z
       .min(2, "Full name must be at least 2 characters.")
       .max(100, "Full name is too long."),
     email,
-    password,
+    password: passwordSchema,
     confirmPassword: z.string("Please confirm your password."),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -51,7 +52,7 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z
   .object({
-    newPassword: password,
+    newPassword: passwordSchema,
     confirmNewPassword: z.string("Please confirm your new password."),
   })
   .refine((data) => data.newPassword === data.confirmNewPassword, {

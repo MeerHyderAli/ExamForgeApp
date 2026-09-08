@@ -163,6 +163,6 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 7** — AI answer generator (`/ask`)
 - [x] **Phase 8** — Quiz generator (`/quiz`)
 - [x] **Phase 9** — Answer library (`/answers`, `/answers/[id]`, `/saved`)
-- [ ] **Phase 10** — Error handling & polish
+- [x] **Phase 10** — Profile & account settings (`/profile`)
 - [ ] **Phase 11** — Testing
 - [ ] **Phase 12** — Deployment

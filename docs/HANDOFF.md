@@ -21,7 +21,8 @@
 | 7 — Ask AI (`/ask`) | ✅ Done (same branch) |
 | 8 — Quiz generator (`/quiz`) | ✅ Done (same branch) |
 | 9 — Answer library (`/answers`, `/saved`) | ✅ Done (same branch) |
-| 10–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 10 — Profile & account settings (`/profile`) | ✅ Done (same branch) |
+| 11–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -214,6 +215,35 @@
     for a fully offline end-to-end environment. `SKIP_SEED=1` for empty tables.
     Supports embeds (`subject:subjects(...)`, `quiz_attempts(...)`), HEAD
     counts, and `not.is.null` filters — extend it when new query shapes appear.
+- **Profile & account settings (Phase 10)** — `features/profile/`:
+  `schemas.ts` (`updateNameSchema`, `updateAcademicsSchema` =
+  `onboardingSchema.pick`, `changePasswordSchema`; `fullNameSchema` now
+  collapses internal whitespace and is shared with onboarding),
+  `settings.ts` (framework-free core: `updateNameForUser`,
+  `updateAcademicsForUser`, `changePasswordForUser`), `actions.ts`
+  (`updateProfileNameAction`, `updateAcademicProfileAction`,
+  `changePasswordAction`). `passwordSchema` is exported from
+  `features/auth/schemas.ts` and is the single password policy (8–72).
+  - Academic update re-validates scheme/branch/semester against the active
+    lists (`lib/data/academic.ts`) exactly like onboarding and writes only
+    `scheme_id/branch_id/semester_id`; the composite FK
+    `profiles_semester_matches_scheme_branch` is the DB backstop. Answers,
+    quizzes and saved items are never touched.
+  - **Password change mechanism (exact):** Supabase has no "verify
+    password" endpoint, so the action calls
+    `auth.signInWithPassword({ email: <session user email>, password: current })`
+    to prove possession of the current password (this refreshes the session
+    cookie for the *same* user), then `auth.updateUser({ password: new })`.
+    Wrong current password → field error "Incorrect current password." and
+    the new password is never sent. `weak_password`/`same_password` map to
+    field errors; `reauthentication_needed` asks the user to sign out/in;
+    anything else → "Unable to update password. Please try again." No
+    passwords are logged or returned. Other sessions are not revoked.
+  - Revalidation: `revalidatePath("/", "layout")` (header name) plus
+    `/profile`, `/dashboard`, `/ask`, `/quiz`, `/answers`, `/saved`.
+  - UI: `components/profile/*` (settings-section, personal-information,
+    academic-information incl. native `<dialog>` confirmation,
+    security-settings, account-actions reusing `logout`).
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the
