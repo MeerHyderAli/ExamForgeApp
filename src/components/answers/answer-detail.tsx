@@ -19,7 +19,7 @@ import { SaveAnswerButton } from "./save-answer-button";
  * Full answer view for /answers/[id]. Same header layout and the same safe
  * Markdown renderer as Ask AI — one answer format across the app.
  */
-export function AnswerDetail({ answer, from }: { answer: AnswerDetailRow; from: "/answers" | "/saved" }) {
+export function AnswerDetail({ answer, from }: { answer: AnswerDetailRow; from: "/answers" | "/answers?saved=true" }) {
   const [message, setMessage] = useState<string | null>(null);
   const isLearn = answer.mode === "learn";
 
@@ -27,7 +27,7 @@ export function AnswerDetail({ answer, from }: { answer: AnswerDetailRow; from: 
     <div className="space-y-4">
       <Button variant="ghost" size="sm" asChild className="-ml-2">
         <Link href={from}>
-          <ArrowLeft aria-hidden /> {from === "/saved" ? "Back to saved answers" : "Back to my answers"}
+          <ArrowLeft aria-hidden /> {from === "/answers?saved=true" ? "Back to saved answers" : "Back to answers"}
         </Link>
       </Button>
 

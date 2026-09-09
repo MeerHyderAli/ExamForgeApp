@@ -26,7 +26,7 @@ export function AnswerView({
 }: {
   result: GeneratedAnswerView;
   onGenerateAgain: () => void;
-  /** Only true when /saved is a real page (Phase 9). */
+  /** Link to the Saved view of the answer library. */
   showSavedLink: boolean;
 }) {
   const isLearn = result.mode === "learn";
@@ -147,7 +147,7 @@ export function AnswerView({
           {saved ? "Saved" : "Save answer"}
         </Button>
         {showSavedLink && (
-          <Link href="/saved" className="text-primary ml-auto text-sm underline-offset-4 hover:underline">
+          <Link href="/answers?saved=true" className="text-primary ml-auto text-sm underline-offset-4 hover:underline">
             View saved answers
           </Link>
         )}

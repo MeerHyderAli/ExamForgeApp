@@ -141,6 +141,34 @@ describe("Answer library (real migrations, two users)", () => {
       assert.equal(answerLibraryQuery(P({ q: "wave", page: "1" })), "?q=wave");
       assert.equal(answerLibraryQuery(P({ mode: "exam", page: "3" })), "?mode=exam&page=3");
     });
+    it("11E: saved param — only 'true'/'1' enable the Saved view; it round-trips and is not an 'active filter'", () => {
+      assert.equal(P({ saved: "true" }).saved, true);
+      assert.equal(P({ saved: "1" }).saved, true);
+      assert.equal(P({ saved: "false" }).saved, undefined);
+      assert.equal(P({ saved: "yes" }).saved, undefined);
+      assert.equal(P({}).saved, undefined);
+      assert.equal(answerLibraryQuery(P({ saved: "true", q: "wave" })), "?saved=true&q=wave");
+      assert.equal(hasActiveFilters(P({ saved: "true" })), false, "the tab itself is not a filter to clear");
+    });
+  });
+
+  describe("navigation (11E)", () => {
+    it("Saved is gone from primary navigation and dashboard quick actions; Answers remains; /saved is a redirect", async () => {
+      // lucide icons cannot load under the react-server test condition, so inspect the source of truth directly.
+      const { readFile } = await import("node:fs/promises");
+      const nav = await readFile("src/components/layout/nav-links.ts", "utf8");
+      assert.match(nav, /href: "\/answers"/);
+      assert.doesNotMatch(nav, /href: "\/saved"/);
+      const quick = await readFile("src/components/dashboard/quick-actions.tsx", "utf8");
+      assert.match(quick, /href: "\/answers"/);
+      assert.doesNotMatch(quick, /"\/saved"/);
+      const redirect = await readFile("src/app/(protected)/(app)/saved/page.tsx", "utf8");
+      assert.match(redirect, /permanentRedirect\(`\/answers\?/);
+      assert.match(redirect, /sp\.set\("saved", "true"\)/);
+      const tabs = await readFile("src/components/answers/answer-tabs.tsx", "utf8");
+      assert.match(tabs, /aria-current=\{t\.active \? "page" : undefined\}/, "active tab is announced, not colour-only");
+      assert.match(tabs, /aria-label="Answer views"/);
+    });
   });
 
   describe("history list", () => {
@@ -264,6 +292,37 @@ describe("Answer library (real migrations, two users)", () => {
       assert.equal(none.page.total, 0);
       assert.equal(none.isEmptyLibrary, true);
     });
+    it("11E: Saved view via ?saved=true — pre-existing bookmarks appear; composes with subject/module/search; unsave updates; unsaved idempotent", async () => {
+      // "Existing data": a bookmark inserted directly (as earlier releases did), not through the toggle.
+      const { error } = await alice.db.from("saved_answers").insert({ user_id: alice.id, generated_answer_id: ids[3] });
+      assert.ifError(error);
+      await toggleSavedAnswer(ctx(alice), { generatedAnswerId: ids[0], saved: true });
+
+      const savedView = await loadAnswerLibrary(ctx(alice), P({ saved: "true" }));
+      assert.equal(savedView.applied.saved, true);
+      assert.deepEqual(savedView.page.items.map((i) => i.id).sort(), [ids[0], ids[3]].sort(), "legacy + new bookmark both listed");
+      assert.ok(savedView.page.items.every((i) => i.saved_at), "saved view only returns saved rows");
+      const all = await loadAnswerLibrary(ctx(alice), P({}));
+      assert.equal(all.applied.saved, undefined);
+      assert.ok(all.page.total > savedView.page.total, "All view includes unsaved rows too");
+
+      // Saved + subject / module / search compose.
+      assert.equal((await loadAnswerLibrary(ctx(alice), P({ saved: "true", subject: subjA.id }))).page.total, 1);
+      assert.equal((await loadAnswerLibrary(ctx(alice), P({ saved: "true", subject: subjB.id }))).page.total, 1);
+      assert.equal((await loadAnswerLibrary(ctx(alice), P({ saved: "true", subject: subjA.id, module: modA1 }))).page.total, 1);
+      assert.equal((await loadAnswerLibrary(ctx(alice), P({ saved: "true", subject: subjA.id, module: modA2 }))).page.total, 0);
+      assert.equal((await loadAnswerLibrary(ctx(alice), P({ saved: "true", q: "recursion" }))).page.total, 1);
+      assert.equal((await loadAnswerLibrary(ctx(alice), P({ saved: "true", q: "recursion", subject: subjA.id }))).page.total, 0, "composed to empty, not an error");
+      const filteredEmpty = await loadAnswerLibrary(ctx(alice), P({ saved: "true", q: "zzz-nothing" }));
+      assert.equal(filteredEmpty.isEmptyLibrary, false, "filtered-empty ≠ no saved answers");
+
+      // Unsave from the Saved view; unsaving again is a safe no-op.
+      assert.deepEqual(await toggleSavedAnswer(ctx(alice), { generatedAnswerId: ids[3], saved: false }), { ok: true, saved: false });
+      assert.deepEqual(await toggleSavedAnswer(ctx(alice), { generatedAnswerId: ids[3], saved: false }), { ok: true, saved: false });
+      assert.deepEqual((await loadAnswerLibrary(ctx(alice), P({ saved: "true" }))).page.items.map((i) => i.id), [ids[0]]);
+      await toggleSavedAnswer(ctx(alice), { generatedAnswerId: ids[0], saved: false });
+      assert.equal((await loadAnswerLibrary(ctx(alice), P({ saved: "true" }))).isEmptyLibrary, true, "Saved empty state");
+    });
     it("bob cannot save alice's answer by id, nor read her saved rows", async () => {
       const r = await toggleSavedAnswer(ctx(bob), { generatedAnswerId: ids[1], saved: true });
       assert.equal(r.ok, false);
@@ -274,6 +333,13 @@ describe("Answer library (real migrations, two users)", () => {
       const { data: spy } = await bob.db.from("saved_answers").select("id");
       assert.equal(spy?.length, 0);
       assert.equal((await loadAnswerLibrary(ctx(bob), P({}), { savedOnly: true })).page.total, 0);
+      assert.equal((await loadAnswerLibrary(ctx(bob), P({ saved: "true" }))).page.total, 0);
+      // bob cannot unsave alice's bookmark either, and cannot read her answer by id
+      assert.equal((await toggleSavedAnswer(ctx(bob), { generatedAnswerId: ids[1], saved: false })).ok, true, "RLS no-op reported generically");
+      const { data: still } = await alice.db.from("saved_answers").select("id").eq("generated_answer_id", ids[1]);
+      assert.equal(still?.length, 1, "alice's bookmark survives bob's attempt");
+      assert.equal(await loadAnswerDetail(ctx(bob), ids[1]), null);
+      await toggleSavedAnswer(ctx(alice), { generatedAnswerId: ids[1], saved: false });
     });
   });
 

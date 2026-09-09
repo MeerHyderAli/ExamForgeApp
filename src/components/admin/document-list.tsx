@@ -14,6 +14,7 @@ import {
 import { ProcessingStatusBadge, PublicationStatusBadge } from "./document-status-badge";
 import { OpenDocumentButton } from "./open-document-button";
 import { ProcessingActions } from "./processing-actions";
+import { DeleteDocumentButton } from "./delete-document-button";
 import { PublicationActions } from "./publication-actions";
 
 
@@ -72,6 +73,7 @@ export function DocumentList({
       {storageReady && <OpenDocumentButton documentId={d.id} fileName={d.title} />}
       <ProcessingActions documentId={d.id} title={d.title} status={d.processing_status} storageReady={storageReady} />
       <PublicationActions documentId={d.id} title={d.title} status={d.publication_status} />
+      <DeleteDocumentButton documentId={d.id} title={d.title} />
     </>
   );
 

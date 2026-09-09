@@ -108,14 +108,14 @@ export function defaultAnalysisEnabled(type: DocumentType): boolean {
 }
 
 /**
- * Publication lifecycle. `archived` is terminal in this phase (recoverable
- * data-wise; a later phase may add restore). Publishing an archived
- * document or re-drafting are rejected.
+ * Publication lifecycle (Phase 11D adds restore). Archived documents are
+ * restored to DRAFT — never straight to published — so an admin reviews
+ * them before students can see them again. Extraction data is kept.
  */
 export const PUBLICATION_TRANSITIONS: Record<PublicationStatus, readonly PublicationStatus[]> = {
   draft: ["published", "archived"],
   published: ["archived"],
-  archived: [],
+  archived: ["draft"],
 };
 
 export function canTransitionPublication(from: PublicationStatus, to: PublicationStatus): boolean {
@@ -125,8 +125,9 @@ export function canTransitionPublication(from: PublicationStatus, to: Publicatio
 export const documentIdSchema = z.object({ documentId: uuid });
 export const setPublicationStatusSchema = z.object({
   documentId: uuid,
-  status: z.enum(["published", "archived"]),
+  status: z.enum(["draft", "published", "archived"]),
 });
+export const deleteDocumentSchema = z.object({ documentId: uuid }).strict();
 
 export const documentFiltersSchema = z.object({
   scheme: z.string().uuid().optional(),

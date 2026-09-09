@@ -250,6 +250,16 @@ admin's request (bounded by `AI_REQUEST_TIMEOUT_MS`; on Vercel Hobby keep it
 under 60 s). Generated questions are always saved as **drafts** and must be
 published by an admin from `/admin/important-questions`.
 
+### 2A.1c Document deletion (Phase 11D)
+Apply `supabase/migrations/20260909000002_document_deletion.sql` (one grant +
+one admin-only DELETE policy). Deleting a document removes its row and
+extraction, nulls the source link on important questions (they are kept),
+and then deletes the R2 object with the existing credentials (`DeleteObject`
+permission is part of the "Object Read & Write" token). If the object delete
+fails, the admin sees a warning and the key is logged server-side as
+`document.delete.orphaned_object` for manual cleanup in the R2 dashboard.
+No new environment variables.
+
 ### 2A.2 Create the R2 bucket and credentials
 1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**, e.g.
    `examforge-documents`. Leave it **private** — do **not** enable public

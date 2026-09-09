@@ -117,6 +117,18 @@ export async function updatePublicationStatus(
   return data ? cast(data) : null;
 }
 
+/**
+ * Hard delete (Phase 11D). RLS restricts this to admins; `document_extractions`
+ * cascades, `important_questions.source_document_id` is set to null. Returns
+ * the removed row (server-side only — it carries `storage_key`) or null when
+ * nothing matched (unknown id, already deleted, or hidden by RLS).
+ */
+export async function deleteDocumentSource(db: DbClient, id: string): Promise<DocumentSource | null> {
+  const { data, error } = await db.from("document_sources").delete().eq("id", id).select().maybeSingle();
+  if (error) throw new DataError(error.message, error.code);
+  return data ? cast(data) : null;
+}
+
 export interface AdminDocumentStats {
   total: number;
   syllabus: number;

@@ -20,7 +20,7 @@ export default async function AnswerDetailPage({ params, searchParams }: PagePro
   await requireOnboardedUser();
   const { id } = await params;
   const sp = await searchParams;
-  const from = sp.from === "saved" ? "/saved" : "/answers";
+  const from = sp.from === "saved" ? "/answers?saved=true" : "/answers";
   const supabase = await createClient();
   const answer = await loadAnswerDetail({ db: supabase }, id);
 

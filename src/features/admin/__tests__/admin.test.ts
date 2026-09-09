@@ -173,7 +173,8 @@ describe("Admin documents (real migrations, student + admin)", () => {
     assert.equal(uploadDocumentSchema.safeParse(fields(subj, { sourceUrl: "javascript:alert(1)" })).success, false);
     assert.equal(uploadDocumentSchema.safeParse(fields(subj, { sourceType: "random" })).success, false);
     assert.equal(documentIdSchema.safeParse({ documentId: "1 or 1=1" }).success, false);
-    assert.equal(setPublicationStatusSchema.safeParse({ documentId: crypto.randomUUID(), status: "draft" }).success, false);
+    assert.equal(setPublicationStatusSchema.safeParse({ documentId: crypto.randomUUID(), status: "draft" }).success, true, "restore (Phase 11D)");
+    assert.equal(setPublicationStatusSchema.safeParse({ documentId: crypto.randomUUID(), status: "deleted" }).success, false);
   });
   it("14. dynamic scope validation: syllabus rejects subject/module; pyq rejects module; module requires subject; exam metadata only for pyq", () => {
     const syl = uploadDocumentSchema.safeParse(fields(subj, { subjectId: subj.id }));
@@ -434,13 +435,14 @@ describe("Admin documents (real migrations, student + admin)", () => {
   });
 
   // ----------------------------------------------------------- lifecycle
-  it("22/23/24/25. draft → published → archived; archived is recoverable; invalid transitions rejected; students cannot", async () => {
+  it("22/23/24/25. draft → published → archived → draft (restore); invalid transitions rejected; students cannot", async () => {
     assert.equal(canTransitionPublication("draft", "published"), true);
     assert.equal(canTransitionPublication("draft", "archived"), true);
     assert.equal(canTransitionPublication("published", "archived"), true);
     assert.equal(canTransitionPublication("published", "published"), false);
-    assert.equal(canTransitionPublication("archived", "published"), false);
+    assert.equal(canTransitionPublication("archived", "published"), false, "restore never goes straight to published");
     assert.equal(canTransitionPublication("archived", "archived"), false);
+    assert.equal(canTransitionPublication("archived", "draft"), true, "Phase 11D restore");
 
     const mem = memoryStorage();
     const s = ctx(alice, mem.storage);
@@ -465,10 +467,17 @@ describe("Admin documents (real migrations, student + admin)", () => {
     const missing = await setPublicationStatusForAdmin(ctx(bob, mem.storage), { documentId: crypto.randomUUID(), status: "archived" });
     assert.deepEqual(missing, { ok: false, message: ADMIN_MESSAGES.notFound });
     assert.equal((await listDocuments(bob.db, { publicationStatus: "archived" })).some((d) => d.id === syllabusId), true, "archived rows remain listable");
-    // No hard delete exists anywhere: the grant is gone.
-    const { error } = await bob.db.from("document_sources").delete().eq("id", syllabusId);
-    assert.ok(error, "delete must be refused by the database");
+    // Phase 11D: restore = archived → draft (kept out of student view until republished).
+    const restored = await setPublicationStatusForAdmin(ctx(bob, mem.storage), { documentId: syllabusId, status: "draft" });
+    assert.equal(restored.ok, true, JSON.stringify(restored));
+    assert.equal((await getDocumentById(bob.db, syllabusId))!.publication_status, "draft");
+    assert.deepEqual(await setPublicationStatusForAdmin(ctx(bob, mem.storage), { documentId: syllabusId, status: "draft" }), { ok: false, message: ADMIN_MESSAGES.invalidTransition });
+    // Students still cannot hard-delete (admin-only policy; full delete coverage in document-management tests).
+    const { data: sd } = await alice.db.from("document_sources").delete().eq("id", syllabusId).select();
+    assert.equal(sd?.length ?? 0, 0);
     assert.ok(await getDocumentById(bob.db, syllabusId));
+    // Leave it archived for the filter/stat fixtures below.
+    assert.equal((await setPublicationStatusForAdmin(ctx(bob, mem.storage), { documentId: syllabusId, status: "archived" })).ok, true);
   });
 
   // ---------------------------------------------------------- student-safe

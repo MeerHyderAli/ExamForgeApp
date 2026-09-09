@@ -12,7 +12,8 @@ import { answerLibraryQuery, hasActiveFilters, type AnswerLibraryParams } from "
 import { ANSWER_MARKS, ANSWER_MODES, type Module, type Subject } from "@/types";
 
 /**
- * URL-driven search + filters (shared by /answers and /saved). State lives in
+ * URL-driven search + filters for the answer library (the Saved view is a
+ * `saved=true` param that every navigation preserves). State lives in
  * the query string: refresh-safe, back-button friendly, no client cache.
  * Any change resets `page`. Module resets when the subject changes.
  */
@@ -55,7 +56,7 @@ export function AnswerFilters({
   const clear = () => {
     if (debounce.current) clearTimeout(debounce.current);
     setQ("");
-    startTransition(() => router.replace(pathname, { scroll: false }));
+    startTransition(() => router.replace(`${pathname}${answerLibraryQuery({ saved: applied.saved })}`, { scroll: false }));
   };
 
   const active = hasActiveFilters(applied);

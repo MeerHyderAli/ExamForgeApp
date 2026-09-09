@@ -162,11 +162,13 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 6** — AI infrastructure (provider abstraction)
 - [x] **Phase 7** — AI answer generator (`/ask`)
 - [x] **Phase 8** — Quiz generator (`/quiz`)
-- [x] **Phase 9** — Answer library (`/answers`, `/answers/[id]`, `/saved`)
+- [x] **Phase 9** — Answer library (`/answers`, `/answers/[id]`; `/saved` merged into `/answers?saved=true` in 11E)
 - [x] **Phase 10** — Profile & account settings (`/profile`)
 - [x] **Phase 11A** — Admin dashboard & academic document management (`/admin`, `/admin/documents`)
 - [x] **Phase 11A.1** — Document model upgrade (semester-level syllabus, flexible PYQ scope, important questions, PDF/JPEG/PNG, publish/archive lifecycle) + Student Corner foundation (scoped, student-safe read layer)
 - [x] **Phase 11A.2** — Student Corner UI (`/student-corner`: scoped resource discovery, category/subject/module filters, search, secure View/Download)
 - [x] **Phase 11B** — Document processing (PDF/DOCX/image text extraction, quality scoring, OCR provider interface, admin extraction viewer)
 - [x] **Phase 11C** — Important Questions (`/admin/important-questions`: manual curation + AI generation from processed syllabus/PYQ documents with admin review; `/important-questions`: module-wise published questions scoped to the student's semester)
+- [x] **Phase 11D** — Admin document lifecycle: archive → restore (to draft) and permanent deletion with DB cascade + R2 cleanup
+- [x] **Phase 11E** — Answers/Saved consolidation: one answer library at `/answers` with an All / Saved view (`?saved=true`); `/saved` redirects
 - [ ] **Phase 12** — Deployment

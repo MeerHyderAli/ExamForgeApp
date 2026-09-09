@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { BookmarkCheck, GraduationCap, Lightbulb } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -14,14 +15,18 @@ import { DeleteAnswerButton } from "./delete-answer-button";
 import { SaveAnswerButton } from "./save-answer-button";
 
 /**
- * One answer in a list — metadata only, never the body. Shared by /answers
- * and /saved (`variant="saved"` shows the saved date instead of created).
+ * One answer in a list — metadata only, never the body. `variant="saved"`
+ * (the Saved view) shows the saved date and drops the card as soon as the
+ * answer is unsaved, so the list stays truthful without a round-trip.
  */
 export function AnswerCard({ answer, variant = "history" }: { answer: AnswerSummary; variant?: "history" | "saved" }) {
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
   const isLearn = answer.mode === "learn";
   const date = variant === "saved" && answer.saved_at ? answer.saved_at : answer.created_at;
   const href = variant === "saved" ? `/answers/${answer.id}?from=saved` : `/answers/${answer.id}`;
+  if (removed) return null;
 
   return (
     <Card className={cn("overflow-hidden", isLearn && "border-emerald-500/20")}>
@@ -60,7 +65,18 @@ export function AnswerCard({ answer, variant = "history" }: { answer: AnswerSumm
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-          <SaveAnswerButton answerId={answer.id} initialSaved={!!answer.saved_at} size="sm" onError={setMessage} />
+          <SaveAnswerButton
+            answerId={answer.id}
+            initialSaved={!!answer.saved_at}
+            size="sm"
+            onError={setMessage}
+            onChange={(saved) => {
+              if (variant === "saved" && !saved) {
+                setRemoved(true);
+                router.refresh();
+              }
+            }}
+          />
           <DeleteAnswerButton answerId={answer.id} questionPreview={answer.question} size="sm" onError={setMessage} />
           <Link href={href} className="text-primary ml-auto text-sm underline-offset-4 hover:underline">
             Open

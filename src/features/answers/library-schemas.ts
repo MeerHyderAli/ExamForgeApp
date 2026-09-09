@@ -3,7 +3,8 @@ import { z } from "zod";
 import { ANSWER_MARKS, ANSWER_MODES } from "@/types";
 
 /**
- * URL search-param contract for /answers and /saved. Every value is
+ * URL search-param contract for /answers (Phase 11E: `saved=true` is the
+ * Saved tab; /saved redirects here). Every value is
  * validated before it reaches the query builder; invalid values fall back
  * to "no filter" instead of erroring (safe defaults, never a crash).
  */
@@ -29,6 +30,14 @@ export const answerLibraryParamsSchema = z.object({
     .optional()
     .catch(undefined),
   mode: z.enum(ANSWER_MODES).optional().catch(undefined),
+  /** Saved tab. Only the literal "true"/"1" enables it; anything else = All. */
+  saved: z
+    .string()
+    .transform((v) => v === "true" || v === "1")
+    .pipe(z.boolean())
+    .optional()
+    .catch(undefined)
+    .transform((v) => (v ? true : undefined)),
   page: z.coerce.number().int().min(1).max(10_000).optional().catch(undefined),
 });
 
@@ -37,7 +46,7 @@ export type AnswerLibraryParams = z.infer<typeof answerLibraryParamsSchema>;
 /** Raw `searchParams` → validated params (arrays collapse to first value). */
 export function parseAnswerLibraryParams(raw: Record<string, string | string[] | undefined>): AnswerLibraryParams {
   const flat: Record<string, string | undefined> = {};
-  for (const k of ["q", "subject", "module", "marks", "mode", "page"] as const) {
+  for (const k of ["q", "subject", "module", "marks", "mode", "saved", "page"] as const) {
     const v = raw[k];
     flat[k] = Array.isArray(v) ? v[0] : v;
   }
@@ -47,6 +56,7 @@ export function parseAnswerLibraryParams(raw: Record<string, string | string[] |
 /** Back to a query string (only set values), used for links/pagination. */
 export function answerLibraryQuery(params: AnswerLibraryParams): string {
   const sp = new URLSearchParams();
+  if (params.saved) sp.set("saved", "true");
   if (params.q) sp.set("q", params.q);
   if (params.subject) sp.set("subject", params.subject);
   if (params.module) sp.set("module", params.module);
@@ -57,6 +67,7 @@ export function answerLibraryQuery(params: AnswerLibraryParams): string {
   return s ? `?${s}` : "";
 }
 
+/** Filters other than the Saved tab itself. */
 export function hasActiveFilters(params: AnswerLibraryParams): boolean {
   return !!(params.q || params.subject || params.module || params.marks || params.mode);
 }

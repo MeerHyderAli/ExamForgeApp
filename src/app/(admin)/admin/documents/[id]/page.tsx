@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { examLabel, scopeLabel } from "@/components/admin/document-list";
 import { ProcessingStatusBadge, PublicationStatusBadge } from "@/components/admin/document-status-badge";
 import { ExtractionViewer } from "@/components/admin/extraction-viewer";
+import { DeleteDocumentButton } from "@/components/admin/delete-document-button";
 import { OpenDocumentButton } from "@/components/admin/open-document-button";
 import { ProcessingActions } from "@/components/admin/processing-actions";
 import { PublicationActions } from "@/components/admin/publication-actions";
@@ -56,6 +57,7 @@ export default async function AdminDocumentDetailPage({ params }: PageProps<"/ad
           {storageReady && <OpenDocumentButton documentId={d.id} fileName={d.title} />}
           <PublicationActions documentId={d.id} title={d.title} status={d.publication_status} />
           <ProcessingActions documentId={d.id} title={d.title} status={d.processing_status} storageReady={storageReady} variant="full" />
+          <DeleteDocumentButton documentId={d.id} title={d.title} redirectTo="/admin/documents" variant="button" />
         </div>
       </header>
 

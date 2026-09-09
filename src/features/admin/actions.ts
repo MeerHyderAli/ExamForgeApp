@@ -10,6 +10,8 @@ import type { Module, Subject } from "@/types";
 
 import {
   ADMIN_MESSAGES,
+  type DeleteDocumentResult,
+  deleteDocumentForAdmin,
   type LifecycleResult,
   setPublicationStatusForAdmin,
   uploadDocumentForAdmin,
@@ -25,7 +27,7 @@ import { ACCEPTED_FILE_TYPES_LABEL } from "./schemas";
  * Nothing here ever returns provider errors or credentials.
  */
 
-export type { LifecycleResult, UploadResult };
+export type { DeleteDocumentResult, LifecycleResult, UploadResult };
 
 const DENIED = "You don't have permission to perform this action.";
 
@@ -84,10 +86,10 @@ export async function uploadDocumentAction(formData: FormData): Promise<UploadRe
   return result;
 }
 
-/** Publish or archive. There is no delete action: archived documents stay recoverable. */
+/** Publish, archive or restore (archived → draft). */
 export async function setPublicationStatusAction(input: {
   documentId: string;
-  status: "published" | "archived";
+  status: "draft" | "published" | "archived";
 }): Promise<LifecycleResult> {
   let ctx: Awaited<ReturnType<typeof adminContext>>;
   try {
@@ -96,7 +98,31 @@ export async function setPublicationStatusAction(input: {
     return { ok: false, message: e instanceof AdminAccessDeniedError ? DENIED : ADMIN_MESSAGES.updateFailed };
   }
   const result = await setPublicationStatusForAdmin(ctx, input);
-  if (result.ok) revalidateAdminViews();
+  if (result.ok) {
+    revalidateAdminViews();
+    revalidatePath("/student-corner");
+  }
+  return result;
+}
+
+/**
+ * Permanent delete (Phase 11D). Admin-only; the storage key stays on the
+ * server. `storageCleanup: "failed"` is surfaced honestly to the admin.
+ */
+export async function deleteDocumentAction(input: { documentId: string }): Promise<DeleteDocumentResult> {
+  let ctx: Awaited<ReturnType<typeof adminContext>>;
+  try {
+    ctx = await adminContext();
+  } catch (e) {
+    return { ok: false, code: "delete_failed", message: e instanceof AdminAccessDeniedError ? DENIED : ADMIN_MESSAGES.deleteFailed };
+  }
+  const result = await deleteDocumentForAdmin(ctx, input);
+  if (result.ok) {
+    revalidateAdminViews();
+    revalidatePath(`/admin/documents/${result.documentId}`);
+    revalidatePath("/student-corner");
+    revalidatePath("/admin/important-questions");
+  }
   return result;
 }
 

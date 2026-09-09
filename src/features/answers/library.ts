@@ -16,7 +16,7 @@ import { ANSWERS_PAGE_SIZE, type AnswerLibraryParams } from "./library-schemas";
 /**
  * Answer library core (Phase 9) — framework-free, RLS-scoped.
  *
- *   /answers, /saved → loadAnswerLibrary (one paginated query, no bodies)
+ *   /answers (+ ?saved=true) → loadAnswerLibrary (one paginated query, no bodies)
  *   /answers/[id]    → loadAnswerDetail  (body + saved status)
  *   delete           → deleteAnswerForUser
  *
@@ -55,6 +55,8 @@ export async function loadAnswerLibrary(
   opts: { savedOnly?: boolean } = {}
 ): Promise<AnswerLibraryView> {
   const { user, profile, db } = ctx;
+  // Phase 11E: the Saved tab is a URL param; `opts.savedOnly` is kept for callers/tests.
+  const savedOnly = opts.savedOnly || params.saved === true;
 
   // Subject + module filters must belong to the user's academic context —
   // otherwise silently drop them (no error, no leak).
@@ -73,6 +75,7 @@ export async function loadAnswerLibrary(
     ...params,
     subject: subject?.id,
     module: moduleId,
+    saved: savedOnly ? true : undefined,
     page: params.page ?? 1,
   };
 
@@ -81,13 +84,13 @@ export async function loadAnswerLibrary(
     filters: { q: applied.q, subjectId: applied.subject, moduleId: applied.module, marks: applied.marks, mode: applied.mode },
     page: applied.page,
     pageSize: ANSWERS_PAGE_SIZE,
-    savedOnly: opts.savedOnly,
+    savedOnly,
   });
 
   // "No answers yet" vs "no matches": only probe when the filtered page is empty.
   let isEmptyLibrary = false;
   if (page.total === 0) {
-    const all = await listAnswerSummaries(db, { userId: user.id, page: 1, pageSize: 1, savedOnly: opts.savedOnly });
+    const all = await listAnswerSummaries(db, { userId: user.id, page: 1, pageSize: 1, savedOnly });
     isEmptyLibrary = all.total === 0;
   }
 

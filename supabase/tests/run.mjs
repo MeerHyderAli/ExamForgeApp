@@ -629,7 +629,7 @@ await ok("18. duplicate sha256 per semester rejected; NULL sha256 rows never col
   await insertDoc({ type: "syllabus" });
   await insertDoc({ type: "syllabus" });
 });
-await ok("22/23/24/25. lifecycle: admin publishes and archives via scoped UPDATE; students cannot; scope/storage not updatable; no DELETE", async () => {
+await ok("22/23/24/25. lifecycle: admin publishes and archives via scoped UPDATE; students cannot; scope/storage not updatable", async () => {
   await as(bob.id, async () => {
     const r = await q("update public.document_sources set publication_status='published' where id=$1 returning publication_status", [docId]);
     assert(r[0].publication_status === "published");
@@ -643,14 +643,16 @@ await ok("22/23/24/25. lifecycle: admin publishes and archives via scoped UPDATE
     "update public.document_sources set storage_key='x' where id=$1",
     "update public.document_sources set analysis_enabled=false where id=$1",
     "update public.document_sources set subject_id=null where id=$1",
-    "delete from public.document_sources where id=$1",
+    // (DELETE became admin-only in Phase 11D — covered in its own block below.)
   ]) {
     await as(bob.id, () => rejects(sql, /permission denied/, sql.includes("$2") ? [docId, other_semester_id] : [docId]));
   }
   await as(alice.id, async () => {
     assert((await q("update public.document_sources set publication_status='published' where id=$1 returning id", [docId])).length === 0);
   });
-  await as(alice.id, () => rejects("delete from public.document_sources where id=$1", /permission denied/, [docId]));
+  // Phase 11D: DELETE is granted but RLS restricts it to admins → 0 rows for a student.
+  await as(alice.id, async () => assert((await q("delete from public.document_sources where id=$1 returning id", [docId])).length === 0));
+  assert((await q("select count(*)::int c from public.document_sources where id=$1", [docId]))[0].c === 1);
 });
 console.log("\nDocument processing (Phase 11B)");
 await ok("10. document_extractions exists with the expected columns; document_sources accepts docx + skipped", async () => {
@@ -884,6 +886,37 @@ await ok("admins may delete only drafts; publish/archive via update; updated_at 
     const [u] = await q("update public.important_questions set publication_status='archived' where id=$1 returning publication_status, updated_at > created_at as bumped", [iqPub.id]);
     assert(u.publication_status === "archived" && u.bumped === true);
     assert((await q("delete from public.important_questions where id=$1 returning id", [iqDraft.id])).length === 1, "draft deletable");
+  });
+});
+console.log("\nDocument deletion (Phase 11D)");
+await ok("admins can hard-delete documents; extraction cascades; question links null out; generation history stays", async () => {
+  const doc = await insertDoc({ subject: python.id, type: "pyq", sha: "d".repeat(64) });
+  await q("insert into public.document_extractions (document_id, extraction_status, extraction_method, extracted_text, character_count, word_count, text_quality_score, processed_at, source_sha256) values ($1,'completed','pdf_native','t',1,1,90,now(),$2)", [doc.id, "d".repeat(64)]);
+  const [g] = await q("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, status, input_hash, prompt_version, error_code, completed_at) values ($1,$2,$3,$4,'failed',$5,'iq-v1','generation_failed',now()) returning id", [...SCOPE, python.id, "f".repeat(64)]);
+  const [qq] = await q(IQ_INSERT + "", iq({ publication_status: "published" }));
+  await q("update public.important_questions set source_document_id=$1, generation_run_id=$2, source_type='ai_generated' where id=$3", [doc.id, g.id, qq.id]);
+  await asCommit(bob.id, async () => {
+    const del = await q("delete from public.document_sources where id=$1 returning id", [doc.id]);
+    assert(del.length === 1, "admin delete");
+  });
+  assert((await q("select count(*)::int c from public.document_extractions where document_id=$1", [doc.id]))[0].c === 0, "extraction cascaded");
+  const [after] = await q("select source_document_id, generation_run_id, publication_status from public.important_questions where id=$1", [qq.id]);
+  assert(after && after.source_document_id === null && after.generation_run_id === g.id && after.publication_status === "published", "question kept, link nulled");
+  assert((await q("select count(*)::int c from public.important_question_generations where id=$1", [g.id]))[0].c === 1, "run history kept");
+});
+await ok("students and anon cannot delete documents or extractions", async () => {
+  const doc = await insertDoc({ subject: python.id, type: "pyq", sha: "e".repeat(64) });
+  await as(alice.id, async () => assert((await q("delete from public.document_sources where id=$1 returning id", [doc.id])).length === 0));
+  await as(alice.id, () => rejects("delete from public.document_extractions where document_id=$1", /permission denied/, [doc.id]));
+  await as(bob.id, () => rejects("delete from public.document_extractions where document_id=$1", /permission denied/, [doc.id]), "even admins have no direct extraction delete — only the cascade");
+  await as(null, () => rejects("delete from public.document_sources where id=$1", /permission denied/, [doc.id]));
+  assert((await q("select count(*)::int c from public.document_sources where id=$1", [doc.id]))[0].c === 1);
+});
+await ok("archived → draft restore is allowed by the column-scoped update grant", async () => {
+  const doc = await insertDoc({ subject: python.id, type: "pyq", sha: null, extra: "publication_status", extraVals: ["archived"] });
+  await asCommit(bob.id, async () => {
+    const [r] = await q("update public.document_sources set publication_status='draft' where id=$1 returning publication_status", [doc.id]);
+    assert(r.publication_status === "draft");
   });
 });
 await q("update public.profiles set role='student' where id=$1", [bob.id]);

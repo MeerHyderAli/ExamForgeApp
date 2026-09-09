@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Bookmark, GraduationCap, ListChecks, Sparkles, Star } from "lucide-react";
+import { ArrowRight, GraduationCap, Library, ListChecks, Sparkles, Star } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -19,10 +19,10 @@ const ACTIONS = [
     accent: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   },
   {
-    href: "/saved",
-    title: "Saved Answers",
-    description: "Access your saved study answers.",
-    icon: Bookmark,
+    href: "/answers",
+    title: "Answers",
+    description: "Browse your answer history and saved answers.",
+    icon: Library,
     accent: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
   },
   {

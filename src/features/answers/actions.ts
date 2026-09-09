@@ -64,7 +64,6 @@ export async function toggleSavedAnswerAction(input: {
   if (result.ok) {
     revalidatePath("/dashboard");
     revalidatePath("/answers");
-    revalidatePath("/saved");
   }
   return result;
 }
@@ -77,7 +76,6 @@ export async function deleteAnswerAction(answerId: string): Promise<DeleteAnswer
   if (result.ok) {
     revalidatePath("/dashboard");
     revalidatePath("/answers");
-    revalidatePath("/saved");
   }
   return result;
 }

@@ -26,6 +26,8 @@
 | 11A.1 / 11A.2 — Document model upgrade, Student Corner | ✅ Done (same branch) |
 | 11B — Document processing (text extraction) | ✅ Done (same branch) |
 | 11C — Important Questions (admin curation + AI generation, student view) | ✅ Done (same branch) |
+| 11D — Admin document delete + restore | ✅ Done (same branch) |
+| 11E — Answers/Saved consolidation | ✅ Done (same branch) |
 | 12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -462,6 +464,27 @@
 - Student page filters client-side over DTOs from the view (no internal fields exist on the DTO type;
   `STUDENT_FORBIDDEN_FIELDS` asserted in tests).
 - Nav: seventh mobile tab "Important"; dashboard quick action added.
+
+### Phase 11D — Document deletion & restore (decided)
+- Migration `20260909000002_document_deletion.sql`: `grant delete` + policy "admins can delete" on
+  `document_sources` (Phase 11A.1 had removed hard delete). Nothing else changed.
+- Effects of a delete (schema-verified): `document_extractions` CASCADE; `important_questions.source_document_id`
+  SET NULL (questions, incl. published, survive); `important_question_generations` untouched (no FK);
+  `student_documents` view row disappears; R2 object removed by the app afterwards.
+- `deleteDocumentForAdmin()` (`src/features/admin/core.ts`): validate → load → refuse while a pending/processing
+  generation exists for the document's subject (`already_generating`) → DELETE row → best-effort
+  `storage.deleteDocument(key)`. DB first, so no visible half-state; R2 failure ⇒ row stays deleted,
+  key logged as `document.delete.orphaned_object`, result `storageCleanup: "failed"` shown honestly.
+  Storage key never in results. Any status may be deleted (confirmation dialog).
+- Restore: `PUBLICATION_TRANSITIONS.archived = ["draft"]` (never straight to published); extraction kept.
+- UI: `DeleteDocumentButton` (native dialog, in-flight guard) on list + detail; restore icon in `PublicationActions`.
+
+### Phase 11E — Answers/Saved consolidation (decided)
+- Data model unchanged: `saved_answers` remains the bookmark relation (no migration, no data move).
+- `/answers?saved=true` is the Saved view (`saved` param in `answerLibraryParamsSchema`; `loadAnswerLibrary`
+  derives `savedOnly` from it). All filters compose with it. `AnswerTabs` = links with `aria-current`.
+- `/saved` is a `permanentRedirect` to `/answers?saved=true` carrying other params. Nav/dashboard/detail
+  back-links/Ask "View saved answers" updated. Dashboard "Saved answers" stat retained.
 
 ## Sandbox-specific notes
 

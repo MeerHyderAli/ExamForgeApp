@@ -156,7 +156,7 @@ const SUMMARY_COLUMNS =
   "id, question, marks, mode, created_at, subject:subjects(id, name, code), module:modules!generated_answers_module_id_fkey(id, name, number)";
 
 /**
- * Paginated, filterable answer list for /answers and /saved — one query,
+ * Paginated, filterable answer list for /answers (All + Saved views) — one query,
  * no bodies. Saved status comes from the embedded `saved_answers` rows,
  * which RLS already scopes to the caller (so no N+1 and no second query).
  * `savedOnly` turns that embed into an inner join → only bookmarked rows.

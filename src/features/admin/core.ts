@@ -5,16 +5,19 @@ import type { z } from "zod";
 import { getModule, getSubject, listBranches, listSchemes, listSemesters } from "@/lib/data/academic";
 import {
   createDocumentSource,
+  deleteDocumentSource,
   findDocumentBySha256,
   getDocumentById,
   updatePublicationStatus,
 } from "@/lib/data/documents";
+import { findActiveGenerationForSubject } from "@/lib/data/important-question-generations";
 import { DataError, type DbClient, UNIQUE_VIOLATION } from "@/lib/data/types";
 import type { DocumentStorage } from "@/lib/storage/types";
 import type { DocumentMimeType, DocumentSource, DocumentType, PublicationStatus } from "@/types";
 
 import {
   canTransitionPublication,
+  deleteDocumentSchema,
   getMaxUploadBytes,
   IMAGE_MAX_BYTES,
   sanitizeFileName,
@@ -39,8 +42,8 @@ import {
  * A failed upload therefore never leaves a metadata row; the worst case is
  * an orphaned object if the cleanup delete also fails (logged).
  *
- * There is no delete in this phase: documents move draft → published →
- * archived and the object stays in storage.
+ * Lifecycle: draft → published → archived → draft (restore, Phase 11D).
+ * Hard delete (Phase 11D) removes the row first, then the object.
  */
 
 export const ADMIN_MESSAGES = {
@@ -55,6 +58,9 @@ export const ADMIN_MESSAGES = {
   notFound: "Document not found.",
   invalidTransition: "This status change is not allowed for the document's current state.",
   updateFailed: "We couldn't update this document. Please try again.",
+  deleteFailed: "We couldn't delete this document. Please try again.",
+  deleteBlockedGenerating: "An important-question generation is currently running for this document's subject. Wait for it to finish, then delete.",
+  deletedStorageFailed: "The document was deleted, but its stored file could not be removed. It will be cleaned up separately.",
 } as const;
 
 export type UploadResult =
@@ -258,7 +264,7 @@ export async function uploadDocumentForAdmin(
   }
 }
 
-/** draft → published | archived; published → archived. Never deletes anything. */
+/** draft → published | archived; published → archived; archived → draft (restore). Never deletes anything. */
 export async function setPublicationStatusForAdmin(ctx: AdminContext, raw: unknown): Promise<LifecycleResult> {
   const parsed = setPublicationStatusSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: ADMIN_MESSAGES.notFound };
@@ -281,5 +287,73 @@ export async function setPublicationStatusForAdmin(ctx: AdminContext, raw: unkno
   } catch (e) {
     ctx.log?.("document.publication.update_failed", { documentId, error: String(e) });
     return { ok: false, message: ADMIN_MESSAGES.updateFailed };
+  }
+}
+
+export type DeleteDocumentResult =
+  | { ok: true; documentId: string; title: string; storageCleanup: "deleted" | "failed" | "unconfigured" }
+  | { ok: false; code: "not_found" | "already_generating" | "delete_failed"; message: string };
+
+/**
+ * Permanent deletion (Phase 11D).
+ *
+ *   validate id → load → refuse while a generation is running for the
+ *   subject → DELETE row (DB cascades extraction; questions keep their text
+ *   with source_document_id = null; run history untouched) → best-effort
+ *   R2 delete.
+ *
+ * Ordering is deliberate: once the row is gone no admin/student query can
+ * see the document and no new signed URL can be minted. If the object
+ * delete then fails we do NOT resurrect the row; the key is logged
+ * server-side as an orphan and the result says so honestly
+ * (`storageCleanup: "failed"`). The storage key never leaves the server.
+ */
+export async function deleteDocumentForAdmin(ctx: AdminContext, raw: unknown): Promise<DeleteDocumentResult> {
+  const parsed = deleteDocumentSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, code: "not_found", message: ADMIN_MESSAGES.notFound };
+  const { documentId } = parsed.data;
+
+  let title: string;
+  let subjectId: string | null;
+  try {
+    const document = await getDocumentById(ctx.db, documentId);
+    if (!document) return { ok: false, code: "not_found", message: ADMIN_MESSAGES.notFound };
+    title = document.title;
+    subjectId = document.subject_id;
+  } catch {
+    return { ok: false, code: "delete_failed", message: ADMIN_MESSAGES.deleteFailed };
+  }
+
+  // A running generation may be reading this document's extraction right now.
+  if (subjectId) {
+    try {
+      const active = await findActiveGenerationForSubject(ctx.db, subjectId);
+      if (active) return { ok: false, code: "already_generating", message: ADMIN_MESSAGES.deleteBlockedGenerating };
+    } catch {
+      return { ok: false, code: "delete_failed", message: ADMIN_MESSAGES.deleteFailed };
+    }
+  }
+
+  let storageKey: string;
+  try {
+    const removed = await deleteDocumentSource(ctx.db, documentId);
+    // null: deleted concurrently or hidden by RLS — nothing changed, report not found.
+    if (!removed) return { ok: false, code: "not_found", message: ADMIN_MESSAGES.notFound };
+    storageKey = removed.storage_key;
+  } catch (e) {
+    ctx.log?.("document.delete.db_failed", { documentId, error: String(e) });
+    return { ok: false, code: "delete_failed", message: ADMIN_MESSAGES.deleteFailed };
+  }
+
+  if (!ctx.storage) {
+    ctx.log?.("document.delete.storage_unconfigured", { documentId, storageKey });
+    return { ok: true, documentId, title, storageCleanup: "unconfigured" };
+  }
+  try {
+    await ctx.storage.deleteDocument(storageKey);
+    return { ok: true, documentId, title, storageCleanup: "deleted" };
+  } catch (e) {
+    ctx.log?.("document.delete.orphaned_object", { documentId, storageKey, error: String(e) });
+    return { ok: true, documentId, title, storageCleanup: "failed" };
   }
 }

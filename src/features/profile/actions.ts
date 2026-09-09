@@ -147,7 +147,7 @@ export async function completeOnboarding(
 export type { SettingsResult, ChangePasswordResult } from "./settings";
 
 /** Pages that render the name or academic context. */
-const PROFILE_DEPENDENT_PATHS = ["/profile", "/dashboard", "/ask", "/quiz", "/answers", "/saved"] as const;
+const PROFILE_DEPENDENT_PATHS = ["/profile", "/dashboard", "/ask", "/quiz", "/answers"] as const;
 
 function revalidateProfileViews() {
   // The (app) layout header shows the name on every page → layout-level.

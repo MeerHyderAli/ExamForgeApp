@@ -27,6 +27,8 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
     processing: first(raw.processing),
   });
   const f = parsed.success ? parsed.data : {};
+  const deletedTitle = first(raw.deleted);
+  const storageCleanupFailed = first(raw.storage) === "failed";
   const storageStatus = getStorageStatus();
   const storageReady = storageStatus.state === "ready";
   const filtered = Object.values(f).some(Boolean);
@@ -39,6 +41,13 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
       </header>
 
       <StorageNotice status={storageStatus} />
+
+      {deletedTitle && (
+        <p role="status" className={`rounded-lg border p-3 text-sm ${storageCleanupFailed ? "border-amber-500/40 bg-amber-500/10" : "border-emerald-500/40 bg-emerald-500/10"}`}>
+          Deleted “{deletedTitle.slice(0, 120)}”.
+          {storageCleanupFailed && " Its stored file could not be removed and will be cleaned up separately."}
+        </p>
+      )}
 
       <section id="upload" aria-label="Upload document">
         <DocumentUploadForm pdfMaxBytes={getMaxUploadBytes()} imageMaxBytes={IMAGE_MAX_BYTES} storageReady={storageReady} />

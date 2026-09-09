@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { Archive, Loader2, Send } from "lucide-react";
+import { Archive, ArchiveRestore, Loader2, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { setPublicationStatusAction } from "@/features/admin/actions";
@@ -9,9 +9,11 @@ import { PUBLICATION_TRANSITIONS } from "@/features/admin/schemas";
 import type { PublicationStatus } from "@/types";
 
 /**
- * Publish / Archive controls for one document (Phase 11A.1). Archiving is a
- * soft, recoverable state change confirmed through a native <dialog>; there
- * is no delete. Buttons only render for transitions the lifecycle allows.
+ * Publish / Archive / Restore controls for one document. Archiving is a
+ * soft state change confirmed through a native <dialog>; restore moves an
+ * archived document back to DRAFT for review (never straight to published).
+ * Permanent deletion lives in `DeleteDocumentButton`. Buttons only render
+ * for transitions the lifecycle allows.
  */
 export function PublicationActions({
   documentId,
@@ -36,7 +38,7 @@ export function PublicationActions({
     if (!confirmArchive && d.open) d.close();
   }, [confirmArchive]);
 
-  const run = (next: "published" | "archived") => {
+  const run = (next: "draft" | "published" | "archived") => {
     setError(null);
     startTransition(async () => {
       const r = await setPublicationStatusAction({ documentId, status: next });
@@ -61,6 +63,20 @@ export function PublicationActions({
           disabled={pending}
         >
           {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+        </Button>
+      )}
+      {allowed.includes("draft") && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-foreground"
+          aria-label={`Restore ${title} to draft`}
+          title={error ?? "Restore to draft"}
+          onClick={() => run("draft")}
+          disabled={pending}
+        >
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <ArchiveRestore aria-hidden />}
         </Button>
       )}
       {allowed.includes("archived") && (

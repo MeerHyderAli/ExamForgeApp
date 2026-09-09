@@ -9,11 +9,15 @@ import { AnswerCard } from "./answer-card";
 import { AnswerFilters } from "./answer-filters";
 
 /**
- * Server-rendered library body shared by /answers and /saved: filters, the
- * result list (metadata only), empty states and pagination links.
+ * Server-rendered library body for /answers (Phase 11E: one library; the
+ * Saved view is `applied.saved`): filters, the result list (metadata only),
+ * empty states and pagination links.
  */
-export function AnswerLibrary({ view, basePath, variant }: { view: AnswerLibraryView; basePath: "/answers" | "/saved"; variant: "history" | "saved" }) {
+export function AnswerLibrary({ view }: { view: AnswerLibraryView }) {
   const { page, applied } = view;
+  const basePath = "/answers";
+  const variant = applied.saved ? "saved" : "history";
+  const clearHref = applied.saved ? "/answers?saved=true" : "/answers";
   const pages = Math.max(1, Math.ceil(page.total / page.pageSize));
   const first = page.total === 0 ? 0 : (page.page - 1) * page.pageSize + 1;
   const last = Math.min(page.total, page.page * page.pageSize);
@@ -25,12 +29,13 @@ export function AnswerLibrary({ view, basePath, variant }: { view: AnswerLibrary
       {view.isEmptyLibrary ? (
         <EmptyState
           icon={variant === "saved" ? Bookmark : MessageSquareText}
-          message={variant === "saved" ? "You haven't saved any answers yet." : "You haven't generated any answers yet."}
-          ctaLabel={variant === "saved" ? "Browse my answers" : "Ask AI"}
+          message={variant === "saved" ? "No saved answers yet." : "No answers yet."}
+          description={variant === "saved" ? "Save important answers to quickly find them later." : "Ask AI a question to build your answer history."}
+          ctaLabel={variant === "saved" ? "Browse All Answers" : "Generate an Answer"}
           ctaHref={variant === "saved" ? "/answers" : "/ask"}
         />
       ) : page.items.length === 0 ? (
-        <EmptyState icon={SearchX} message="No answers match your search." ctaLabel="Clear filters" ctaHref={basePath} />
+        <EmptyState icon={SearchX} message="No answers match your filters." ctaLabel="Clear filters" ctaHref={clearHref} />
       ) : (
         <>
           <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
@@ -79,11 +84,13 @@ function PageLink({ href, disabled, children }: { href: string; disabled: boolea
 function EmptyState({
   icon: Icon,
   message,
+  description,
   ctaLabel,
   ctaHref,
 }: {
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   message: string;
+  description?: string;
   ctaLabel: string;
   ctaHref: string;
 }) {
@@ -92,7 +99,8 @@ function EmptyState({
       <span className="bg-muted flex size-11 items-center justify-center rounded-full">
         <Icon className="text-muted-foreground size-5" aria-hidden />
       </span>
-      <p className="text-muted-foreground text-sm">{message}</p>
+      <p className="text-foreground text-sm font-medium">{message}</p>
+      {description && <p className="text-muted-foreground -mt-2 text-sm">{description}</p>}
       <Button asChild size="sm" variant="outline">
         <Link href={ctaHref}>{ctaLabel}</Link>
       </Button>
