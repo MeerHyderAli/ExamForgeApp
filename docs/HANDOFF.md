@@ -360,6 +360,38 @@
     Actions use `requireOnboardedUser()` + `createClient()`; no service role.
   - Tests: `npm run student-corner:test` (13) + `run.mjs` student section.
   - Mock Supabase now supports `/rest/v1/rpc/<fn>` (scalar RPC) for tests.
+- **Student Corner UI (Phase 11A.2)** — `/student-corner`
+  (`app/(protected)/(app)/student-corner/{page,loading,error}.tsx`) on top
+  of the 11A.1 backend; no new migrations, no admin changes.
+  - Page: `requireOnboardedUser()` → `loadStudentCorner(ctx)` (resources
+    via `student_documents` + subject/module tree via
+    `listSubjectsWithModules`, in parallel, failing independently) →
+    `<ResourceList>` (client). Header shows the real scheme/branch/semester
+    from `getProfileWithAcademics` (graceful "unavailable" line on failure).
+    Resource failure renders an error alert, never an empty list.
+  - Filtering is client-side over the server-authorized list
+    (`features/student-corner/filters.ts`, framework-free + unit-tested):
+    All subjects → everything; a subject → that subject + its modules +
+    semester-wide (`subject_id IS NULL`, badged "Semester-wide"); a module
+    → only that module. Type pills (real `document_type` values from
+    `constants.ts`, with counts derived from loaded data) and
+    case-insensitive search (title, description, subject, module, year,
+    session, source) narrow further; "Clear filters" resets all.
+  - URL state `?type=&subject=&module=&q=` via `router.replace`; params are
+    validated against the student's own subjects/modules and otherwise
+    dropped — they can only narrow, never widen.
+  - View/Download call `getMyResourceUrlAction({documentId, disposition})`;
+    the server re-authorizes and presigns (300 s). Download signs
+    `response-content-disposition=attachment; filename=<title>.<ext>`
+    (`DocumentUrlOptions.downloadAs`, name from student-safe metadata).
+    Storage key/URL never appear in page HTML.
+  - Navigation: "Student Corner" (GraduationCap) added to
+    `APP_NAV_LINKS`; the mobile bar stays at six tabs by moving Profile
+    out (`mobile: false` — it remains in the account menu). Dashboard quick
+    action "Student Corner" replaced the Profile card.
+  - Tests: `student-corner:test` now runs the DB-backed suite + pure
+    `filters.test.ts` (26 total). Icons live in `icons.ts` because
+    lucide cannot load under the `react-server` test condition.
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the

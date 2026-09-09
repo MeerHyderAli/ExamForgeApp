@@ -21,6 +21,16 @@ import { type DocumentStorage, StorageOperationError } from "./types";
  * `https://<account>.r2.cloudflarestorage.com`, built in `config.ts`.
  */
 
+/** ASCII-only, quote/control-free file name for a Content-Disposition header. */
+export function safeFilename(name: string): string {
+  const cleaned = name
+    .replace(/[^\x20-\x7e]/g, "")
+    .replace(/["\\/:*?<>|]/g, "")
+    .trim()
+    .slice(0, 120);
+  return cleaned || "document";
+}
+
 export function createR2Storage(config: StorageConfig = getStorageConfig()): DocumentStorage {
   const client = new S3Client({
     region: "auto",
@@ -56,7 +66,10 @@ export function createR2Storage(config: StorageConfig = getStorageConfig()): Doc
 
     async getDocumentUrl(key, options) {
       try {
-        return await getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), {
+        const ResponseContentDisposition = options?.downloadAs
+          ? `attachment; filename="${safeFilename(options.downloadAs)}"`
+          : undefined;
+        return await getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key, ResponseContentDisposition }), {
           expiresIn: Math.min(options?.expiresInSeconds ?? config.urlTtlSeconds, config.urlTtlSeconds),
         });
       } catch (cause) {

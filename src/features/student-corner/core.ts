@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { listSubjects } from "@/lib/data/academic";
+import { listSubjects, listSubjectsWithModules } from "@/lib/data/academic";
 import {
   getPublishedDocumentForProfile,
   getStudentDocumentStorageKey,
@@ -11,7 +11,7 @@ import {
 } from "@/lib/data/student-documents";
 import type { DbClient } from "@/lib/data/types";
 import type { DocumentStorage } from "@/lib/storage/types";
-import type { Subject } from "@/types";
+import type { Subject, SubjectWithModules } from "@/types";
 import { DOCUMENT_TYPES, type StudentSafeDocument } from "@/types/document";
 
 /**
@@ -97,7 +97,11 @@ export async function getMyResource(ctx: StudentContext, id: unknown): Promise<R
  * hands out the storage key under the very same rule. No key or permanent
  * URL ever reaches the browser.
  */
-export async function getMyResourceUrl(ctx: StudentContext, id: unknown): Promise<StudentUrlResult> {
+export async function getMyResourceUrl(
+  ctx: StudentContext,
+  id: unknown,
+  options: { disposition?: "inline" | "download" } = {}
+): Promise<StudentUrlResult> {
   const parsedId = z.string().uuid().safeParse(id);
   if (!parsedId.success) return { ok: false, message: STUDENT_MESSAGES.notFound };
   try {
@@ -106,11 +110,22 @@ export async function getMyResourceUrl(ctx: StudentContext, id: unknown): Promis
     const key = await getStudentDocumentStorageKey(ctx.db, parsedId.data);
     if (!key) return { ok: false, message: STUDENT_MESSAGES.notFound };
     if (!ctx.storage) return { ok: false, message: STUDENT_MESSAGES.storageUnavailable };
-    const url = await ctx.storage.getDocumentUrl(key, { expiresInSeconds: STUDENT_URL_TTL_SECONDS });
+    const url = await ctx.storage.getDocumentUrl(key, {
+      expiresInSeconds: STUDENT_URL_TTL_SECONDS,
+      // The file name is derived from student-safe metadata (title + type), never from the key.
+      downloadAs: options.disposition === "download" ? downloadFilename(visible) : undefined,
+    });
     return url ? { ok: true, url } : { ok: false, message: STUDENT_MESSAGES.storageUnavailable };
   } catch {
     return { ok: false, message: STUDENT_MESSAGES.unavailable };
   }
+}
+
+/** "<title>.<ext>" built from student-safe metadata only. */
+export function downloadFilename(doc: Pick<StudentSafeDocument, "title" | "mime_type">): string {
+  const ext = doc.mime_type === "image/jpeg" ? "jpg" : doc.mime_type === "image/png" ? "png" : "pdf";
+  const base = doc.title.replace(/[^\w\s.-]+/g, "").trim().replace(/\s+/g, " ").slice(0, 100) || "document";
+  return `${base}.${ext}`;
 }
 
 /** Subjects of the student's semester (for the future subject filter). */
@@ -121,4 +136,30 @@ export async function listMySubjects(ctx: StudentContext): Promise<SubjectListRe
   } catch {
     return { ok: false, message: STUDENT_MESSAGES.unavailable };
   }
+}
+
+export type SubjectTreeResult = { ok: true; items: SubjectWithModules[] } | { ok: false; message: string };
+
+/**
+ * Subjects + modules of the student's semester in one query (Phase 11A.2
+ * page load). Only the student's own semester is ever queried.
+ */
+export async function listMySubjectsWithModules(ctx: StudentContext): Promise<SubjectTreeResult> {
+  if (!ctx.scope.semester_id) return { ok: true, items: [] };
+  try {
+    return { ok: true, items: await listSubjectsWithModules(ctx.db, { semesterId: ctx.scope.semester_id }) };
+  } catch {
+    return { ok: false, message: STUDENT_MESSAGES.unavailable };
+  }
+}
+
+export interface StudentCornerPageData {
+  resources: ResourceListResult;
+  subjects: SubjectTreeResult;
+}
+
+/** Everything the /student-corner page needs, loaded in parallel; each part fails independently. */
+export async function loadStudentCorner(ctx: StudentContext): Promise<StudentCornerPageData> {
+  const [resources, subjects] = await Promise.all([listMyResources(ctx, { limit: 200 }), listMySubjectsWithModules(ctx)]);
+  return { resources, subjects };
 }

@@ -323,7 +323,7 @@ npm run quiz:test    # 24 passed (offline; quiz generation/scoring/RLS against r
 npm run answers:test # 13 passed (offline; answer library: list/search/filters/detail/save/delete/RLS)
 npm run profile:test # 16 passed (profile & account settings)
 npm run admin:test   # 26 passed (offline; admin role + documents with an in-memory storage adapter)
-npm run student-corner:test # 13 passed (offline; student scoping, safe columns, signed-URL authorization)
+npm run student-corner:test # 26 passed (offline; student scoping, safe columns, signed-URL authorization, UI filter model)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

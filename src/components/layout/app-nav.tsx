@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-import { APP_NAV_LINKS, isActivePath } from "./nav-links";
+import { APP_NAV_LINKS, isActivePath, MOBILE_NAV_LINKS } from "./nav-links";
 
 /**
  * Desktop primary navigation (client: needs the pathname for the active
- * indicator). Hidden below `md`; the mobile nav lives in the user menu.
+ * indicator). Hidden below `md`; the mobile tab bar shows `MOBILE_NAV_LINKS`.
  */
 export function AppNav() {
   const pathname = usePathname();
@@ -50,8 +50,8 @@ export function MobileTabBar() {
       aria-label="Primary"
       className="bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur md:hidden"
     >
-      <ul className="grid" style={{ gridTemplateColumns: `repeat(${APP_NAV_LINKS.length}, minmax(0, 1fr))` }}>
-        {APP_NAV_LINKS.map(({ href, label, icon: Icon }) => {
+      <ul className="grid" style={{ gridTemplateColumns: `repeat(${MOBILE_NAV_LINKS.length}, minmax(0, 1fr))` }}>
+        {MOBILE_NAV_LINKS.map(({ href, label, shortLabel, icon: Icon }) => {
           const active = isActivePath(pathname, href);
           return (
             <li key={href}>
@@ -65,7 +65,8 @@ export function MobileTabBar() {
                 )}
               >
                 <Icon className={cn("size-5", active && "stroke-[2.25]")} aria-hidden="true" />
-                {label}
+                <span aria-hidden={shortLabel ? true : undefined}>{shortLabel ?? label}</span>
+                {shortLabel ? <span className="sr-only">{label}</span> : null}
               </Link>
             </li>
           );

@@ -31,6 +31,7 @@ import {
   getMyResourceUrl,
   listMyResources,
   listMySubjects,
+  loadStudentCorner,
   resourceFiltersSchema,
   STUDENT_MESSAGES,
   STUDENT_URL_TTL_SECONDS,
@@ -53,7 +54,7 @@ async function signUp(email: string) {
 type U = Awaited<ReturnType<typeof signUp>>;
 
 function memoryStorage() {
-  const urls: { key: string; ttl?: number }[] = [];
+  const urls: { key: string; ttl?: number; downloadAs?: string }[] = [];
   const storage: DocumentStorage = {
     provider: "r2",
     async uploadDocument({ key }) {
@@ -61,7 +62,7 @@ function memoryStorage() {
     },
     async deleteDocument() {},
     async getDocumentUrl(key, options) {
-      urls.push({ key, ttl: options?.expiresInSeconds });
+      urls.push({ key, ttl: options?.expiresInSeconds, downloadAs: options?.downloadAs });
       return `mem://${key}?sig=x`;
     },
   };
@@ -259,6 +260,34 @@ describe("Student Corner foundation (real migrations)", () => {
   it("storage not configured → clear message, still authorization-checked first", async () => {
     assert.deepEqual(await getMyResourceUrl(sctx(alice, subj, null), pubSubject), { ok: false, message: STUDENT_MESSAGES.storageUnavailable });
     assert.deepEqual(await getMyResourceUrl(sctx(alice, subj, null), draftIn), { ok: false, message: STUDENT_MESSAGES.notFound });
+  });
+
+  // -------------------------------------------------- page load (11A.2)
+  it("loadStudentCorner: resources + subject tree, both scoped to the student's semester; storage key absent", async () => {
+    const data = await loadStudentCorner(sctx(alice, subj, null));
+    assert.equal(data.resources.ok, true);
+    assert.equal(data.subjects.ok, true);
+    const res = (data.resources as { ok: true; items: Record<string, unknown>[] }).items;
+    assert.deepEqual(res.map((d) => d.id).sort(), [pubSubject, pubSemester, pubModule].sort());
+    assert.ok(!JSON.stringify(data).includes("documents/"), "storage key must not be in the page payload");
+    assert.ok(!JSON.stringify(data).includes("storage_key"));
+    const tree = (data.subjects as { ok: true; items: { id: string; semester_id: string; modules: { id: string }[] }[] }).items;
+    assert.ok(tree.every((s) => s.semester_id === subj.semester_id));
+    assert.ok(tree.find((s) => s.id === subj.id)!.modules.some((m) => m.id === mod1));
+    // carol: other semester → different tree, different resources
+    const c = await loadStudentCorner(sctx(carol, otherSubj, null));
+    assert.deepEqual((c.resources as { ok: true; items: { id: string }[] }).items.map((d) => d.id), [pubOther]);
+  });
+  it("17. download disposition: attachment name derived from the title, still authorized and short-lived", async () => {
+    const r = await getMyResourceUrl(sctx(alice, subj, mem.storage), pubSubject, { disposition: "download" });
+    assert.equal(r.ok, true);
+    const last = mem.urls.at(-1)!;
+    assert.equal(last.ttl, STUDENT_URL_TTL_SECONDS);
+    assert.equal(last.downloadAs, "PYQ 2025.pdf");
+    const inline = await getMyResourceUrl(sctx(alice, subj, mem.storage), pubSubject);
+    assert.equal(inline.ok, true);
+    assert.equal(mem.urls.at(-1)!.downloadAs, undefined);
+    assert.deepEqual(await getMyResourceUrl(sctx(alice, subj, mem.storage), draftIn, { disposition: "download" }), { ok: false, message: STUDENT_MESSAGES.notFound });
   });
 
   // ------------------------------------------------------------ subjects

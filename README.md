@@ -165,6 +165,7 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 9** — Answer library (`/answers`, `/answers/[id]`, `/saved`)
 - [x] **Phase 10** — Profile & account settings (`/profile`)
 - [x] **Phase 11A** — Admin dashboard & academic document management (`/admin`, `/admin/documents`)
-- [x] **Phase 11A.1** — Document model upgrade (semester-level syllabus, flexible PYQ scope, important questions, PDF/JPEG/PNG, publish/archive lifecycle) + Student Corner foundation (scoped, student-safe read layer; no UI yet)
+- [x] **Phase 11A.1** — Document model upgrade (semester-level syllabus, flexible PYQ scope, important questions, PDF/JPEG/PNG, publish/archive lifecycle) + Student Corner foundation (scoped, student-safe read layer)
+- [x] **Phase 11A.2** — Student Corner UI (`/student-corner`: scoped resource discovery, category/subject/module filters, search, secure View/Download)
 - [ ] **Phase 11B** — Document extraction & analysis
 - [ ] **Phase 12** — Deployment

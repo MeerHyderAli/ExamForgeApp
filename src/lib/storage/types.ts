@@ -28,7 +28,17 @@ export interface DocumentStorage {
    * permanent public URL. Implementations cap `expiresInSeconds` at their
    * configured maximum. Returns `null` only if signing is unsupported.
    */
-  getDocumentUrl(key: string, options?: { expiresInSeconds?: number }): Promise<string | null>;
+  getDocumentUrl(key: string, options?: DocumentUrlOptions): Promise<string | null>;
+}
+
+export interface DocumentUrlOptions {
+  expiresInSeconds?: number;
+  /**
+   * Ask the provider to serve the object as an attachment with this file
+   * name (signed into the URL, so it cannot be altered by the client).
+   * Omit for inline viewing.
+   */
+  downloadAs?: string;
 }
 
 /** Thrown when the storage provider is missing required environment variables. */

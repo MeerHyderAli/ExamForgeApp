@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Bookmark, ListChecks, Sparkles, UserRound } from "lucide-react";
+import { ArrowRight, Bookmark, GraduationCap, ListChecks, Sparkles } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -26,10 +26,10 @@ const ACTIONS = [
     accent: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
   },
   {
-    href: "/profile",
-    title: "Profile",
-    description: "Manage your academic information.",
-    icon: UserRound,
+    href: "/student-corner",
+    title: "Student Corner",
+    description: "Access PYQs, important questions and study resources.",
+    icon: GraduationCap,
     accent: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
   },
 ] as const;

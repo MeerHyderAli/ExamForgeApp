@@ -40,8 +40,12 @@ export async function getMyResourceAction(input: { documentId: string }): Promis
   return getMyResource(await studentContext(), input?.documentId);
 }
 
-export async function getMyResourceUrlAction(input: { documentId: string }): Promise<StudentUrlResult> {
-  return getMyResourceUrl(await studentContext(), input?.documentId);
+export async function getMyResourceUrlAction(input: {
+  documentId: string;
+  disposition?: "inline" | "download";
+}): Promise<StudentUrlResult> {
+  const disposition = input?.disposition === "download" ? "download" : "inline";
+  return getMyResourceUrl(await studentContext(), input?.documentId, { disposition });
 }
 
 export async function listMySubjectsAction(): Promise<SubjectListResult> {

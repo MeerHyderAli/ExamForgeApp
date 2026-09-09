@@ -2,7 +2,7 @@ import { FileText } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatFileSize } from "@/lib/format";
 import {
   DOCUMENT_MIME_LABELS,
   DOCUMENT_TYPE_SHORT_LABELS,
@@ -14,11 +14,6 @@ import { ProcessingStatusBadge, PublicationStatusBadge } from "./document-status
 import { OpenDocumentButton } from "./open-document-button";
 import { PublicationActions } from "./publication-actions";
 
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 /** "Subject · Module 2" / "Whole semester". Scheme/branch/semester are shown via the filters. */
 export function scopeLabel(d: DocumentSourceWithScope): string {
