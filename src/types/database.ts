@@ -691,6 +691,150 @@ export type Database = {
           },
         ];
       };
+      important_question_generations: {
+        Row: {
+          id: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id: string;
+          requested_by: string | null;
+          status: string;
+          model_provider: string | null;
+          model_name: string | null;
+          source_document_count: number;
+          syllabus_document_count: number;
+          pyq_document_count: number;
+          question_count: number;
+          skipped_duplicate_count: number;
+          input_hash: string;
+          prompt_version: string;
+          analysis_summary: string | null;
+          error_code: string | null;
+          created_at: string;
+          completed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id: string;
+          requested_by?: string | null;
+          status?: string;
+          model_provider?: string | null;
+          model_name?: string | null;
+          source_document_count?: number;
+          syllabus_document_count?: number;
+          pyq_document_count?: number;
+          question_count?: number;
+          skipped_duplicate_count?: number;
+          input_hash: string;
+          prompt_version: string;
+          analysis_summary?: string | null;
+          error_code?: string | null;
+          created_at?: string;
+          completed_at?: string | null;
+        };
+        Update: {
+          status?: string;
+          model_provider?: string | null;
+          model_name?: string | null;
+          source_document_count?: number;
+          syllabus_document_count?: number;
+          pyq_document_count?: number;
+          question_count?: number;
+          skipped_duplicate_count?: number;
+          analysis_summary?: string | null;
+          error_code?: string | null;
+          completed_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "important_question_generations_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      important_questions: {
+        Row: {
+          id: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id: string;
+          module_id: string;
+          question: string;
+          marks: number | null;
+          priority: string;
+          source_type: string;
+          source_document_id: string | null;
+          generation_run_id: string | null;
+          ai_confidence: number | null;
+          evidence: string | null;
+          admin_notes: string | null;
+          publication_status: string;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id: string;
+          module_id: string;
+          question: string;
+          marks?: number | null;
+          priority: string;
+          source_type: string;
+          source_document_id?: string | null;
+          generation_run_id?: string | null;
+          ai_confidence?: number | null;
+          evidence?: string | null;
+          admin_notes?: string | null;
+          publication_status?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          module_id?: string;
+          question?: string;
+          marks?: number | null;
+          priority?: string;
+          admin_notes?: string | null;
+          publication_status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "important_questions_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "important_questions_module_id_fkey";
+            columns: ["module_id"];
+            isOneToOne: false;
+            referencedRelation: "modules";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "important_questions_generation_run_id_fkey";
+            columns: ["generation_run_id"];
+            isOneToOne: false;
+            referencedRelation: "important_question_generations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       /** Phase 11A.1 — student-safe, self-authorizing projection of document_sources. */
@@ -724,6 +868,38 @@ export type Database = {
           },
           {
             foreignKeyName: "document_sources_module_id_fkey";
+            columns: ["module_id"];
+            isOneToOne: false;
+            referencedRelation: "modules";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      /** Phase 11C — student-safe, self-authorizing projection of important_questions. */
+      student_important_questions: {
+        Row: {
+          id: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id: string;
+          module_id: string;
+          question: string;
+          marks: number | null;
+          priority: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "important_questions_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "important_questions_module_id_fkey";
             columns: ["module_id"];
             isOneToOne: false;
             referencedRelation: "modules";

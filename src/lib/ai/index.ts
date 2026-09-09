@@ -8,6 +8,7 @@ import { AIConfigurationError, AIError } from "./errors";
 import { getAiRuntime, type AiRuntime } from "./factory";
 import { buildExamPrompt } from "./prompts/exam";
 import { buildLearnPrompt } from "./prompts/learn";
+import { buildImportantQuestionsPrompt } from "./prompts/important-questions";
 import { buildQuizPrompt } from "./prompts/quiz";
 import {
   EXAM_ANSWER_JSON_SCHEMA,
@@ -15,11 +16,14 @@ import {
   examAnswerResponseSchema,
   learnAnswerResponseSchema,
 } from "./schemas/answer";
+import { IMPORTANT_QUESTIONS_JSON_SCHEMA, importantQuestionsResponseSchema } from "./schemas/important-questions";
 import { QUIZ_JSON_SCHEMA, quizResponseSchemaFor } from "./schemas/quiz";
 import type {
   AnswerRequest,
   AiResult,
   ExamAnswerResponse,
+  ImportantQuestionsRequest,
+  ImportantQuestionsResponse,
   LearnAnswerResponse,
   QuizRequest,
   QuizResponse,
@@ -34,6 +38,7 @@ export * from "./errors";
 export type * from "./types";
 export { getAiConfig, describeAiConfig } from "./config";
 export { checkAiUsage, recordAiUsage, type AiUsageStatus } from "./usage";
+export { IMPORTANT_QUESTIONS_PROMPT_VERSION } from "./prompts/important-questions";
 
 const contextSchema = z.object({
   scheme: z.string().trim().max(50).optional(),
@@ -125,6 +130,40 @@ export function generateQuiz(input: QuizRequest, runtime: AiRuntime = getAiRunti
     schema: quizResponseSchemaFor(req.questionCount),
     jsonSchema: QUIZ_JSON_SCHEMA,
     maxOutputTokens: Math.min(8192, 400 * req.questionCount + 500),
+  });
+}
+
+const sourceTextSchema = z.object({ label: z.string().trim().min(1).max(200), text: z.string().min(1) });
+
+export const importantQuestionsRequestSchema = z.object({
+  context: z.object({
+    scheme: z.string().trim().min(1).max(50),
+    branch: z.string().trim().min(1).max(100),
+    semester: z.number().int().min(1).max(8),
+    subject: z.string().trim().min(1).max(200),
+    subjectCode: z.string().trim().max(50).nullable().optional(),
+  }),
+  modules: z.array(z.object({ number: z.number().int().min(1).max(20), title: z.string().trim().min(1).max(200), topics: z.string().max(4000).nullable().optional() })).min(1).max(20),
+  syllabus: z.array(sourceTextSchema).min(1).max(10),
+  papers: z.array(sourceTextSchema).min(1).max(20),
+});
+
+/**
+ * Phase 11C: module-wise important questions from syllabus + PYQ text.
+ * Admin-only operation (the feature core enforces that); uses the same
+ * provider chain, timeout, retry and JSON validation as every other call.
+ */
+export function generateImportantQuestions(
+  input: ImportantQuestionsRequest,
+  runtime: AiRuntime = getAiRuntime()
+): Promise<AiResult<ImportantQuestionsResponse>> {
+  const req = validate(importantQuestionsRequestSchema, input);
+  return runtime.execute({
+    operation: "important_questions",
+    messages: buildImportantQuestionsPrompt(req),
+    schema: importantQuestionsResponseSchema,
+    jsonSchema: IMPORTANT_QUESTIONS_JSON_SCHEMA,
+    maxOutputTokens: 8192,
   });
 }
 

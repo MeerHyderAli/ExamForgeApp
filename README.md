@@ -168,4 +168,5 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 11A.1** — Document model upgrade (semester-level syllabus, flexible PYQ scope, important questions, PDF/JPEG/PNG, publish/archive lifecycle) + Student Corner foundation (scoped, student-safe read layer)
 - [x] **Phase 11A.2** — Student Corner UI (`/student-corner`: scoped resource discovery, category/subject/module filters, search, secure View/Download)
 - [x] **Phase 11B** — Document processing (PDF/DOCX/image text extraction, quality scoring, OCR provider interface, admin extraction viewer)
+- [x] **Phase 11C** — Important Questions (`/admin/important-questions`: manual curation + AI generation from processed syllabus/PYQ documents with admin review; `/important-questions`: module-wise published questions scoped to the student's semester)
 - [ ] **Phase 12** — Deployment

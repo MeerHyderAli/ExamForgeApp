@@ -25,7 +25,8 @@
 | 11A — Admin dashboard & document management (`/admin`) | ✅ Done (same branch) |
 | 11A.1 / 11A.2 — Document model upgrade, Student Corner | ✅ Done (same branch) |
 | 11B — Document processing (text extraction) | ✅ Done (same branch) |
-| 11C–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 11C — Important Questions (admin curation + AI generation, student view) | ✅ Done (same branch) |
+| 12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -438,6 +439,29 @@
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the
   dev sandbox — keep it that way).
+
+### Phase 11C — Important Questions (decided)
+- Migration `20260909000001_important_questions.sql` (forward-only): `important_question_generations`
+  (run log; partial unique index = one pending/processing run per subject) and `important_questions`
+  (composite FKs like `document_sources`; CHECKs for priority/source/status/marks/length; ON DELETE
+  restrict for academic rows, set null for documents/runs). RLS: admins select/insert/update, and delete
+  **only drafts**; students never touch base tables; `student_important_questions` definer view exposes
+  only id/scope/subject/module/question/marks/priority/timestamps for published rows in the caller's
+  onboarded profile scope. Admin generation is not counted in `ai_usage` (student daily limits only).
+- Data: `src/lib/data/important-questions.ts`, `src/lib/data/important-question-generations.ts`.
+  Logic: `src/features/important-questions/{schemas,errors,dedupe,core,actions}.ts`.
+  AI: `generateImportantQuestions()` in `src/lib/ai/index.ts` (+ `prompts/important-questions.ts`,
+  `schemas/important-questions.ts`) on the shared runtime; operation `important_questions`; the mock provider answers when it sees `MODULE STRUCTURE`.
+- Generation pipeline (in-request): validate scope → discover AI-ready docs (`isAnalysisReady`) → input hash
+  (doc ids + extraction/source hashes + subject + module structure + prompt version) → identical completed run
+  ⇒ `identical_generation_exists` unless `force` → create run (DB rejects concurrent: `already_generating`)
+  → processing → deterministic truncation (syllabus first) → AI → module validation → dedupe
+  (exact / normalized / near-duplicate within module / vs existing active questions) → insert **all as draft**
+  → completed. Any failure ⇒ run `failed` with a safe `error_code`, zero rows inserted. Never auto-publishes.
+- Transitions: draft→published|archived, published→archived|draft, archived→draft. Delete only drafts.
+- Student page filters client-side over DTOs from the view (no internal fields exist on the DTO type;
+  `STUDENT_FORBIDDEN_FIELDS` asserted in tests).
+- Nav: seventh mobile tab "Important"; dashboard quick action added.
 
 ## Sandbox-specific notes
 

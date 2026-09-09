@@ -34,6 +34,7 @@ const EMB = {
   quizzes: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], quiz_attempts: ["quiz_attempts", "<-", "quiz_id"] },
   subjects: { modules: ["modules", "<-", "subject_id"] },
   document_sources: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
+  important_questions: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
   saved_answers: { generated_answer: ["generated_answers", "generated_answer_id"], generated_answers: ["generated_answers", "generated_answer_id"] },
 };
 function parseSelect(table, sel) {

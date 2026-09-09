@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Bookmark, GraduationCap, ListChecks, Sparkles } from "lucide-react";
+import { ArrowRight, Bookmark, GraduationCap, ListChecks, Sparkles, Star } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -32,6 +32,13 @@ const ACTIONS = [
     icon: GraduationCap,
     accent: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
   },
+  {
+    href: "/important-questions",
+    title: "Important Questions",
+    description: "View module-wise important questions based on syllabus and previous question patterns.",
+    icon: Star,
+    accent: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+  },
 ] as const;
 
 export function QuickActions() {
@@ -40,7 +47,7 @@ export function QuickActions() {
       <h2 id="quick-actions-heading" className="text-lg font-semibold tracking-tight">
         Quick actions
       </h2>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ACTIONS.map(({ href, title, description, icon: Icon, accent }) => (
           <li key={href}>
             <Card className="group focus-within:ring-ring/50 relative h-full gap-3 p-5 transition-shadow hover:shadow-md focus-within:ring-[3px]">

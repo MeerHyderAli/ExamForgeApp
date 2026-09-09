@@ -240,6 +240,16 @@ offline with no credentials. Keep the timeout below your host's request
 timeout (Vercel functions default to 60 s on Hobby — set
 `DOCUMENT_PROCESSING_TIMEOUT_MS=50000` there).
 
+### 2A.1b Important Questions (Phase 11C)
+Apply `supabase/migrations/20260909000001_important_questions.sql` after the
+Phase 11B migration (SQL editor or `supabase db push`). It only adds the two
+new tables and the `student_important_questions` view; nothing existing is
+altered. No new environment variables: AI
+generation uses the provider configured in section 2.6 and runs inside the
+admin's request (bounded by `AI_REQUEST_TIMEOUT_MS`; on Vercel Hobby keep it
+under 60 s). Generated questions are always saved as **drafts** and must be
+published by an admin from `/admin/important-questions`.
+
 ### 2A.2 Create the R2 bucket and credentials
 1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**, e.g.
    `examforge-documents`. Leave it **private** — do **not** enable public

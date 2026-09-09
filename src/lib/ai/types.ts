@@ -1,6 +1,7 @@
 import type { AnswerMarks, AnswerMode, QuizDifficulty } from "@/types";
 
 import type { ExamAnswerResponse, LearnAnswerResponse } from "./schemas/answer";
+import type { ImportantQuestionsResponse } from "./schemas/important-questions";
 import type { QuizResponse } from "./schemas/quiz";
 
 /**
@@ -15,7 +16,7 @@ export const REAL_AI_PROVIDERS = ["gemini", "groq", "openrouter"] as const;
 export type RealAiProviderName = (typeof REAL_AI_PROVIDERS)[number];
 export type AiProviderName = RealAiProviderName | "mock";
 
-export type AiOperation = "answer" | "quiz" | "health";
+export type AiOperation = "answer" | "quiz" | "important_questions" | "health";
 
 /** Academic context shared by every operation. */
 export interface AcademicContext {
@@ -43,8 +44,22 @@ export interface QuizRequest {
   extraContext?: string;
 }
 
+/** One source document already reduced to prompt-ready text (Phase 11C). */
+export interface SourceDocumentText {
+  /** e.g. "Semester 4 Syllabus" or "PYQ Dec 2023 (VTU)". Never a storage key. */
+  label: string;
+  text: string;
+}
+
+export interface ImportantQuestionsRequest {
+  context: { scheme: string; branch: string; semester: number; subject: string; subjectCode?: string | null };
+  modules: { number: number; title: string; topics?: string | null }[];
+  syllabus: SourceDocumentText[];
+  papers: SourceDocumentText[];
+}
+
 export type AnswerResponse = ExamAnswerResponse | LearnAnswerResponse;
-export type { ExamAnswerResponse, LearnAnswerResponse, QuizResponse };
+export type { ExamAnswerResponse, ImportantQuestionsResponse, LearnAnswerResponse, QuizResponse };
 
 /** Server-side diagnostics attached to every successful generation. */
 export interface AiExecutionMeta {

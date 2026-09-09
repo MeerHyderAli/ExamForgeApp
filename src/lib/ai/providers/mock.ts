@@ -29,6 +29,19 @@ export function createMockProvider(opts: MockOptions = {}): AIProvider {
       const subject = field("Subject") ?? "the subject";
       const moduleName = field("Module") ?? "the module";
 
+      if (/^MODULE STRUCTURE/m.test(messages.user)) {
+        // Phase 11C important questions: one small set per listed module.
+        const numbers = [...messages.user.matchAll(/^Module (\d+): (.+)$/gm)].map((m) => ({ n: Number(m[1]), title: m[2] }));
+        const modules = numbers.map(({ n, title }) => ({
+          module_number: n,
+          questions: [
+            { question: `[Mock] Explain the key concepts of ${title} with suitable examples.`, marks: 10, priority: "very_important", confidence: 70, evidence: "Mock provider: no sources analysed." },
+            { question: `[Mock] Define the main terms introduced in ${title}.`, marks: 2, priority: "frequently_asked", confidence: 60, evidence: null },
+          ],
+        }));
+        return { text: JSON.stringify({ analysis_summary: `Mock analysis for ${subject}: the mock provider is active (AI_PROVIDER=mock); no real documents were analysed.`, modules }), model: MOCK_MODEL };
+      }
+
       if (/NUMBER OF QUESTIONS/.test(messages.user)) {
         const count = Number(field("NUMBER OF QUESTIONS") ?? 5);
         const difficulty = field("DIFFICULTY") ?? "medium";

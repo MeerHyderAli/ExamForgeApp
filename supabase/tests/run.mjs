@@ -771,6 +771,121 @@ await ok("14. legacy R2 references intact after all migrations", async () => {
 await ok("anon has no access to document_sources", async () => {
   await as(null, () => rejects("select * from public.document_sources", /permission denied/));
 });
+console.log("\nImportant questions (Phase 11C)");
+const [pyMod2] = await q("select id from public.modules where subject_id = $1 and number = 2", [python.id]);
+const [otherSubj] = await q("select id from public.subjects where semester_id = $1 limit 1", [other_semester_id]);
+const [otherMod] = await q("select id from public.modules where subject_id = $1 limit 1", [otherSubj.id]);
+const IQ_COLS = "scheme_id, branch_id, semester_id, subject_id, module_id, question, marks, priority, source_type, publication_status";
+const iq = (over = {}) => {
+  const v = { scheme_id, branch_id, semester_id, subject_id: python.id, module_id: pyMod1.id, question: "Explain the concept of abstract data types.", marks: 10, priority: "very_important", source_type: "admin_manual", publication_status: "draft", ...over };
+  return [v.scheme_id, v.branch_id, v.semester_id, v.subject_id, v.module_id, v.question, v.marks, v.priority, v.source_type, v.publication_status];
+};
+const IQ_INSERT = `insert into public.important_questions (${IQ_COLS}) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`;
+const HASH = "a".repeat(64);
+await ok("tables/view exist with the expected columns", async () => {
+  const cols = (await q("select column_name from information_schema.columns where table_schema='public' and table_name='important_questions'")).map((r) => r.column_name);
+  for (const c of ["id", "scheme_id", "branch_id", "semester_id", "subject_id", "module_id", "question", "marks", "priority", "source_type", "source_document_id", "generation_run_id", "ai_confidence", "publication_status", "created_at", "updated_at"]) assert(cols.includes(c), `${c} missing`);
+  const gcols = (await q("select column_name from information_schema.columns where table_schema='public' and table_name='important_question_generations'")).map((r) => r.column_name);
+  for (const c of ["id", "scheme_id", "branch_id", "semester_id", "subject_id", "status", "model_provider", "model_name", "source_document_count", "syllabus_document_count", "pyq_document_count", "input_hash", "error_code", "created_at", "completed_at"]) assert(gcols.includes(c), `${c} missing`);
+  const vcols = (await q("select column_name from information_schema.columns where table_schema='public' and table_name='student_important_questions'")).map((r) => r.column_name);
+  for (const c of ["source_type", "source_document_id", "generation_run_id", "ai_confidence", "evidence", "admin_notes", "publication_status", "created_by"]) assert(!vcols.includes(c), `${c} exposed to students`);
+  for (const c of ["id", "scheme_id", "branch_id", "semester_id", "subject_id", "module_id", "question", "marks", "priority", "created_at", "updated_at"]) assert(vcols.includes(c), `${c} missing from view`);
+  const idx = (await q("select indexname from pg_indexes where schemaname='public' and tablename in ('important_questions','important_question_generations')")).map((r) => r.indexname);
+  for (const i of ["important_questions_student_scope_idx", "important_questions_admin_subject_idx", "iq_generations_one_active_per_subject_idx", "iq_generations_subject_hash_idx"]) assert(idx.includes(i), `${i} missing`);
+});
+let iqDraft, iqPub, iqArch, iqOut;
+await ok("admin inserts questions; CHECK constraints reject bad priority/source/status/marks/blank/oversized question", async () => {
+  await asCommit(bob.id, async () => {
+    [iqDraft] = await q(IQ_INSERT, iq());
+    [iqPub] = await q(IQ_INSERT, iq({ publication_status: "published", question: "Define arrays and describe row-major representation.", marks: 5, priority: "important" }));
+    [iqArch] = await q(IQ_INSERT, iq({ publication_status: "archived", question: "Archived question.", marks: null, priority: "frequently_asked" }));
+    assert(iqDraft.source_type === "admin_manual" && iqDraft.publication_status === "draft" && iqDraft.updated_at);
+  });
+  const [sc2] = await q("select scheme_id, branch_id from public.semesters where id=$1", [other_semester_id]);
+  await asCommit(bob.id, async () => {
+    [iqOut] = await q(IQ_INSERT, iq({ scheme_id: sc2.scheme_id, branch_id: sc2.branch_id, semester_id: other_semester_id, subject_id: otherSubj.id, module_id: otherMod.id, publication_status: "published", question: "Other-scope published question." }));
+  });
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_priority_valid/, iq({ priority: "urgent" })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_source_type_valid/, iq({ source_type: "hacker" })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_publication_status_valid/, iq({ publication_status: "live" })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_marks_valid/, iq({ marks: 11 })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_marks_valid/, iq({ marks: -5 })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_question_not_blank/, iq({ question: "   " })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_question_length/, iq({ question: "x".repeat(2001) })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_ai_rows_have_run/, iq({ source_type: "ai_generated" })));
+});
+await ok("composite FKs: module must belong to subject, subject to semester, semester to scheme/branch", async () => {
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_module_matches_subject/, iq({ module_id: osMod1.id })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_subject_matches_semester|important_questions_module_matches_subject/, iq({ subject_id: otherSubj.id, module_id: otherMod.id })));
+  await as(bob.id, () => rejects(IQ_INSERT, /important_questions_semester_matches_scheme_branch|important_questions_subject_matches_semester/, iq({ semester_id: other_semester_id })));
+  await as(bob.id, () => rejects(IQ_INSERT, /foreign key/, iq({ module_id: "00000000-0000-0000-0000-000000000000" })));
+});
+let genId;
+await ok("generation runs: constraints, one active run per subject, error only when failed, completed_at consistency", async () => {
+  await asCommit(bob.id, async () => {
+    [{ id: genId }] = await q("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, input_hash, prompt_version, status) values ($1,$2,$3,$4,$5,'v1','processing') returning id", [scheme_id, branch_id, semester_id, python.id, HASH]);
+  });
+  await as(bob.id, () => rejects("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, input_hash, prompt_version) values ($1,$2,$3,$4,$5,'v1')", /iq_generations_one_active_per_subject_idx|duplicate key/, [scheme_id, branch_id, semester_id, python.id, HASH]));
+  await as(bob.id, () => rejects("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, input_hash, prompt_version) values ($1,$2,$3,$4,'nothex','v1')", /iq_generations_input_hash_format/, [scheme_id, branch_id, semester_id, os.id]));
+  await as(bob.id, () => rejects("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, input_hash, prompt_version, status) values ($1,$2,$3,$4,$5,'v1','running')", /iq_generations_status_valid/, [scheme_id, branch_id, semester_id, os.id, HASH]));
+  await as(bob.id, () => rejects("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, input_hash, prompt_version) values ($1,$2,$3,$4,$5,'v1')", /iq_generations_subject_matches_semester/, [scheme_id, branch_id, semester_id, otherSubj.id, HASH]));
+  await as(bob.id, () => rejects("update public.important_question_generations set error_code='x' where id=$1", /iq_generations_error_only_when_failed/, [genId]));
+  await as(bob.id, () => rejects("update public.important_question_generations set status='completed' where id=$1", /iq_generations_completed_at_when_done/, [genId]));
+  await asCommit(bob.id, async () => {
+    const r = await q("update public.important_question_generations set status='completed', completed_at=now() where id=$1 and status in ('pending','processing') returning id", [genId]);
+    assert(r.length === 1);
+    // once completed, a new run for the same subject is allowed again
+    const [{ id: g2 }] = await q("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, input_hash, prompt_version, status, error_code, completed_at) values ($1,$2,$3,$4,$5,'v1','failed','generation_failed',now()) returning id", [scheme_id, branch_id, semester_id, python.id, HASH]);
+    assert(g2);
+  });
+  await asCommit(bob.id, async () => {
+    const [row] = await q("insert into public.important_questions (scheme_id, branch_id, semester_id, subject_id, module_id, question, priority, source_type, generation_run_id, ai_confidence) values ($1,$2,$3,$4,$5,'AI question','important','ai_generated',$6,80) returning ai_confidence", [scheme_id, branch_id, semester_id, python.id, pyMod2.id, genId]);
+    assert(row.ai_confidence === 80);
+  });
+  await as(bob.id, () => rejects("insert into public.important_questions (scheme_id, branch_id, semester_id, subject_id, module_id, question, priority, source_type, generation_run_id, ai_confidence) values ($1,$2,$3,$4,$5,'AI question','important','ai_generated',$6,101)", /important_questions_confidence_range/, [scheme_id, branch_id, semester_id, python.id, pyMod2.id, genId]));
+  await as(bob.id, () => rejects("delete from public.important_question_generations where id=$1", /permission denied/, [genId]));
+});
+await ok("RLS: students cannot read/insert/update/delete important_questions or generations; anon denied", async () => {
+  await as(alice.id, async () => assert((await q("select count(*)::int c from public.important_questions"))[0].c === 0));
+  await as(alice.id, async () => assert((await q("select count(*)::int c from public.important_question_generations"))[0].c === 0));
+  await as(alice.id, () => rejects(IQ_INSERT, /row-level security/, iq()));
+  await as(alice.id, () => rejects(IQ_INSERT, /row-level security/, iq({ source_type: "document_extracted" })));
+  await as(alice.id, async () => assert((await q("update public.important_questions set publication_status='published' where id=$1 returning id", [iqDraft.id])).length === 0));
+  await as(alice.id, async () => assert((await q("delete from public.important_questions where id=$1 returning id", [iqDraft.id])).length === 0));
+  await as(alice.id, () => rejects("insert into public.important_question_generations (scheme_id, branch_id, semester_id, subject_id, input_hash, prompt_version) values ($1,$2,$3,$4,$5,'v1')", /row-level security/, [scheme_id, branch_id, semester_id, os.id, HASH]));
+  await as(null, () => rejects("select * from public.important_questions", /permission denied/));
+  await as(null, () => rejects("select * from public.student_important_questions", /permission denied/));
+});
+await ok("student_important_questions: published + own scope only; drafts/archived/other scope/ID guessing hidden; read-only", async () => {
+  await as(alice.id, async () => {
+    const ids = (await q("select id from public.student_important_questions")).map((r) => r.id);
+    assert(ids.includes(iqPub.id), "published in-scope visible");
+    assert(!ids.includes(iqDraft.id), "draft hidden");
+    assert(!ids.includes(iqArch.id), "archived hidden");
+    assert(!ids.includes(iqOut.id), "other scope hidden");
+    assert((await q("select id from public.student_important_questions where id=$1", [iqOut.id])).length === 0, "direct id guessing");
+    assert((await q("select id from public.student_important_questions where id=$1", [iqDraft.id])).length === 0);
+    // forged filters cannot widen: scope predicate is inside the view
+    assert((await q("select id from public.student_important_questions where subject_id=$1", [otherSubj.id])).length === 0);
+    assert((await q("select id from public.student_important_questions where module_id=$1", [otherMod.id])).length === 0);
+    assert((await q("select id from public.student_important_questions where semester_id=$1", [other_semester_id])).length === 0);
+  });
+  await as(alice.id, () => rejects("update public.student_important_questions set question='x' where id=$1", /permission denied|cannot update|not updatable/, [iqPub.id]));
+  await as(alice.id, () => rejects("insert into public.student_important_questions (id) values (gen_random_uuid())", /permission denied|cannot insert|not insertable|null value/));
+  await as(alice.id, () => rejects("delete from public.student_important_questions where id=$1", /permission denied|cannot delete|not deletable/, [iqPub.id]));
+  // not-onboarded users see nothing
+  await q("update public.profiles set onboarding_completed=false where id=$1", [bob.id]);
+  await as(bob.id, async () => assert((await q("select count(*)::int c from public.student_important_questions"))[0].c === 0));
+});
+await ok("admins may delete only drafts; publish/archive via update; updated_at bumps", async () => {
+  await asCommit(bob.id, async () => {
+    assert((await q("delete from public.important_questions where id=$1 returning id", [iqPub.id])).length === 0, "published not deletable");
+    assert((await q("delete from public.important_questions where id=$1 returning id", [iqArch.id])).length === 0, "archived not deletable");
+    const [u] = await q("update public.important_questions set publication_status='archived' where id=$1 returning publication_status, updated_at > created_at as bumped", [iqPub.id]);
+    assert(u.publication_status === "archived" && u.bumped === true);
+    assert((await q("delete from public.important_questions where id=$1 returning id", [iqDraft.id])).length === 1, "draft deletable");
+  });
+});
 await q("update public.profiles set role='student' where id=$1", [bob.id]);
 
 console.log(`\n${passed} passed, ${failed} failed`);
