@@ -1,16 +1,17 @@
 import type { LucideIcon } from "lucide-react";
-import { GraduationCap, LayoutDashboard, Library, ListChecks, Sparkles, Star, UserRound } from "lucide-react";
+import { GraduationCap, LayoutDashboard, Library, LineChart, ListChecks, Sparkles, Star, UserRound } from "lucide-react";
 
 /** Primary navigation for the authenticated app. Single source of truth. */
 export interface AppNavLink {
-  href: "/dashboard" | "/ask" | "/quiz" | "/answers" | "/student-corner" | "/important-questions" | "/profile";
+  href: "/dashboard" | "/ask" | "/quiz" | "/answers" | "/student-corner" | "/important-questions" | "/performance" | "/profile";
   label: string;
   icon: LucideIcon;
   /** Short label for the mobile tab bar (falls back to `label`). */
   shortLabel?: string;
   /**
    * Hidden from the mobile bottom bar to keep it at six thumb-sized tabs.
-   * Profile stays reachable from the account menu (top right).
+   * Profile and Performance stay reachable from the account menu (top right)
+   * and, for Performance, the dashboard quick actions.
    */
   mobile?: false;
 }
@@ -22,6 +23,7 @@ export const APP_NAV_LINKS: readonly AppNavLink[] = [
   { href: "/answers", label: "Answers", icon: Library },
   { href: "/student-corner", label: "Student Corner", shortLabel: "Resources", icon: GraduationCap },
   { href: "/important-questions", label: "Important Questions", shortLabel: "Important", icon: Star },
+  { href: "/performance", label: "Performance", icon: LineChart, mobile: false },
   { href: "/profile", label: "Profile", icon: UserRound, mobile: false },
 ];
 

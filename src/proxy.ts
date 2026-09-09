@@ -21,6 +21,7 @@ const PROTECTED_PREFIXES = [
   "/ask",
   "/quiz",
   "/saved",
+  "/performance",
   "/profile",
   "/admin",
 ] as const;

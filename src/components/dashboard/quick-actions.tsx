@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, GraduationCap, Library, ListChecks, Sparkles, Star } from "lucide-react";
+import { ArrowRight, GraduationCap, Library, LineChart, ListChecks, Sparkles, Star } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -38,6 +38,13 @@ const ACTIONS = [
     description: "View module-wise important questions based on syllabus and previous question patterns.",
     icon: Star,
     accent: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+  },
+  {
+    href: "/performance",
+    title: "Performance",
+    description: "Track your strengths and improve weak areas.",
+    icon: LineChart,
+    accent: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
   },
 ] as const;
 

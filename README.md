@@ -172,5 +172,5 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 11D** — Admin document lifecycle: archive → restore (to draft) and permanent deletion with DB cascade + R2 cleanup
 - [x] **Phase 11E** — Answers/Saved consolidation: one answer library at `/answers` with an All / Saved view (`?saved=true`); `/saved` redirects
 - [x] **Phase 12A** — Student performance analytics engine (backend only: `src/features/performance/`, `src/lib/data/performance.ts`; overview, per-subject/per-module accuracy & status, strongest/weakest, activity windows, deterministic recommendations; no UI yet)
-- [ ] **Phase 12B** — Performance dashboard UI (consumes 12A)
+- [x] **Phase 12B** — Performance dashboard UI (`/performance`: overall accuracy hero, study statistics, recommended next steps with CTAs, subject cards with expandable module breakdown, focus/strongest areas, study activity; empty & partial states; no charts, no AI)
 - [ ] **Phase 12** — Deployment

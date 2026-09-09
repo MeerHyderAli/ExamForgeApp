@@ -29,7 +29,7 @@
 | 11D — Admin document delete + restore | ✅ Done (same branch) |
 | 11E — Answers/Saved consolidation | ✅ Done (same branch) |
 | 12A — Student performance analytics engine (backend) | ✅ Done (same branch) |
-| 12B — Performance dashboard UI | ⬜ next |
+| 12B — Performance dashboard UI (`/performance`) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -513,6 +513,35 @@
   Deduped, sorted by priority, capped at 5.
 - Failure contract: `{ ok:false, message }` (never throws to the UI); anonymous/unauthenticated clients get
   `ok:false` because RLS denies the reads.
+
+### Phase 12B — Performance dashboard UI (decided)
+- Route `src/app/(protected)/(app)/performance/{page,loading,error}.tsx` under the existing onboarded
+  layout; `/performance` added to `PROTECTED_PREFIXES` in `src/proxy.ts`. Page: `requireOnboardedUser()` →
+  `getStudentPerformanceAnalytics({ db, user, profile })` (Phase 12A core, server-side) → `PerformanceDashboard`.
+  No searchParams, no client Supabase, no metric computed in the UI (`src/components/performance/format.ts`
+  only formats). `getMyPerformanceAction` remains available but the page calls the core directly (same pattern
+  as other pages).
+- Components in `src/components/performance/`: header, overview hero, stats (reuses dashboard `StatCard`),
+  status badge (text + icon + `data-status`), `AccuracyBar` (progressbar with aria-label; `null` → neutral
+  dashed track with `role="img"`, never 0 %), subject list/card (the only client component: expand/collapse
+  with `aria-expanded`/`aria-controls`, `hidden` panel, rendering-only), module row, focus/strongest
+  (`highlight-areas.tsx`), recommendations (+ CTA), activity, empty state + "quiz data unavailable" notice,
+  skeleton, dashboard composer.
+- CTA routing in `src/features/performance/links.ts`: practice_quiz → `/quiz`, view_important_questions →
+  `/important-questions` (neither accepts URL filters today, so base routes), review_answers →
+  `/answers?saved=true`, explore_subject → `/student-corner?subject=<id>` (validated server-side there).
+- States: brand-new (0 attempts AND 0 answers) → empty state + recommendations only; answers-but-no-quizzes →
+  notice replaces the hero, rest of layout shows "Not attempted yet"/"Not Enough Data"; otherwise full layout.
+  Page order: header → hero → stats → recommendations → subjects → focus | strongest → activity.
+- Navigation: `/performance` in `APP_NAV_LINKS` with `mobile: false` (mobile bar stays at six tabs, same
+  strategy as Profile), plus user-menu item and a dashboard quick action.
+- Tests: `performance-ui:test` renders components with `react-dom/server` (no react-server condition; a
+  `--require supabase/tests/server-only-stub.cjs` preload no-ops `server-only`). Route smoke-tested over HTTP
+  with `next start` + mock Supabase (anon → 307 login; onboarded → 200 with all sections). No browser testing.
+- Known limitations / backlog: `/quiz` and `/important-questions` cannot be pre-filtered by subject/module
+  from a recommendation (would need URL param support in those features); expand state is not persisted
+  across reloads; module list is not collapsed per-module (one panel per subject); dates use `en-IN` locale
+  formatting server-side; no per-subject drill-down page.
 
 ## Sandbox-specific notes
 

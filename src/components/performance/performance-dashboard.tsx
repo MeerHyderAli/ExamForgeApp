@@ -1,0 +1,44 @@
+import type { StudentPerformanceAnalytics } from "@/features/performance/types";
+
+import { FocusAreas, StrongestAreas } from "./highlight-areas";
+import { PerformanceEmptyState, QuizDataNotice } from "./performance-empty-state";
+import { PerformanceOverview } from "./performance-overview";
+import { PerformanceStats } from "./performance-stats";
+import { StudyActivity } from "./study-activity";
+import { StudyRecommendations } from "./study-recommendations";
+import { SubjectPerformanceList } from "./subject-performance-list";
+
+/**
+ * Section composition for /performance (server component). Reads the Phase
+ * 12A DTO only; every number shown is taken from it verbatim.
+ *
+ * States:
+ *  - brand-new (0 attempts AND 0 answers): empty state + recommendations only
+ *  - answers but no quizzes: notice + full layout with "no quiz data" values
+ *  - otherwise: full layout
+ */
+export function PerformanceDashboard({ analytics: a }: { analytics: StudentPerformanceAnalytics }) {
+  const isNew = a.overview.totalQuizAttempts === 0 && a.overview.answersGenerated === 0;
+  if (isNew) {
+    return (
+      <>
+        <PerformanceEmptyState />
+        <StudyRecommendations recommendations={a.recommendations} />
+      </>
+    );
+  }
+  const noQuizzes = a.overview.totalQuizAttempts === 0;
+  return (
+    <>
+      {noQuizzes ? <QuizDataNotice /> : <PerformanceOverview overview={a.overview} />}
+      <PerformanceStats overview={a.overview} />
+      <StudyRecommendations recommendations={a.recommendations} />
+      <SubjectPerformanceList subjects={a.subjects} />
+      <div className="grid gap-8 lg:grid-cols-2">
+        <FocusAreas subject={a.weakestSubject} module={a.weakestModule} />
+        <StrongestAreas subject={a.strongestSubject} module={a.strongestModule} />
+      </div>
+      <StudyActivity activity={a.activity} />
+    </>
+  );
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { LineChart, LogOut, ShieldCheck, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +54,12 @@ export function UserMenu({ name, email, isAdmin = false }: { name: string | null
           <Link href="/profile">
             <UserRound />
             Profile
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/performance">
+            <LineChart />
+            Performance
           </Link>
         </DropdownMenuItem>
         {isAdmin && (
