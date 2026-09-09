@@ -16,6 +16,7 @@ import {
   type UploadResult,
 } from "./core";
 import { AdminAccessDeniedError, requireAdminActor } from "./guards";
+import { ACCEPTED_FILE_TYPES_LABEL } from "./schemas";
 
 /**
  * Admin server actions (Phase 11A / 11A.1). Every action independently requires an
@@ -52,7 +53,7 @@ export async function uploadDocumentAction(formData: FormData): Promise<UploadRe
   }
 
   const file = formData.get("file");
-  if (!(file instanceof File)) return { ok: false, fieldErrors: { file: "Please choose a PDF, JPEG or PNG file." } };
+  if (!(file instanceof File)) return { ok: false, fieldErrors: { file: `Please choose a ${ACCEPTED_FILE_TYPES_LABEL} file.` } };
 
   const str = (k: string) => formData.get(k);
   const fields = {

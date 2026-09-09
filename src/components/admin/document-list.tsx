@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FileText } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +13,7 @@ import {
 
 import { ProcessingStatusBadge, PublicationStatusBadge } from "./document-status-badge";
 import { OpenDocumentButton } from "./open-document-button";
+import { ProcessingActions } from "./processing-actions";
 import { PublicationActions } from "./publication-actions";
 
 
@@ -68,6 +70,7 @@ export function DocumentList({
   const actions = (d: DocumentSourceWithScope) => (
     <>
       {storageReady && <OpenDocumentButton documentId={d.id} fileName={d.title} />}
+      <ProcessingActions documentId={d.id} title={d.title} status={d.processing_status} storageReady={storageReady} />
       <PublicationActions documentId={d.id} title={d.title} status={d.publication_status} />
     </>
   );
@@ -96,9 +99,9 @@ export function DocumentList({
               return (
                 <tr key={d.id} className="align-top">
                   <td className="max-w-72 px-4 py-3">
-                    <p className="truncate font-medium" title={d.title}>{d.title}</p>
+                    <Link href={`/admin/documents/${d.id}`} className="block truncate font-medium underline-offset-4 hover:underline" title={d.title}>{d.title}</Link>
                     <p className="text-muted-foreground truncate text-xs" title={d.original_filename}>{d.original_filename}</p>
-                    {d.processing_status === "failed" && <p className="text-destructive text-xs">Processing failed.</p>}
+                    {d.processing_status === "failed" && <p className="text-destructive text-xs">{d.error_message ?? "Processing failed."}</p>}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <p>{DOCUMENT_TYPE_SHORT_LABELS[d.document_type]}</p>
@@ -130,7 +133,7 @@ export function DocumentList({
               <Card className="gap-3 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate font-medium" title={d.title}>{d.title}</p>
+                    <Link href={`/admin/documents/${d.id}`} className="block truncate font-medium underline-offset-4 hover:underline" title={d.title}>{d.title}</Link>
                     <p className="text-muted-foreground truncate text-xs">{scopeLabel(d)}</p>
                   </div>
                   <div className="flex shrink-0">{actions(d)}</div>
@@ -144,7 +147,7 @@ export function DocumentList({
                   <PublicationStatusBadge status={d.publication_status} />
                   <ProcessingStatusBadge status={d.processing_status} />
                 </div>
-                {d.processing_status === "failed" && <p className="text-destructive text-xs">Processing failed.</p>}
+                {d.processing_status === "failed" && <p className="text-destructive text-xs">{d.error_message ?? "Processing failed."}</p>}
               </Card>
             </li>
           );

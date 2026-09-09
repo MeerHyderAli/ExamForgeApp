@@ -21,6 +21,11 @@ export interface DocumentStorage {
     /** Extra object metadata (ASCII only; never secrets). */
     metadata?: Record<string, string>;
   }): Promise<StoredObject>;
+  /**
+   * Server-side read of the raw bytes (Phase 11B processing). Never exposed
+   * to clients; resolves `null` when the object does not exist.
+   */
+  downloadDocument(key: string): Promise<Uint8Array | null>;
   /** Deletes the object; resolving means the object no longer exists (missing objects are fine). */
   deleteDocument(key: string): Promise<void>;
   /**
@@ -52,7 +57,7 @@ export class StorageConfigurationError extends Error {
 /** Thrown when a storage operation fails (details are for server logs only). */
 export class StorageOperationError extends Error {
   constructor(
-    readonly operation: "upload" | "delete" | "url",
+    readonly operation: "upload" | "download" | "delete" | "url",
     message: string,
     readonly cause?: unknown
   ) {

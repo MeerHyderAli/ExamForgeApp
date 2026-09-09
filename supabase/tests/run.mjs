@@ -548,7 +548,8 @@ await ok("10. legacy documents survive the 11A.1 migration with back-filled scop
   assert(d.subject_id === null && d.admin_notes.includes(s.id), "legacy syllabus detached from subject, subject kept in admin_notes");
   assert(d.title === "Old Syllabus.pdf" && d.original_filename === "Old Syllabus.pdf", "title/filename");
   assert(d.storage_key === "documents/legacy/syllabus.pdf" && d.sha256 === LEGACY_SHA, "storage key / hash changed");
-  assert(d.publication_status === "draft" && d.processing_status === "ready" && d.analysis_enabled === true, JSON.stringify(d));
+  // 11B resets the mapped "ready" to pending: no extraction exists for it yet.
+  assert(d.publication_status === "draft" && d.processing_status === "pending" && d.analysis_enabled === true, JSON.stringify(d));
   const [qp] = await q("select * from public.document_sources where id=$1", [LEGACY_QP_ID]);
   assert(qp.document_type === "pyq" && qp.exam_session === "jun" && qp.exam_year === 2023 && qp.processing_status === "pending", JSON.stringify(qp));
   assert(qp.subject_id === s.id, "legacy pyq keeps its subject");
@@ -641,7 +642,6 @@ await ok("22/23/24/25. lifecycle: admin publishes and archives via scoped UPDATE
     "update public.document_sources set semester_id=$2 where id=$1",
     "update public.document_sources set storage_key='x' where id=$1",
     "update public.document_sources set analysis_enabled=false where id=$1",
-    "update public.document_sources set processing_status='ready' where id=$1",
     "update public.document_sources set subject_id=null where id=$1",
     "delete from public.document_sources where id=$1",
   ]) {
@@ -651,6 +651,52 @@ await ok("22/23/24/25. lifecycle: admin publishes and archives via scoped UPDATE
     assert((await q("update public.document_sources set publication_status='published' where id=$1 returning id", [docId])).length === 0);
   });
   await as(alice.id, () => rejects("delete from public.document_sources where id=$1", /permission denied/, [docId]));
+});
+console.log("\nDocument processing (Phase 11B)");
+await ok("10. document_extractions exists with the expected columns; document_sources accepts docx + skipped", async () => {
+  const cols = (await q("select column_name from information_schema.columns where table_schema='public' and table_name='document_extractions'")).map((r) => r.column_name);
+  for (const c of ["id", "document_id", "extraction_status", "extraction_method", "extracted_text", "page_count", "character_count", "word_count", "language", "text_quality_score", "ocr_pages", "source_sha256", "error_code", "error_message", "processed_at", "created_at", "updated_at"]) assert(cols.includes(c), `${c} missing`);
+  keyN++;
+  await asCommit(bob.id, async () => {
+    const [d] = await q(`insert into public.document_sources (${docCols}) values ($1,$2,$3,null,null,'syllabus','Docx syllabus','s.docx',$4,10,'application/vnd.openxmlformats-officedocument.wordprocessingml.document',null,$5) returning mime_type, processing_status`,
+      [scheme_id, branch_id, semester_id, `k/${keyN}`, bob.id]);
+    assert(d.mime_type.endsWith("wordprocessingml.document") && d.processing_status === "pending");
+  });
+  keyN++;
+  await as(bob.id, () => rejects(`insert into public.document_sources (${docCols}) values ($1,$2,$3,null,null,'syllabus','Doc','s.doc',$4,10,'application/msword',null,$5)`, /document_sources_mime_valid/, [scheme_id, branch_id, semester_id, `k/${keyN}`, bob.id]));
+  await asCommit(bob.id, async () => {
+    const r = await q("update public.document_sources set processing_status='skipped' where id=$1 returning processing_status", [docId]);
+    assert(r[0].processing_status === "skipped");
+    await q("update public.document_sources set processing_status='pending' where id=$1", [docId]);
+  });
+});
+await ok("11/12. extraction references a document; one extraction per document; integrity checks", async () => {
+  await as(bob.id, () => rejects("insert into public.document_extractions (document_id) values (gen_random_uuid())", /foreign key/));
+  await asCommit(bob.id, async () => {
+    const [e] = await q("insert into public.document_extractions (document_id) values ($1) returning *", [docId]);
+    assert(e.extraction_status === "pending" && e.character_count === 0 && e.updated_at);
+  });
+  await as(bob.id, () => rejects("insert into public.document_extractions (document_id) values ($1)", /duplicate key|unique/, [docId]));
+  await as(bob.id, () => rejects("update public.document_extractions set extraction_status='completed' where document_id=$1", /document_extractions_completed_has_text/, [docId]));
+  await as(bob.id, () => rejects("update public.document_extractions set extraction_method='ai_magic' where document_id=$1", /document_extractions_method_valid/, [docId]));
+  await as(bob.id, () => rejects("update public.document_extractions set text_quality_score=101 where document_id=$1", /document_extractions_quality_range/, [docId]));
+  await as(bob.id, () => rejects("update public.document_extractions set error_message='x' where document_id=$1", /document_extractions_error_only_when_failed/, [docId]));
+  await asCommit(bob.id, async () => {
+    const [e] = await q("update public.document_extractions set extraction_status='completed', extraction_method='pdf_native', extracted_text='MODULE 1', character_count=8, word_count=2, text_quality_score=90, processed_at=now() where document_id=$1 returning extraction_status, updated_at > created_at as bumped", [docId]);
+    assert(e.extraction_status === "completed" && e.bumped === true, JSON.stringify(e));
+  });
+});
+await ok("13-17. students cannot read/insert/update/delete extractions; admins can read; nobody can delete", async () => {
+  await as(alice.id, async () => assert((await q("select count(*)::int c from public.document_extractions"))[0].c === 0));
+  await as(alice.id, async () => assert((await q("select id from public.document_extractions where document_id=$1", [docId])).length === 0));
+  await as(alice.id, () => rejects("insert into public.document_extractions (document_id) values ($1)", /row-level security/, [docId]));
+  await as(alice.id, async () => assert((await q("update public.document_extractions set extracted_text='hacked' where document_id=$1 returning id", [docId])).length === 0));
+  await as(alice.id, () => rejects("delete from public.document_extractions where document_id=$1", /permission denied/, [docId]));
+  await as(bob.id, () => rejects("delete from public.document_extractions where document_id=$1", /permission denied/, [docId]));
+  await as(null, () => rejects("select * from public.document_extractions", /permission denied/));
+  await as(bob.id, async () => assert((await q("select extracted_text from public.document_extractions where document_id=$1", [docId]))[0].extracted_text === "MODULE 1"));
+  const scols = (await q("select column_name from information_schema.columns where table_schema='public' and table_name='student_documents'")).map((r) => r.column_name);
+  assert(!scols.includes("extracted_text"));
 });
 console.log("\nStudent Corner foundation (Phase 11A.1)");
 // alice is onboarded into (scheme_id, branch_id, semester_id) = 2022/CSE/sem 3 (see profiles tests).

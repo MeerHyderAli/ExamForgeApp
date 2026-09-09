@@ -94,7 +94,12 @@ export function fileLimits() {
   return { pdfMaxBytes: getMaxUploadBytes(), imageMaxBytes: IMAGE_MAX_BYTES };
 }
 
-const EXT: Record<DocumentMimeType, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
+const EXT: Record<DocumentMimeType, string> = {
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+};
 const TYPE_SEGMENT: Record<DocumentType, string> = {
   syllabus: "syllabus",
   pyq: "question-papers",
@@ -232,9 +237,9 @@ export async function uploadDocumentForAdmin(
       source_name: input.sourceName,
       source_url: input.sourceUrl,
       analysis_enabled: input.analysisEnabled,
-      // Nothing will ever process a document that opted out of analysis, so
-      // it is "ready" on arrival; everything else waits for Phase 11B.
-      processing_status: input.analysisEnabled ? "pending" : "ready",
+      // Documents that opted out of analysis are never processed ("skipped");
+      // everything else waits for an admin to run the 11B pipeline.
+      processing_status: input.analysisEnabled ? "pending" : "skipped",
       uploaded_by: ctx.user.id,
     });
     return { ok: true, document };

@@ -55,6 +55,19 @@ export function createR2Storage(config: StorageConfig = getStorageConfig()): Doc
       }
     },
 
+    async downloadDocument(key) {
+      try {
+        const res = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        if (!res.Body) return null;
+        return await res.Body.transformToByteArray();
+      } catch (cause) {
+        const name = (cause as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
+        const status = (cause as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+        if (name === "NoSuchKey" || name === "NotFound" || status === 404) return null;
+        throw new StorageOperationError("download", `R2 download failed for ${key}`, cause);
+      }
+    },
+
     async deleteDocument(key) {
       try {
         // S3 DeleteObject is idempotent: a missing key is a successful delete.

@@ -63,6 +63,9 @@ function memoryStorage() {
       objects.set(key, body);
       return { key };
     },
+    async downloadDocument(key) {
+      return objects.get(key) ?? null;
+    },
     async deleteDocument(key) {
       calls.push(`delete:${key}`);
       if (faults.delete) throw new StorageOperationError("delete", "boom");
@@ -341,7 +344,7 @@ describe("Admin documents (real migrations, student + admin)", () => {
     if (!sem.ok || !sub.ok || !mod.ok) return;
     for (const d of [sem.document, sub.document, mod.document]) {
       assert.equal(d.analysis_enabled, false);
-      assert.equal(d.processing_status, "ready", "nothing to process → ready on arrival");
+      assert.equal(d.processing_status, "skipped", "analysis disabled → never processed");
       assert.equal(d.publication_status, "draft");
     }
     assert.equal(sem.document.subject_id, null);
@@ -491,7 +494,7 @@ describe("Admin documents (real migrations, student + admin)", () => {
     assert.equal((await listDocuments(bob.db, { publicationStatus: "published" })).length, 0);
     assert.equal((await listDocuments(bob.db, { publicationStatus: "archived" })).length, 1);
     assert.equal((await listDocuments(bob.db, { processingStatus: "failed" })).length, 0);
-    assert.equal((await listDocuments(bob.db, { processingStatus: "ready" })).length, 3);
+    assert.equal((await listDocuments(bob.db, { processingStatus: "skipped" })).length, 3);
     const times = all.map((d) => new Date(d.created_at).getTime());
     assert.deepEqual(times, [...times].sort((a, b) => b - a));
   });

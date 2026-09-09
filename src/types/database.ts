@@ -623,6 +623,74 @@ export type Database = {
           },
         ];
       };
+      document_extractions: {
+        Row: {
+          id: string;
+          document_id: string;
+          extraction_status: string;
+          extraction_method: string | null;
+          extracted_text: string | null;
+          page_count: number | null;
+          character_count: number;
+          word_count: number;
+          language: string | null;
+          text_quality_score: number | null;
+          ocr_pages: number | null;
+          source_sha256: string | null;
+          error_code: string | null;
+          error_message: string | null;
+          processed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          document_id: string;
+          extraction_status?: string;
+          extraction_method?: string | null;
+          extracted_text?: string | null;
+          page_count?: number | null;
+          character_count?: number;
+          word_count?: number;
+          language?: string | null;
+          text_quality_score?: number | null;
+          ocr_pages?: number | null;
+          source_sha256?: string | null;
+          error_code?: string | null;
+          error_message?: string | null;
+          processed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          document_id?: string;
+          extraction_status?: string;
+          extraction_method?: string | null;
+          extracted_text?: string | null;
+          page_count?: number | null;
+          character_count?: number;
+          word_count?: number;
+          language?: string | null;
+          text_quality_score?: number | null;
+          ocr_pages?: number | null;
+          source_sha256?: string | null;
+          error_code?: string | null;
+          error_message?: string | null;
+          processed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "document_extractions_document_id_fkey";
+            columns: ["document_id"];
+            isOneToOne: true;
+            referencedRelation: "document_sources";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       /** Phase 11A.1 — student-safe, self-authorizing projection of document_sources. */

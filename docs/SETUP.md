@@ -211,8 +211,34 @@ their subject (the original subject is noted in `admin_notes`). Nothing in
 R2 changes. Existing users are untouched apart from gaining
 `role = 'student'`.
 
-Uploads: PDFs up to `DOCUMENT_MAX_UPLOAD_MB` (default 20), JPEG/PNG up to
-10 MB. Documents are never deleted from the admin UI — publish or archive.
+Uploads: PDF and DOCX up to `DOCUMENT_MAX_UPLOAD_MB` (default 20), JPEG/PNG
+up to 10 MB. Documents are never deleted from the admin UI — publish or
+archive.
+
+The fourth file (`20260908000004_document_extractions.sql`, Phase 11B) adds
+the admin-only `document_extractions` table (extracted text + statistics,
+one row per document) and lets admins update `processing_status`. Students
+have no access to it. No existing data changes.
+
+### 2A.1a Document processing (Phase 11B)
+Processing is started by an admin from `/admin/documents` (Process / Retry /
+Reprocess) and runs inside that request; nothing runs in the background. All
+limits are optional environment variables with safe defaults:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DOCUMENT_MAX_PAGES` | `300` | PDFs with more pages fail with `too_many_pages` |
+| `DOCUMENT_MAX_OCR_PAGES` | `20` | Maximum pages sent to OCR (scanned PDFs) |
+| `DOCUMENT_PROCESSING_TIMEOUT_MS` | `90000` | Whole-document time budget (`timeout`) |
+| `DOCUMENT_MAX_EXTRACTED_CHARACTERS` | `1500000` | Larger results fail (`too_much_text`); text is never truncated |
+| `DOCUMENT_MIN_TEXT_QUALITY_SCORE` | `60` | 0–100 gate; below it native text is treated as unusable |
+| `DOCUMENT_MIN_TEXT_CHARACTERS` | `200` | Minimum usable characters |
+| `DOCUMENT_OCR_PROVIDER` | `none` | OCR backend. With `none`, scanned PDFs and images fail with a clear "OCR not configured" message instead of producing empty text |
+
+No OCR vendor is bundled or required. PDF text and DOCX extraction work
+offline with no credentials. Keep the timeout below your host's request
+timeout (Vercel functions default to 60 s on Hobby — set
+`DOCUMENT_PROCESSING_TIMEOUT_MS=50000` there).
 
 ### 2A.2 Create the R2 bucket and credentials
 1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**, e.g.

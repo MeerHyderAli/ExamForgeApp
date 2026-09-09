@@ -18,7 +18,7 @@ export const PUBLICATION_STATUSES = ["draft", "published", "archived"] as const;
 export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
 
 /** Phase 11B pipeline state — independent of publication. */
-export const PROCESSING_STATUSES = ["pending", "processing", "ready", "failed"] as const;
+export const PROCESSING_STATUSES = ["pending", "processing", "ready", "failed", "skipped"] as const;
 export type ProcessingStatus = (typeof PROCESSING_STATUSES)[number];
 
 /** VTU examination sessions. Stored lowercase; `unknown` when not determinable. */
@@ -28,7 +28,8 @@ export type ExamSession = (typeof EXAM_SESSIONS)[number];
 export const SOURCE_TYPES = ["official", "faculty", "examforge", "external", "unknown"] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
 
-export const DOCUMENT_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const DOCUMENT_MIME_TYPES = ["application/pdf", DOCX_MIME, "image/jpeg", "image/png"] as const;
 export type DocumentMimeType = (typeof DOCUMENT_MIME_TYPES)[number];
 
 export const EXAM_YEAR_MIN = 2000;
@@ -103,10 +104,11 @@ export const PUBLICATION_STATUS_LABELS: Record<PublicationStatus, string> = {
 };
 
 export const PROCESSING_STATUS_LABELS: Record<ProcessingStatus, string> = {
-  pending: "Pending",
+  pending: "Not processed",
   processing: "Processing",
   ready: "Ready",
   failed: "Failed",
+  skipped: "Not analysed",
 };
 
 export const EXAM_SESSION_LABELS: Record<ExamSession, string> = {
@@ -128,6 +130,47 @@ export const SOURCE_TYPE_LABELS: Record<SourceType, string> = {
 
 export const DOCUMENT_MIME_LABELS: Record<DocumentMimeType, string> = {
   "application/pdf": "PDF",
+  [DOCX_MIME]: "DOCX",
   "image/jpeg": "JPEG",
   "image/png": "PNG",
 };
+
+// ------------------------------------------------------------ Phase 11B
+
+/** How text was obtained — distinct from `document_type`. */
+export const EXTRACTION_METHODS = ["pdf_native", "docx_native", "ocr", "manual"] as const;
+export type ExtractionMethod = (typeof EXTRACTION_METHODS)[number];
+
+export const EXTRACTION_STATUSES = ["pending", "processing", "completed", "failed"] as const;
+export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
+
+type ExtractionNarrowed = {
+  extraction_status: ExtractionStatus;
+  extraction_method: ExtractionMethod | null;
+};
+
+export type DocumentExtraction = Omit<Tables<"document_extractions">, keyof ExtractionNarrowed> & ExtractionNarrowed;
+
+export const EXTRACTION_METHOD_LABELS: Record<ExtractionMethod, string> = {
+  pdf_native: "PDF native text",
+  docx_native: "DOCX native text",
+  ocr: "OCR",
+  manual: "Manual",
+};
+
+/**
+ * Phase 11C consumes this: a document is analysable when it opted in, its
+ * pipeline finished and the text passed quality validation.
+ */
+export function isAnalysisReady(
+  doc: Pick<DocumentSource, "analysis_enabled" | "processing_status">,
+  extraction: Pick<DocumentExtraction, "extraction_status" | "text_quality_score"> | null,
+  minQuality: number
+): boolean {
+  return (
+    doc.analysis_enabled &&
+    doc.processing_status === "ready" &&
+    extraction?.extraction_status === "completed" &&
+    (extraction.text_quality_score ?? 0) >= minQuality
+  );
+}

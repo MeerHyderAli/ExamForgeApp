@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { uploadDocumentAction } from "@/features/admin/actions";
-import { defaultAnalysisEnabled, type UploadFieldErrors } from "@/features/admin/schemas";
+import { ACCEPTED_FILE_TYPES_ATTR, ACCEPTED_FILE_TYPES_LABEL, defaultAnalysisEnabled, type UploadFieldErrors } from "@/features/admin/schemas";
 import {
   DOCUMENT_TYPE_LABELS,
   DOCUMENT_TYPES,
@@ -39,7 +39,7 @@ const TYPE_HELP: Record<DocumentType, string> = {
   important_questions: "Ready-made important questions (no AI processing). Optionally narrow to a subject and module.",
 };
 
-const ACCEPT = "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png";
+const ACCEPT = ACCEPTED_FILE_TYPES_ATTR;
 
 export function DocumentUploadForm({
   pdfMaxBytes,
@@ -86,10 +86,10 @@ export function DocumentUploadForm({
     setFileName(f?.name ?? null);
     setFieldErrors((e) => ({ ...e, file: undefined }));
     if (!f) return;
-    const isPdf = /\.pdf$/i.test(f.name);
+    const isPdf = /\.(pdf|docx)$/i.test(f.name);
     const isImage = /\.(jpe?g|png)$/i.test(f.name);
-    if (!isPdf && !isImage) setFieldErrors((e) => ({ ...e, file: "Only PDF, JPEG or PNG files are accepted." }));
-    else if (isPdf && f.size > pdfMaxBytes) setFieldErrors((e) => ({ ...e, file: `File is too large. Maximum size is ${pdfMb} MB for PDFs.` }));
+    if (!isPdf && !isImage) setFieldErrors((e) => ({ ...e, file: `Only ${ACCEPTED_FILE_TYPES_LABEL} files are accepted.` }));
+    else if (isPdf && f.size > pdfMaxBytes) setFieldErrors((e) => ({ ...e, file: `File is too large. Maximum size is ${pdfMb} MB for documents.` }));
     else if (isImage && f.size > imageMaxBytes) setFieldErrors((e) => ({ ...e, file: `File is too large. Maximum size is ${imageMb} MB for images.` }));
   };
 
@@ -288,7 +288,7 @@ export function DocumentUploadForm({
                 <p id="upload-file-error" className="text-destructive text-sm">{fieldErrors.file}</p>
               ) : (
                 <p id="upload-file-help" className="text-muted-foreground text-xs">
-                  PDF, JPEG or PNG. The original file name is kept for reference; storage paths never use it.
+                  PDF, DOCX, PNG, JPG or JPEG. The original file name is kept for reference; storage paths never use it.
                 </p>
               )}
             </div>

@@ -60,6 +60,9 @@ function memoryStorage() {
     async uploadDocument({ key }) {
       return { key };
     },
+    async downloadDocument() {
+      return null;
+    },
     async deleteDocument() {},
     async getDocumentUrl(key, options) {
       urls.push({ key, ttl: options?.expiresInSeconds, downloadAs: options?.downloadAs });

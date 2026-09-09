@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   DOCUMENT_TYPES,
+  DOCX_MIME,
   type DocumentMimeType,
   type DocumentType,
   EXAM_SESSIONS,
@@ -159,19 +160,28 @@ export interface UploadFieldErrors {
 
 // --------------------------------------------------------------------- files
 
-const SIGNATURES: { mime: DocumentMimeType; ext: RegExp; magic: number[] }[] = [
-  { mime: "application/pdf", ext: /\.pdf$/i, magic: [0x25, 0x50, 0x44, 0x46, 0x2d] }, // %PDF-
-  { mime: "image/jpeg", ext: /\.(jpe?g)$/i, magic: [0xff, 0xd8, 0xff] },
-  { mime: "image/png", ext: /\.png$/i, magic: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
+const SIGNATURES: { mime: DocumentMimeType; ext: RegExp; magic: number[]; label: string }[] = [
+  { mime: "application/pdf", ext: /\.pdf$/i, magic: [0x25, 0x50, 0x44, 0x46, 0x2d], label: "PDF" }, // %PDF-
+  // DOCX is a ZIP container (PK\x03\x04); the OOXML structure is verified again by the extractor.
+  { mime: DOCX_MIME, ext: /\.docx$/i, magic: [0x50, 0x4b, 0x03, 0x04], label: "DOCX" },
+  { mime: "image/jpeg", ext: /\.(jpe?g)$/i, magic: [0xff, 0xd8, 0xff], label: "image" },
+  { mime: "image/png", ext: /\.png$/i, magic: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], label: "image" },
 ];
 const MIME_ALIASES: Record<string, DocumentMimeType> = {
   "application/pdf": "application/pdf",
   "application/x-pdf": "application/pdf",
+  [DOCX_MIME]: DOCX_MIME,
+  // Browsers occasionally label .docx generically; the magic bytes + extension still decide.
+  "application/octet-stream": DOCX_MIME,
+  "application/zip": DOCX_MIME,
   "image/jpeg": "image/jpeg",
   "image/jpg": "image/jpeg",
   "image/pjpeg": "image/jpeg",
   "image/png": "image/png",
 };
+export const ACCEPTED_FILE_TYPES_LABEL = "PDF, DOCX, PNG, JPG, JPEG";
+/** `accept` attribute for the upload input. */
+export const ACCEPTED_FILE_TYPES_ATTR = `.pdf,.docx,.png,.jpg,.jpeg,application/pdf,${DOCX_MIME},image/png,image/jpeg`;
 
 export interface FileCheck {
   name: string;
@@ -182,9 +192,12 @@ export interface FileCheck {
 }
 
 export interface FileLimits {
+  /** Applies to PDF and DOCX. */
   pdfMaxBytes: number;
   imageMaxBytes: number;
 }
+
+const isDocument = (mime: DocumentMimeType) => mime === "application/pdf" || mime === DOCX_MIME;
 
 export type FileValidation = { ok: true; mime: DocumentMimeType } | { ok: false; error: string };
 
@@ -197,16 +210,18 @@ const mb = (bytes: number) => Math.floor(bytes / (1024 * 1024));
  */
 export function validateDocumentFile(file: FileCheck, limits: FileLimits): FileValidation {
   const name = file.name.trim();
-  if (!name || file.size === 0) return { ok: false, error: "Please choose a PDF, JPEG or PNG file." };
+  if (!name || file.size === 0) return { ok: false, error: `Please choose a ${ACCEPTED_FILE_TYPES_LABEL} file.` };
   const byExt = SIGNATURES.find((s) => s.ext.test(name));
-  if (!byExt) return { ok: false, error: "Only PDF, JPEG or PNG files are accepted." };
+  if (!byExt) return { ok: false, error: `Only ${ACCEPTED_FILE_TYPES_LABEL} files are accepted.` };
   const declared = file.type ? MIME_ALIASES[file.type.toLowerCase()] : byExt.mime;
-  if (!declared || declared !== byExt.mime) return { ok: false, error: "Only PDF, JPEG or PNG files are accepted." };
+  // Generic aliases (octet-stream/zip) are only tolerated for .docx.
+  const declaredOk = declared === byExt.mime || (byExt.mime === DOCX_MIME && declared === DOCX_MIME);
+  if (!declared || !declaredOk) return { ok: false, error: `Only ${ACCEPTED_FILE_TYPES_LABEL} files are accepted.` };
   if (file.head.length < byExt.magic.length || byExt.magic.some((b, i) => file.head[i] !== b))
-    return { ok: false, error: `This file does not appear to be a valid ${byExt.mime === "application/pdf" ? "PDF" : "image"}.` };
-  const max = byExt.mime === "application/pdf" ? limits.pdfMaxBytes : limits.imageMaxBytes;
+    return { ok: false, error: `This file does not appear to be a valid ${byExt.label}.` };
+  const max = isDocument(byExt.mime) ? limits.pdfMaxBytes : limits.imageMaxBytes;
   if (file.size > max)
-    return { ok: false, error: `File is too large. Maximum size is ${mb(max)} MB for ${byExt.mime === "application/pdf" ? "PDFs" : "images"}.` };
+    return { ok: false, error: `File is too large. Maximum size is ${mb(max)} MB for ${isDocument(byExt.mime) ? "documents" : "images"}.` };
   return { ok: true, mime: byExt.mime };
 }
 

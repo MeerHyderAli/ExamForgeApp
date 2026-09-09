@@ -19,6 +19,7 @@ const PROCESSING_STYLES: Record<ProcessingStatus, string> = {
   processing: "border-transparent bg-violet-500/15 text-violet-700 dark:text-violet-300",
   ready: "border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   failed: "border-transparent bg-destructive/15 text-destructive",
+  skipped: "border-transparent bg-muted text-muted-foreground",
 };
 
 export function PublicationStatusBadge({ status }: { status: PublicationStatus }) {

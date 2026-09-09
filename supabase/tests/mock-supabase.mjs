@@ -60,7 +60,7 @@ async function rest(req, res, body, u, user) {
   const where = [];
   let order = "", limit = "", offset = "", select = "*";
   for (const [k, v] of u.searchParams) {
-    if (k === "select") select = v;
+    if (k === "select" || k === "on_conflict") { if (k === "select") select = v; }
     else if (k === "order") order = " order by " + v.split(",").map((o) => { const [c, ...f] = o.split("."); return `"${c}" ${f.includes("desc") ? "desc" : "asc"}${f.includes("nullslast") ? " nulls last" : f.includes("nullsfirst") ? " nulls first" : ""}`; }).join(",");
     else if (k === "limit") limit = ` limit ${+v}`;
     else if (k === "offset") offset = ` offset ${+v}`;
@@ -84,7 +84,10 @@ async function rest(req, res, body, u, user) {
     else sql = `select ${plain} from "${table}"${w2}${order}${limit}${offset}`;
   } else if (req.method === "POST") {
     const rows = Array.isArray(body) ? body : [body]; const keys = Object.keys(rows[0]);
-    sql = `insert into "${table}" (${keys.map((k) => `"${k}"`).join(",")}) values ${rows.map((r) => `(${keys.map((k) => P(typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k])).join(",")})`).join(",")} returning *`;
+    // PostgREST upsert: Prefer resolution=merge-duplicates + ?on_conflict=col
+    const onConflict = u.searchParams.get("on_conflict");
+    const upsert = /merge-duplicates/.test(prefer) && onConflict ? ` on conflict ("${onConflict.replace(/[^a-z0-9_,]/g, "")}") do update set ${keys.filter((k) => k !== onConflict).map((k) => `"${k}" = excluded."${k}"`).join(",")}` : "";
+    sql = `insert into "${table}" (${keys.map((k) => `"${k}"`).join(",")}) values ${rows.map((r) => `(${keys.map((k) => P(typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k])).join(",")})`).join(",")}${upsert} returning *`;
   } else if (req.method === "PATCH") {
     const keys = Object.keys(body);
     sql = `update "${table}" set ${keys.map((k) => `"${k}" = ${P(typeof body[k] === "object" && body[k] !== null ? JSON.stringify(body[k]) : body[k])}`).join(",")}${w} returning *`;

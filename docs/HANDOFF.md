@@ -23,7 +23,9 @@
 | 9 — Answer library (`/answers`, `/saved`) | ✅ Done (same branch) |
 | 10 — Profile & account settings (`/profile`) | ✅ Done (same branch) |
 | 11A — Admin dashboard & document management (`/admin`) | ✅ Done (same branch) |
-| 11B–12 | ⬜ (see `docs/SPEC.md` §16) |
+| 11A.1 / 11A.2 — Document model upgrade, Student Corner | ✅ Done (same branch) |
+| 11B — Document processing (text extraction) | ✅ Done (same branch) |
+| 11C–12 | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -392,6 +394,46 @@
   - Tests: `student-corner:test` now runs the DB-backed suite + pure
     `filters.test.ts` (26 total). Icons live in `icons.ts` because
     lucide cannot load under the `react-server` test condition.
+- **Document processing (Phase 11B)** — admin-triggered text extraction.
+  - Migration `20260908000004_document_extractions.sql`: one
+    `document_extractions` row per document (UNIQUE `document_id`, FK
+    cascade), admin select/insert/update only, **no delete, no anon, no
+    service_role**; students have no path to extracted text
+    (`student_documents` unchanged). `document_sources.processing_status`
+    gains `skipped` (analysis disabled) and admins may update
+    `processing_status`/`error_message`.
+  - Uploads accept DOCX (`.docx` + OOXML MIME + `PK\x03\x04`; octet-stream/
+    zip aliases tolerated only for `.docx`). Upload sets `pending` or
+    `skipped`; it never processes.
+  - `src/lib/extraction/` is framework-free: `detectMimeType` (magic bytes
+    checked against the stored MIME), `pdf.ts` (unpdf), `docx.ts` (mammoth
+    `convertToHtml` → own flattener keeps headings/lists/tables),
+    `normalize.ts` (page furniture, hyphenation, numbering), `quality.ts`
+    (deterministic 0–100), `ocr/` (`OcrProvider` interface; default
+    provider is **none** → `ocr_unavailable`; no vendor bundled). Order:
+    native → quality gate → OCR fallback (only when a provider exists and
+    pages ≤ `DOCUMENT_MAX_OCR_PAGES`). Limits live in `config.ts`
+    (`DOCUMENT_MAX_PAGES`, `DOCUMENT_MAX_OCR_PAGES`,
+    `DOCUMENT_PROCESSING_TIMEOUT_MS`, `DOCUMENT_MAX_EXTRACTED_CHARACTERS`,
+    `DOCUMENT_MIN_TEXT_QUALITY_SCORE`, `DOCUMENT_MIN_TEXT_CHARACTERS`).
+    Over-limit text **fails** (`too_much_text`) — never truncated.
+  - `src/features/document-processing/core.ts`: claim via conditional
+    UPDATE (`pending|failed|ready → processing`, else
+    `already_processing`), server-side R2 download by key, timeout via
+    AbortController, upsert extraction, `ready`/`failed` release. Failure
+    keeps the file and publication status. `actions.ts` exposes
+    `processDocumentAction` (admin-only; process/retry/reprocess).
+  - UI: `/admin/documents` row actions (Process / Retry / Reprocess / View
+    Extraction; disabled while processing or without storage), title links
+    to `/admin/documents/[id]` (metadata, extraction stats, AI-ready flag,
+    scrollable extracted text with Copy).
+  - AI-readiness = `analysis_enabled && processing_status='ready' &&
+    extraction completed && quality ≥ minimum` (`isAnalysisReady()` in
+    `src/types/document.ts`) — Phase 11C should query on that.
+  - Tests: `npm run document-processing:test` (38: 18 pure extraction with
+    generated PDF/DOCX fixtures + 20 DB-backed with in-memory storage and a
+    fake OCR provider) and `run.mjs` 11B block. The mock PostgREST now
+    supports upsert (`on_conflict` + `merge-duplicates`).
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the
