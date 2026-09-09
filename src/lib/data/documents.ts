@@ -7,7 +7,6 @@ import type {
   DocumentType,
   ProcessingStatus,
   PublicationStatus,
-  StudentSafeDocument,
 } from "@/types";
 
 import { DataError, type DbClient } from "./types";
@@ -118,31 +117,6 @@ export async function updatePublicationStatus(
   return data ? cast(data) : null;
 }
 
-/**
- * Strips every admin-only column. Any future student-facing query MUST go
- * through this (and add a `publication_status = 'published'` filter).
- */
-export function toStudentSafeDocument(d: DocumentSource): StudentSafeDocument {
-  return {
-    id: d.id,
-    scheme_id: d.scheme_id,
-    branch_id: d.branch_id,
-    semester_id: d.semester_id,
-    subject_id: d.subject_id,
-    module_id: d.module_id,
-    document_type: d.document_type,
-    title: d.title,
-    description: d.description,
-    mime_type: d.mime_type,
-    exam_session: d.exam_session,
-    exam_year: d.exam_year,
-    source_type: d.source_type,
-    source_name: d.source_name,
-    publication_status: d.publication_status,
-    created_at: d.created_at,
-  };
-}
-
 export interface AdminDocumentStats {
   total: number;
   syllabus: number;
@@ -156,11 +130,16 @@ export interface AdminDocumentStats {
   failed: number;
 }
 
+function baseCountQuery(db: DbClient) {
+  return db.from("document_sources").select("*", { count: "exact", head: true });
+}
+type DocumentCountQuery = ReturnType<typeof baseCountQuery>;
+
 async function countDocuments(
   db: DbClient,
-  apply: (q: ReturnType<ReturnType<DbClient["from"]>["select"]>) => typeof q
+  apply: (q: DocumentCountQuery) => DocumentCountQuery
 ): Promise<number> {
-  const base = db.from("document_sources").select("*", { count: "exact", head: true });
+  const base = baseCountQuery(db);
   const { count, error } = await apply(base);
   if (error) throw new DataError(error.message, error.code);
   return count ?? 0;

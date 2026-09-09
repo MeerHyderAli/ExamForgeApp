@@ -624,11 +624,54 @@ export type Database = {
         ];
       };
     };
-    Views: Record<string, never>;
+    Views: {
+      /** Phase 11A.1 — student-safe, self-authorizing projection of document_sources. */
+      student_documents: {
+        Row: {
+          id: string;
+          scheme_id: string;
+          branch_id: string;
+          semester_id: string;
+          subject_id: string | null;
+          module_id: string | null;
+          document_type: string;
+          title: string;
+          description: string | null;
+          mime_type: string;
+          file_size: number;
+          exam_session: string | null;
+          exam_year: number | null;
+          source_type: string;
+          source_name: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "document_sources_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "document_sources_module_id_fkey";
+            columns: ["module_id"];
+            isOneToOne: false;
+            referencedRelation: "modules";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
     Functions: {
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      get_student_document_key: {
+        Args: { doc_id: string };
+        Returns: string | null;
       };
     };
     Enums: Record<string, never>;

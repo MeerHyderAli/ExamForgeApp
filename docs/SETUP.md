@@ -192,8 +192,9 @@ document area (`/admin`).
 
 ### 2A.1 Apply the Phase 11A / 11A.1 migrations
 ```bash
-npx supabase db push        # applies 20260908000001_admin_documents.sql
-                            #     and 20260908000002_document_model_upgrade.sql
+npx supabase db push        # applies 20260908000001_admin_documents.sql,
+                            #         20260908000002_document_model_upgrade.sql
+                            #     and 20260908000003_student_documents.sql
 ```
 (or paste each file, in order, into the SQL Editor). 11A adds
 `profiles.role` (default `student`), the `is_admin()` helper and the
@@ -201,7 +202,10 @@ npx supabase db push        # applies 20260908000001_admin_documents.sql
 `document_sources` in place (semester-level scope, `pyq` /
 `important_questions` types, title/description/admin notes/source
 attribution, `publication_status` + `processing_status`, PDF/JPEG/PNG,
-`sha256`). Existing documents are preserved: scope is back-filled from
+`sha256`). The third file adds the read-only `student_documents` view and
+`get_student_document_key()` (students see published documents of their
+own scheme/branch/semester only) plus a composite index; it changes no
+existing data. Existing documents are preserved: scope is back-filled from
 their subject, they become `draft`, and legacy syllabi are detached from
 their subject (the original subject is noted in `admin_notes`). Nothing in
 R2 changes. Existing users are untouched apart from gaining
@@ -312,13 +316,14 @@ startup only.
 npx tsc --noEmit     # 0 errors
 npm run lint         # 0 problems
 npm run build        # succeeds
-npm run db:test      # 61 passed (offline; proves the migration files)
+npm run db:test      # 68 passed (offline; proves the migration files)
 npm run ai:test      # 40 passed (offline; AI chain / prompts / schemas)
 npm run ask:test     # 24 passed (offline; Ask AI core against real migrations)
 npm run quiz:test    # 24 passed (offline; quiz generation/scoring/RLS against real migrations)
 npm run answers:test # 13 passed (offline; answer library: list/search/filters/detail/save/delete/RLS)
 npm run profile:test # 16 passed (profile & account settings)
 npm run admin:test   # 26 passed (offline; admin role + documents with an in-memory storage adapter)
+npm run student-corner:test # 13 passed (offline; student scoping, safe columns, signed-URL authorization)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

@@ -32,7 +32,7 @@ import { parseMaxUploadMb, serverActionBodySizeLimit } from "@/lib/storage/uploa
 import { createR2Storage } from "@/lib/storage/r2";
 import { getStorageConfig, getStorageStatus, isStorageConfigured } from "@/lib/storage/config";
 import { StorageOperationError, type DocumentStorage } from "@/lib/storage/types";
-import { getAdminDocumentStats, getDocumentById, listDocuments, listRecentDocuments, toStudentSafeDocument } from "@/lib/data/documents";
+import { getAdminDocumentStats, getDocumentById, listDocuments, listRecentDocuments } from "@/lib/data/documents";
 import { getProfile, updateProfile } from "@/lib/data/profiles";
 
 async function signUp(email: string) {
@@ -469,18 +469,11 @@ describe("Admin documents (real migrations, student + admin)", () => {
   });
 
   // ---------------------------------------------------------- student-safe
-  it("20. student-safe projection never contains admin notes / internal fields", async () => {
+  it("20. the student view exposes no admin-only column (full student coverage lives in student-corner tests)", async () => {
     const d = (await getDocumentById(bob.db, syllabusId))!;
     assert.equal(d.admin_notes, "internal note");
-    const safe = toStudentSafeDocument(d);
-    const json = JSON.stringify(safe);
-    for (const k of ["admin_notes", "source_url", "storage_key", "uploaded_by", "error_message", "original_filename", "sha256"]) {
-      assert.ok(!(k in safe), `${k} leaked`);
-      assert.ok(!json.includes(k), `${k} leaked in JSON`);
-    }
-    assert.ok(!json.includes("internal note"));
-    assert.equal(safe.title, d.title);
-    assert.equal(safe.publication_status, "archived");
+    const { error } = await bob.db.from("student_documents").select("id, admin_notes" as "id").eq("id", syllabusId);
+    assert.ok(error, "admin_notes must not exist on student_documents");
   });
 
   // ------------------------------------------------------------ listing

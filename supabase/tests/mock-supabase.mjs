@@ -117,12 +117,34 @@ async function rest(req, res, body, u, user) {
   }
 }
 
+// Minimal PostgREST RPC: `select public.fn(named args)` under the caller's role; scalar result.
+async function rpc(req, res, body, u, user) {
+  const fn = u.pathname.replace("/rest/v1/rpc/", "").replace(/[^a-z0-9_]/g, "");
+  const send = (s, o) => { res.writeHead(s, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+  const names = Object.keys(body ?? {});
+  const args = names.map((n, i) => `"${n.replace(/[^a-z0-9_]/g, "")}" => $${i + 1}`).join(", ");
+  await db.exec("begin");
+  try {
+    if (user) { await db.exec("set local role authenticated"); await db.query("select set_config('request.jwt.claim.sub', $1, true)", [user.id]); }
+    else await db.exec("set local role anon");
+    const { rows } = await db.query(`select public."${fn}"(${args}) as v`, names.map((n) => body[n]));
+    await db.exec("rollback");
+    return send(200, rows[0]?.v ?? null);
+  } catch (e) {
+    await db.exec("rollback");
+    const code = /permission denied/.test(e.message) ? "42501" : "P0001";
+    console.log("  [rpc error]", fn, e.message.split("\n")[0]);
+    return send(code === "42501" ? 401 : 400, { code, message: e.message, details: null, hint: null });
+  }
+}
+
 http.createServer(async (req, res) => {
   let b = ""; for await (const c of req) b += c; const j = b ? JSON.parse(b) : {}; const u = new URL(req.url, "http://x");
   const send = (s, o) => { res.writeHead(s, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
   const bearer = (req.headers.authorization || "").replace("Bearer ", "");
   const authUser = sessions.get(bearer) ?? null;
   console.log(" ", req.method, u.pathname + (u.search.length > 80 ? u.search.slice(0, 80) + "…" : u.search), authUser ? `(as ${authUser.email})` : "(anon)");
+  if (u.pathname.startsWith("/rest/v1/rpc/")) return rpc(req, res, j, u, authUser);
   if (u.pathname.startsWith("/rest/v1/")) return rest(req, res, j, u, authUser);
   if (u.pathname === "/auth/v1/signup") {
     const { rows: [{ id }] } = await db.query("insert into auth.users (email, raw_user_meta_data) values ($1,$2) returning id", [j.email, JSON.stringify(j.data ?? {})]);

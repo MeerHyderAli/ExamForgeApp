@@ -1,5 +1,5 @@
 import type { Module, Subject } from "./academic";
-import type { Tables, TablesInsert } from "./database";
+import type { Database, Tables, TablesInsert } from "./database";
 
 /**
  * Academic source document types, mirroring `document_sources`
@@ -70,25 +70,19 @@ export type DocumentSourceWithScope = DocumentSource & {
  * student route uses this yet (Phase 11A.1 keeps documents admin-only); it
  * exists so the boundary is defined — and tested — before it is needed.
  */
-export type StudentSafeDocument = Pick<
-  DocumentSource,
-  | "id"
-  | "scheme_id"
-  | "branch_id"
-  | "semester_id"
-  | "subject_id"
-  | "module_id"
-  | "document_type"
-  | "title"
-  | "description"
-  | "mime_type"
-  | "exam_session"
-  | "exam_year"
-  | "source_type"
-  | "source_name"
-  | "publication_status"
-  | "created_at"
->;
+/**
+ * What a student may see about a document. Mirrors the `student_documents`
+ * view exactly: no admin notes, storage key, hash, uploader, processing
+ * state or source URL, and no publication_status (everything a student can
+ * see is published by construction).
+ */
+/** Row shape of the `student_documents` view (the `Tables<>` helper only covers tables). */
+export type StudentDocumentRow = Database["public"]["Views"]["student_documents"]["Row"];
+
+export type StudentSafeDocument = Omit<StudentDocumentRow, "document_type" | "source_type"> & {
+  document_type: DocumentType;
+  source_type: SourceType;
+};
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   syllabus: "Syllabus",

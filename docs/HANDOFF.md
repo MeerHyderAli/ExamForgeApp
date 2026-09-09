@@ -325,6 +325,41 @@
   - Tests: `npm run admin:test` (mock Supabase + in-memory storage; the
     mock exposes a test-only `/__test/set-role` that stands in for the
     operator's SQL). `run.mjs` covers the migration/RLS directly.
+- **Student Corner foundation (Phase 11A.1, backend only)** — migration
+  `20260908000003_student_documents.sql`. No `/student-corner` route or UI
+  exists yet; only the data/authorization layer.
+  - **`public.student_documents` view** (definer, not invoker): student-safe
+    columns only (no `admin_notes`, `source_url`, `storage_key`,
+    `storage_provider`, `sha256`, `uploaded_by`, `error_message`,
+    `original_filename`, `processing_status`, `analysis_enabled`,
+    `publication_status`) and the access rule baked in:
+    `publication_status='published'` AND the row's scheme/branch/semester
+    equal the caller's **onboarded** profile. `document_sources` itself
+    stays admin-only (grants/policies from 11A/11A.1 untouched), so a
+    student cannot even name an admin column. Grants: SELECT only for
+    `authenticated`; all API-role write privileges revoked (Supabase default
+    privileges would otherwise grant them on the view).
+  - **`get_student_document_key(uuid)`** — SECURITY DEFINER, returns
+    `storage_key` only under the same rule, else NULL. Server-only input to
+    presigning; never sent to the browser. `anon` has no EXECUTE.
+  - **Index:** `document_sources_student_scope_idx` on
+    `(scheme_id, branch_id, semester_id, document_type, subject_id, created_at desc)
+    WHERE publication_status='published'` — matches the student query
+    family (scope → optional type/subject → newest first). Admin filters
+    keep using the 11A.1 single-column indexes.
+  - **Code:** `lib/data/student-documents.ts` (separate from the admin
+    functions): `listPublishedDocumentsForProfile(db, scope, filters)`,
+    `getPublishedDocumentForProfile`, `getStudentDocumentStorageKey`.
+    Scope always comes from the server-loaded profile; filters are only
+    `documentType` / `subjectId` / `moduleId` / `includeSemesterWide` /
+    `limit`. With `includeSemesterWide`, semester-level rows (`subject_id
+    IS NULL`) are appended and distinguishable by that null.
+    `features/student-corner/{core,actions}.ts`: `listMyResources`,
+    `getMyResource`, `getMyResourceUrl` (5-minute presign; checks
+    guard → view visibility → DB key resolver → storage), `listMySubjects`.
+    Actions use `requireOnboardedUser()` + `createClient()`; no service role.
+  - Tests: `npm run student-corner:test` (13) + `run.mjs` student section.
+  - Mock Supabase now supports `/rest/v1/rpc/<fn>` (scalar RPC) for tests.
 - **Design system:** Tailwind v4 + shadcn/ui (new-york, neutral, CSS
   variables). Base components in `src/components/ui/`. Fonts: **self-hosted
   Geist via the `geist` npm package** (Google Fonts is unreachable in the

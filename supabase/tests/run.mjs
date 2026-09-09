@@ -652,6 +652,76 @@ await ok("22/23/24/25. lifecycle: admin publishes and archives via scoped UPDATE
   });
   await as(alice.id, () => rejects("delete from public.document_sources where id=$1", /permission denied/, [docId]));
 });
+console.log("\nStudent Corner foundation (Phase 11A.1)");
+// alice is onboarded into (scheme_id, branch_id, semester_id) = 2022/CSE/sem 3 (see profiles tests).
+// bob is admin. Build: published in-scope subject doc, published semester-wide doc, draft in-scope,
+// archived in-scope, published out-of-scope (ISE sem 3).
+const [sc2] = await q("select scheme_id, branch_id from public.semesters where id=$1", [other_semester_id]);
+const pubIn = await insertDoc({ type: "pyq", subject: python.id, extra: "publication_status, admin_notes, exam_year, exam_session", extraVals: ["published", "top secret", 2025, "jan"] });
+const pubSem = await insertDoc({ type: "syllabus", extra: "publication_status", extraVals: ["published"] });
+const draftIn = await insertDoc({ type: "important_questions", subject: python.id, module: pyMod1.id, extra: "publication_status", extraVals: ["draft"] });
+const archIn = await insertDoc({ type: "pyq", extra: "publication_status", extraVals: ["archived"] });
+keyN++;
+const [pubOut] = await q(`insert into public.document_sources (${docCols}, publication_status) values ($1,$2,$3,null,null,'syllabus','Other sem','f.pdf',$4,10,'application/pdf',null,$5,'published') returning id`,
+  [sc2.scheme_id, sc2.branch_id, other_semester_id, `k/${keyN}`, bob.id]);
+
+await ok("35/36/37/38-40. student_documents returns only PUBLISHED rows in the student's own scope", async () => {
+  await as(alice.id, async () => {
+    const rows = await q("select id from public.student_documents order by created_at");
+    const ids = rows.map((r) => r.id);
+    assert(ids.includes(pubIn.id) && ids.includes(pubSem.id), "published in-scope rows visible");
+    assert(!ids.includes(draftIn.id), "draft hidden");
+    assert(!ids.includes(archIn.id), "archived hidden");
+    assert(!ids.includes(pubOut.id), "other semester/branch hidden");
+    assert(ids.every((id) => [pubIn.id, pubSem.id].includes(id)), "nothing else leaks");
+  });
+});
+await ok("41. student cannot read a draft/out-of-scope document by id, nor touch document_sources directly", async () => {
+  await as(alice.id, async () => {
+    assert((await q("select id from public.student_documents where id=$1", [draftIn.id])).length === 0);
+    assert((await q("select id from public.student_documents where id=$1", [pubOut.id])).length === 0);
+    assert((await q("select id from public.student_documents where id=$1", [pubIn.id])).length === 1);
+  });
+  // base table: RLS yields zero rows for students (even for published docs) — admin_notes is unreachable
+  await as(alice.id, async () => assert((await q("select admin_notes from public.document_sources where id=$1", [pubIn.id])).length === 0));
+});
+await ok("44. student_documents exposes no admin-only columns", async () => {
+  const cols = (await q("select column_name from information_schema.columns where table_schema='public' and table_name='student_documents'")).map((r) => r.column_name);
+  for (const c of ["admin_notes", "storage_key", "sha256", "uploaded_by", "error_message", "original_filename", "source_url", "processing_status", "analysis_enabled", "publication_status"]) assert(!cols.includes(c), `${c} exposed`);
+  for (const c of ["id", "title", "document_type", "subject_id", "module_id", "exam_year", "exam_session", "mime_type"]) assert(cols.includes(c), `${c} missing`);
+});
+await ok("42/43. subject filtering: subject rows plus semester-wide rows (subject_id is null) are distinguishable", async () => {
+  await as(alice.id, async () => {
+    const subjectOnly = await q("select id from public.student_documents where subject_id=$1", [python.id]);
+    assert(subjectOnly.length === 1 && subjectOnly[0].id === pubIn.id);
+    const withSemesterWide = await q("select id, subject_id from public.student_documents where subject_id=$1 or subject_id is null", [python.id]);
+    assert(withSemesterWide.length === 2 && withSemesterWide.some((r) => r.subject_id === null));
+  });
+});
+await ok("45/46/47. get_student_document_key: key for published in-scope docs only; NULL for draft, archived, other scope; anon denied", async () => {
+  await as(alice.id, async () => {
+    assert((await q("select public.get_student_document_key($1) k", [pubIn.id]))[0].k === pubIn.storage_key);
+    assert((await q("select public.get_student_document_key($1) k", [draftIn.id]))[0].k === null);
+    assert((await q("select public.get_student_document_key($1) k", [archIn.id]))[0].k === null);
+    assert((await q("select public.get_student_document_key($1) k", [pubOut.id]))[0].k === null);
+  });
+  await as(null, () => rejects("select public.get_student_document_key($1)", /permission denied/, [pubIn.id]));
+  // a user who is NOT onboarded sees nothing
+  await q("update public.profiles set onboarding_completed=false where id=$1", [bob.id]);
+  await as(bob.id, async () => {
+    assert((await q("select count(*)::int c from public.student_documents"))[0].c === 0);
+    assert((await q("select public.get_student_document_key($1) k", [pubIn.id]))[0].k === null);
+  });
+});
+await ok("student view is read-only and students still cannot write document_sources", async () => {
+  await as(alice.id, () => rejects("update public.student_documents set title='x' where id=$1", /permission denied|cannot update|not updatable|does not exist/, [pubIn.id]));
+  await as(alice.id, async () => assert((await q("update public.document_sources set publication_status='archived' where id=$1 returning id", [pubIn.id])).length === 0));
+  await as(alice.id, () => rejects("insert into public.document_sources (id) values (gen_random_uuid())", /permission denied|null value|row-level/));
+});
+await ok("14. legacy R2 references intact after all migrations", async () => {
+  const [d] = await q("select storage_key, sha256 from public.document_sources where id=$1", [LEGACY_DOC_ID]);
+  assert(d.storage_key === "documents/legacy/syllabus.pdf" && d.sha256 === LEGACY_SHA);
+});
 await ok("anon has no access to document_sources", async () => {
   await as(null, () => rejects("select * from public.document_sources", /permission denied/));
 });
