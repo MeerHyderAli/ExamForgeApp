@@ -370,6 +370,7 @@ npm run answers:test # 13 passed (offline; answer library: list/search/filters/d
 npm run profile:test # 16 passed (profile & account settings)
 npm run admin:test   # 26 passed (offline; admin role + documents with an in-memory storage adapter)
 npm run student-corner:test # 26 passed (offline; student scoping, safe columns, signed-URL authorization, UI filter model)
+npm run performance:test    # 44 passed (offline; analytics metrics/status/recommendations + RLS-scoped data tests)
 ```
 
 - [ ] Signup creates a `profiles` row automatically

@@ -28,7 +28,9 @@
 | 11C — Important Questions (admin curation + AI generation, student view) | ✅ Done (same branch) |
 | 11D — Admin document delete + restore | ✅ Done (same branch) |
 | 11E — Answers/Saved consolidation | ✅ Done (same branch) |
-| 12 | ⬜ (see `docs/SPEC.md` §16) |
+| 12A — Student performance analytics engine (backend) | ✅ Done (same branch) |
+| 12B — Performance dashboard UI | ⬜ next |
+| 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -485,6 +487,32 @@
   derives `savedOnly` from it). All filters compose with it. `AnswerTabs` = links with `aria-current`.
 - `/saved` is a `permanentRedirect` to `/answers?saved=true` carrying other params. Nav/dashboard/detail
   back-links/Ask "View saved answers" updated. Dashboard "Saved answers" stat retained.
+
+### Phase 12A — Student performance analytics engine (decided)
+- Backend only. `src/features/performance/{types,constants,metrics,recommendations,core,actions}.ts` +
+  `src/lib/data/performance.ts`. No migration, no new tables/columns, no AI, no UI/nav changes.
+- Flow: `getMyPerformanceAction()` (no input) → `requireOnboardedUser()` → `getStudentPerformanceAnalytics(ctx)`
+  → `loadPerformanceSourceData` (5 parallel bulk queries: subjects+modules, quiz_attempts, quizzes
+  (id/subject/module only), generated_answers (scope+timestamp), saved_answers (timestamp)) → pure
+  `computePerformanceAnalytics(source, scope, now)`.
+- **Scope = current semester only**: subjects come from the profile's `semester_id` and are additionally
+  filtered by the profile's `scheme_id`/`branch_id` + `is_active`. Attempts/answers against modules outside
+  that tree are ignored. There is no cross-semester history yet (activity tables have no semester column and
+  the product has no semester-change history) — documented limitation, revisit if semester progression lands.
+- Accuracy = correct/questions×100, rounded to 1 decimal, `null` when 0 questions (never 0 %). Only
+  attempts with `completed_at` feed questions/accuracy; all attempts count in `attempts`.
+  incorrect = total − score (skipped = incorrect).
+- Status thresholds in `constants.ts`: strong ≥ 75, average ≥ 50, else needs_improvement;
+  `< 5` graded questions → insufficient_data. Strongest/weakest exclude insufficient_data; tie-break
+  accuracy → questionsAttempted → name.
+- Activity events = answer created, bookmark created, attempt created, attempt completed; windows use an
+  injected `now` (`ctx.now`, default `new Date()`), strict `< 7d/30d`, future timestamps ignored.
+- Recommendations are deterministic (`recommendations.ts`): weak_module (practice_quiz) > weak_subject not
+  already covered (view_important_questions) > start_subject (max 2, academic order) > review_saved_answers >
+  continue_practice; "Start studying" (explore_subject) only when there are no attempts AND no answers.
+  Deduped, sorted by priority, capped at 5.
+- Failure contract: `{ ok:false, message }` (never throws to the UI); anonymous/unauthenticated clients get
+  `ok:false` because RLS denies the reads.
 
 ## Sandbox-specific notes
 

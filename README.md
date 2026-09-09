@@ -171,4 +171,6 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 11C** — Important Questions (`/admin/important-questions`: manual curation + AI generation from processed syllabus/PYQ documents with admin review; `/important-questions`: module-wise published questions scoped to the student's semester)
 - [x] **Phase 11D** — Admin document lifecycle: archive → restore (to draft) and permanent deletion with DB cascade + R2 cleanup
 - [x] **Phase 11E** — Answers/Saved consolidation: one answer library at `/answers` with an All / Saved view (`?saved=true`); `/saved` redirects
+- [x] **Phase 12A** — Student performance analytics engine (backend only: `src/features/performance/`, `src/lib/data/performance.ts`; overview, per-subject/per-module accuracy & status, strongest/weakest, activity windows, deterministic recommendations; no UI yet)
+- [ ] **Phase 12B** — Performance dashboard UI (consumes 12A)
 - [ ] **Phase 12** — Deployment
