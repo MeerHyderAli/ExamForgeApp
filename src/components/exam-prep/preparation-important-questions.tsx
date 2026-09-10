@@ -60,7 +60,7 @@ export function PreparationImportantQuestions({
                     : `${iq.count} published ${iq.count === 1 ? "question" : "questions"}`}{" "}
                   for {scopeLabel}.
                   {selection.subject
-                    ? " On the Important Questions page, use its filters to narrow to this selection."
+                    ? " The Important Questions page opens pre-filtered to this selection."
                     : ""}
                 </p>
               )}

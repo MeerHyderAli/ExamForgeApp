@@ -231,14 +231,17 @@ describe("Performance dashboard UI (Phase 12B)", () => {
       assert.equal((h.match(/data-recommendation-type=/g) ?? []).length, 4);
     });
     it("CTA routes map to existing routes only", () => {
-      assert.equal(recommendationHref({ action: "practice_quiz", subjectId: "ds" }), "/quiz");
-      assert.equal(recommendationHref({ action: "view_important_questions", subjectId: "os" }), "/important-questions");
+      // Phase 17: subject/module context is carried; destinations re-validate it.
+      assert.equal(recommendationHref({ action: "practice_quiz", subjectId: "ds" }), "/quiz?subject=ds");
+      assert.equal(recommendationHref({ action: "practice_quiz", subjectId: "ds", moduleId: "ds-3" }), "/quiz?subject=ds&module=ds-3");
+      assert.equal(recommendationHref({ action: "practice_quiz", subjectId: null }), "/quiz");
+      assert.equal(recommendationHref({ action: "view_important_questions", subjectId: "os" }), "/important-questions?subject=os");
       assert.equal(recommendationHref({ action: "review_answers", subjectId: null }), "/answers?saved=true");
+      assert.equal(recommendationHref({ action: "review_answers", subjectId: "ds", moduleId: "ds-1" }), "/answers?saved=true&subject=ds&module=ds-1");
       assert.equal(recommendationHref({ action: "explore_subject", subjectId: "ds" }), "/student-corner?subject=ds");
       assert.equal(recommendationHref({ action: "explore_subject", subjectId: null }), "/student-corner");
       const h = html(<StudyRecommendations recommendations={RECS} />);
-      assert.ok(h.includes('href="/quiz"'));
-      assert.ok(h.includes('href="/answers?saved=true"'));
+      assert.ok(h.includes('href="/answers?saved=true"') || h.includes('href="/answers?saved=true&amp;subject='));
       assert.ok(h.includes('href="/student-corner?subject=ds"'));
     });
     it("UI never shows more than MAX_RECOMMENDATIONS", () => {
@@ -369,7 +372,9 @@ describe("Performance dashboard UI (Phase 12B)", () => {
       for (const forbidden of ["user_id", "quiz_id", "quiz_data", "completed_at", "created_at", "semester_id", "scheme_id", NOW.toISOString()]) {
         assert.ok(!h.includes(forbidden), forbidden);
       }
-      assert.ok(!h.includes("ds-3"), "module ids not printed as text");
+      // Phase 17: catalogue ids may appear inside contextual hrefs, never as visible text.
+      const visible = h.replace(/<[^>]+>/g, " ");
+      assert.ok(!visible.includes("ds-3"), "module ids not printed as text");
     });
     it("performance components never import a Supabase client or Phase 12A calculators", async () => {
       const { readdir } = await import("node:fs/promises");

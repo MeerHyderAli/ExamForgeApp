@@ -264,7 +264,7 @@ describe("Exam prep UI (Phase 14)", () => {
     assert.ok(
       h.includes('data-next-step-source="planner"') &&
         t.includes("Revise Module 2 (Data Structures)") &&
-        h.includes('href="/important-questions"'),
+        h.includes('href="/important-questions"'), // fixture href (DTO-provided)
     );
     assert.ok(
       h.includes('data-resource-group="For Trees"') &&
@@ -281,13 +281,10 @@ describe("Exam prep UI (Phase 14)", () => {
       t.includes("25 published questions for Module 2") &&
         t.includes("Practice important questions"),
     );
+    assert.ok(t.includes("opens pre-filtered to this selection"), "Phase 17: IQ deep-link is real");
+    // Phase 15/17: exam AND practice CTAs carry the validated selection.
     assert.ok(
-      t.includes("use its filters to narrow to this selection"),
-      "no pretence of module filtering",
-    );
-    // Phase 15: exam CTA carries the validated selection; practice quiz stays a base link.
-    assert.ok(
-      h.includes('href="/quiz"') &&
+      h.includes(`href="/quiz?subject=${DS}&amp;module=${DS_M2}"`) &&
         t.includes("Practice quiz") &&
         h.includes(`href="/quiz?mode=exam&amp;subject=${DS}&amp;module=${DS_M2}"`) &&
         t.includes("Take an exam") &&
@@ -303,7 +300,7 @@ describe("Exam prep UI (Phase 14)", () => {
         t.includes("Explore Student Corner"),
     );
     assert.ok(
-      h.includes('href="/performance"') && h.includes('href="/study-plan"'),
+      h.includes('href="/performance"') && h.includes(`href="/study-plan?subject=${DS}&amp;module=${DS_M2}"`),
     );
     // headings are semantic and every section is labelled
     for (const id of [

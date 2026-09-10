@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { listMyImportantQuestions, listMySubjectsWithModules, type StudentQuestionContext } from "@/features/important-questions/core";
 import { getProfileWithAcademics } from "@/lib/data/profiles";
+import { academicContextFromParams } from "@/lib/navigation/academic-context";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Important Questions" };
@@ -20,8 +21,8 @@ export const metadata: Metadata = { title: "Important Questions" };
  * already-authorised list and are applied client-side over the DTOs (no
  * internal metadata exists on them).
  */
-export default async function ImportantQuestionsPage() {
-  const { user, profile } = await requireOnboardedUser();
+export default async function ImportantQuestionsPage({ searchParams }: PageProps<"/important-questions">) {
+  const [{ user, profile }, params] = await Promise.all([requireOnboardedUser(), searchParams]);
   const db = await createClient();
   const ctx: StudentQuestionContext = { db, scope: { scheme_id: profile.scheme_id, branch_id: profile.branch_id, semester_id: profile.semester_id } };
 
@@ -32,6 +33,11 @@ export default async function ImportantQuestionsPage() {
     listMyImportantQuestions(ctx, { limit: 500 }),
     listMySubjectsWithModules(ctx),
   ]);
+
+  // Phase 17: `?subject=&module=` is navigation context only — resolved against the
+  // student's own subject tree (loaded above from the profile scope); anything
+  // else falls back (bad module → subject kept, bad subject → no filter).
+  const { context } = academicContextFromParams(params, subjects.ok ? subjects.items : []);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
@@ -64,7 +70,7 @@ export default async function ImportantQuestionsPage() {
         )}
       </header>
       {questions.ok ? (
-        <StudentQuestionList questions={questions.items} subjects={subjects.ok ? subjects.items : []} />
+        <StudentQuestionList questions={questions.items} subjects={subjects.ok ? subjects.items : []} initialContext={context} />
       ) : (
         <Alert variant="destructive">
           <AlertCircle aria-hidden />

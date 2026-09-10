@@ -1,7 +1,9 @@
-import { Target, Trophy } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Target, Trophy } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import type { ModulePerformance, SubjectPerformance } from "@/features/performance/types";
+import { examPrepHref, quizHref } from "@/lib/navigation/academic-context";
 
 import { PerformanceStatusBadge } from "./performance-status-badge";
 
@@ -63,7 +65,7 @@ function HighlightSection({
           ) : (
             <dl className="grid gap-4 sm:grid-cols-2">
               {subject ? (
-                <Highlight label={subjectLabel} name={subject.subjectName} accuracy={subject.accuracy} status={subject.status} questions={subject.questionsAttempted} />
+                <Highlight label={subjectLabel} name={subject.subjectName} accuracy={subject.accuracy} status={subject.status} questions={subject.questionsAttempted} href={examPrepHref(subject.subjectId)} cta={`Prepare ${subject.subjectName}`} />
               ) : null}
               {module ? (
                 <Highlight
@@ -73,6 +75,8 @@ function HighlightSection({
                   accuracy={module.accuracy}
                   status={module.status}
                   questions={module.questionsAttempted}
+                  href={quizHref(module.subjectId, module.moduleId)}
+                  cta={`Practice ${module.subjectName} — ${module.moduleNumber !== null ? `Module ${module.moduleNumber}` : module.moduleName}`}
                 />
               ) : null}
             </dl>
@@ -83,7 +87,7 @@ function HighlightSection({
   );
 }
 
-function Highlight({ label, name, detail, accuracy, status, questions }: { label: string; name: string; detail?: string; accuracy: number | null; status: SubjectPerformance["status"]; questions: number }) {
+function Highlight({ label, name, detail, accuracy, status, questions, href, cta }: { label: string; name: string; detail?: string; accuracy: number | null; status: SubjectPerformance["status"]; questions: number; href: string; cta: string }) {
   return (
     <div className="space-y-1">
       <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</dt>
@@ -95,6 +99,10 @@ function Highlight({ label, name, detail, accuracy, status, questions }: { label
           <span className="text-muted-foreground">· {questions} questions</span>
           <PerformanceStatusBadge status={status} />
         </p>
+        <Link href={href} className="text-primary inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline">
+          {cta}
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
       </dd>
     </div>
   );

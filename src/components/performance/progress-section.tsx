@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { examPrepHref, quizHref } from "@/lib/navigation/academic-context";
 import { AlertCircle } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -122,7 +123,18 @@ function SubjectTrendList({ subjects }: { subjects: readonly SubjectTrend[] }) {
             <p className="truncate text-sm font-medium">{s.subjectName}</p>
             <p className="text-muted-foreground text-xs">{describe(s)}</p>
           </div>
-          <TrendBadge trend={s.trend} />
+          <div className="flex items-center gap-3">
+            {s.trend === "declining" ? (
+              <Link href={quizHref(s.subjectId)} className="text-primary text-xs underline-offset-4 hover:underline">
+                Practice<span className="sr-only"> {s.subjectName}</span>
+              </Link>
+            ) : (
+              <Link href={examPrepHref(s.subjectId)} className="text-primary text-xs underline-offset-4 hover:underline">
+                Prepare<span className="sr-only"> {s.subjectName}</span>
+              </Link>
+            )}
+            <TrendBadge trend={s.trend} />
+          </div>
         </li>
       ))}
     </ul>

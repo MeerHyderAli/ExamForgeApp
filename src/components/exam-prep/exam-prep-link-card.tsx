@@ -3,17 +3,22 @@ import { ArrowRight, BookOpenCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { EXAM_PREP_PATH } from "@/features/exam-prep/links";
+import { examPrepHref } from "@/features/exam-prep/links";
 
 /** Compact entry point to /exam-prep from Performance, Study Plan and Student Corner. Navigation only. */
 export function ExamPrepLinkCard({
   title,
   description,
   cta,
+  subjectId = null,
+  moduleId = null,
 }: {
   title: string;
   description: string;
   cta: string;
+  /** Phase 17: carry the current (validated) context into /exam-prep. */
+  subjectId?: string | null;
+  moduleId?: string | null;
 }) {
   return (
     <Card>
@@ -31,7 +36,7 @@ export function ExamPrepLinkCard({
           </div>
         </div>
         <Button asChild variant="outline" className="shrink-0">
-          <Link href={EXAM_PREP_PATH}>
+          <Link href={examPrepHref(subjectId, moduleId)}>
             {cta}
             <ArrowRight aria-hidden="true" />
           </Link>

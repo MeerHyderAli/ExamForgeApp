@@ -73,8 +73,16 @@ export function RecentActivity({ days, window, truncated }: { days: readonly His
                               </p>
                             </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-2">
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
                             <Badge variant="secondary">{KIND_LABEL[it.kind]}</Badge>
+                            {it.contextHref ? (
+                              <Button asChild variant="ghost" size="sm">
+                                <Link href={it.contextHref}>
+                                  Prepare
+                                  <span className="sr-only">: {it.detail}</span>
+                                </Link>
+                              </Button>
+                            ) : null}
                             <Button asChild variant="ghost" size="sm">
                               <Link href={it.href}>
                                 {it.kind === "study_task_completed" ? "Open" : "View result"}

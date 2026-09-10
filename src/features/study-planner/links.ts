@@ -3,14 +3,13 @@ import { RECOMMENDATION_CTA_LABEL, recommendationHref } from "@/features/perform
 import type { StudyTaskAction } from "./types";
 
 /**
- * Task CTAs reuse the Phase 12B mapping: /quiz, /important-questions,
- * /answers?saved=true, /student-corner[?subject=]. Subject/module
- * pre-selection on /quiz and /important-questions is a documented,
- * deferred limitation — links go to the base route without pretending a
- * filter is applied.
+ * Task CTAs reuse the Phase 12B mapping. Phase 17: subject AND module are
+ * carried to /quiz, /important-questions, /answers?saved=true and
+ * /student-corner — each destination validates them against the session's
+ * own subject tree before applying them as a filter/preselection.
  */
-export function taskHref(action: StudyTaskAction, subjectId: string | null): string {
-  return recommendationHref({ action, subjectId });
+export function taskHref(action: StudyTaskAction, subjectId: string | null, moduleId: string | null = null): string {
+  return recommendationHref({ action, subjectId, moduleId });
 }
 
 export const TASK_CTA_LABEL: Record<StudyTaskAction, string> = {

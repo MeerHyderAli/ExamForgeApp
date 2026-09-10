@@ -41,14 +41,14 @@ export function QuizFlow({
   initialUsage: AiUsageStatus | null;
   mode?: QuizMode;
   /** Validated deep link (`?subject=&module=`), already scoped to the user's semester by the page. */
-  preselect?: { subjectId: string; moduleId?: string };
+  preselect?: { subjectId: string; moduleId?: string; modules?: Module[] };
   resumable?: ResumableExam[];
 }) {
   const router = useRouter();
   const [stage, setStage] = useState<Stage>({ kind: "configure" });
   const [settings, setSettings] = useState<(QuizSettings & { modules: Module[] }) | undefined>();
   const [initial] = useState<(Partial<QuizSettings> & { modules?: Module[] }) | undefined>(() =>
-    preselect ? { subjectId: preselect.subjectId, moduleId: preselect.moduleId ?? "" } : undefined
+    preselect ? { subjectId: preselect.subjectId, moduleId: preselect.moduleId ?? "", modules: preselect.modules } : undefined
   );
   const [retryError, setRetryError] = useState<string | null>(null);
   const [retrying, startRetry] = useTransition();

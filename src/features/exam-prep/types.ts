@@ -67,8 +67,8 @@ export interface ExamPrepImportantQuestions {
   /** Published questions in the selection; null when unknown (failed or capped read). */
   readonly count: number | null;
   readonly href: string;
-  /** Whether the destination honours the selected module (it does not today). */
-  readonly filteredByModule: false;
+  /** Phase 17: true when the href carries a module filter. */
+  readonly filteredByModule: boolean;
 }
 
 export interface ExamPrepPerformance {

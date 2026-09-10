@@ -110,7 +110,7 @@ export function StudyPlanTasks({
                 <p className="text-muted-foreground text-sm">{startHere.reason}</p>
               </div>
               <Button asChild className="shrink-0">
-                <Link href={taskHref(startHere.action, startHere.subjectId)}>
+                <Link href={taskHref(startHere.action, startHere.subjectId, startHere.moduleId)}>
                   {TASK_CTA_LABEL[startHere.action]}
                   <ArrowRight aria-hidden="true" />
                 </Link>
@@ -182,7 +182,7 @@ export function StudyPlanTasks({
                     </div>
                     <div className="flex shrink-0 flex-col gap-2 sm:flex-row md:flex-col">
                       <Button asChild variant={isDone ? "outline" : "default"} size="sm">
-                        <Link href={taskHref(t.action, t.subjectId)}>
+                        <Link href={taskHref(t.action, t.subjectId, t.moduleId)}>
                           {TASK_CTA_LABEL[t.action]}
                           <ArrowRight aria-hidden="true" />
                         </Link>

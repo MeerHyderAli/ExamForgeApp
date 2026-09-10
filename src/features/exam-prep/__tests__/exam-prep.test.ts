@@ -410,7 +410,7 @@ describe("Exam prep workspace (Phase 14)", () => {
       { subjectId: DS, moduleId: DS_M2 },
       { subjectId: OS, moduleId: null },
     ];
-    it("counts come from the loaded list; unknown when capped or failed; never module-filtered href", () => {
+    it("counts come from the loaded list; unknown when capped or failed; href carries the validated selection (Phase 17)", () => {
       assert.equal(summarizeImportantQuestions(IQ, selDS, false).count, 3);
       assert.equal(summarizeImportantQuestions(IQ, selDSM2, false).count, 2);
       assert.equal(summarizeImportantQuestions(IQ, selNone, false).count, 4);
@@ -421,12 +421,11 @@ describe("Exam prep workspace (Phase 14)", () => {
       );
       assert.equal(
         summarizeImportantQuestions(IQ, selDSM2, false).href,
-        "/important-questions",
+        `/important-questions?subject=${DS}&module=${DS_M2}`,
       );
-      assert.equal(
-        summarizeImportantQuestions(IQ, selDSM2, false).filteredByModule,
-        false,
-      );
+      assert.equal(summarizeImportantQuestions(IQ, selDSM2, false).filteredByModule, true);
+      assert.equal(summarizeImportantQuestions(IQ, selDS, false).href, `/important-questions?subject=${DS}`);
+      assert.equal(summarizeImportantQuestions(IQ, selNone, false).href, "/important-questions");
     });
     it("performance is picked from the existing analytics DTO (not recomputed)", () => {
       const a = analytics([WEAK_DS]);
@@ -506,7 +505,7 @@ describe("Exam prep workspace (Phase 14)", () => {
       );
       assert.equal(g.title, "OS task");
       assert.equal(g.source, "planner");
-      assert.equal(g.href, "/quiz");
+      assert.match(g.href, /^\/quiz\?subject=/, "planner task CTA carries its own subject/module (Phase 17)");
     });
     it("next step 2–6 in order: weakness → important questions → material → quiz → explore", () => {
       const weak = selectPerformance(
@@ -528,7 +527,7 @@ describe("Exam prep workspace (Phase 14)", () => {
         noPerf,
       );
       assert.equal(s3.source, "important_questions");
-      assert.equal(s3.href, "/important-questions");
+      assert.equal(s3.href, `/important-questions?subject=${DS}&module=${DS_M2}`);
       const s4 = chooseNextStep(
         source({ selection: selDSM2 }),
         groupResources(
@@ -577,7 +576,7 @@ describe("Exam prep workspace (Phase 14)", () => {
       assert.equal(w.performance.available, false);
       const w2 = buildWorkspace(source({ analytics: analytics([WEAK_DS], 3) }));
       assert.equal(w2.savedAnswers.count, 3);
-      assert.equal(w2.savedAnswers.href, "/answers?saved=true");
+      assert.match(w2.savedAnswers.href, /^\/answers\?saved=true/);
     });
   });
 
@@ -590,11 +589,14 @@ describe("Exam prep workspace (Phase 14)", () => {
         `/student-corner?subject=${DS}&module=${DS_M2}`,
       );
       assert.equal(by.answers, `/answers?subject=${DS}&module=${DS_M2}`);
-      assert.equal(by.saved_answers, "/answers?saved=true");
-      assert.equal(by.important_questions, "/important-questions");
-      assert.equal(by.quiz, "/quiz");
+      // Phase 17: every destination that validates subject/module receives them; /performance has no academic context.
+      assert.equal(by.saved_answers, `/answers?saved=true&subject=${DS}&module=${DS_M2}`);
+      assert.equal(by.important_questions, `/important-questions?subject=${DS}&module=${DS_M2}`);
+      assert.equal(by.quiz, `/quiz?subject=${DS}&module=${DS_M2}`);
       assert.equal(by.performance, "/performance");
-      assert.equal(by.study_plan, "/study-plan");
+      assert.equal(by.study_plan, `/study-plan?subject=${DS}&module=${DS_M2}`);
+      const none = Object.fromEntries(buildWorkspace(source({ selection: selNone })).quickActions.map((a) => [a.id, a.href]));
+      assert.deepEqual([none.quiz, none.important_questions, none.study_plan, none.saved_answers], ["/quiz", "/important-questions", "/study-plan", "/answers?saved=true"]);
       assert.equal(
         examPrepHref(DS, DS_M2),
         `/exam-prep?subject=${DS}&module=${DS_M2}`,

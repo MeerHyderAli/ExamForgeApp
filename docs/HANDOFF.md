@@ -35,6 +35,7 @@
 | 14 — Exam preparation workspace (`/exam-prep`) | ✅ Done (same branch) |
 | 15 — Exam simulation & advanced quiz experience (`/quiz?mode=exam`, `/quiz/exam/<id>`, `/quiz/result/<id>`) | ✅ Done (same branch) |
 | 16 — Persistent study progress & revision history (`/progress`, planner completion persistence) | ✅ Done (same branch) |
+| 17 — Contextual deep linking & scoped navigation (`?subject=&module=` across quiz/IQ/answers/student-corner/study-plan/exam-prep; performance/progress deep-links) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -939,9 +940,82 @@
   heuristic; streaks/weekly goals not included; history is not exportable; `subject_id`/`module_id` FKs are
   `ON DELETE RESTRICT`, so a subject/module with student history cannot be deleted (catalogue
   deletion is not a product feature today; profile deletion cascades);
-  timeline still recomputes per request (no caching); Phase 7 quota persistence, usage race, `/quiz`
-  and `/important-questions` deep-links, practice-attempt-on-refresh, CI, and the earlier UI-polish
+  timeline still recomputes per request (no caching); Phase 7 quota persistence, usage race, ~~`/quiz`
+  and `/important-questions` deep-links~~ (**resolved in Phase 17**), practice-attempt-on-refresh, CI, and the earlier UI-polish
   items remain open.
+
+### Phase 17 — Contextual Deep Linking & Scoped Navigation (decided)
+
+- **Status**: done. No migration, no new table/column, no new dependency, no new page, no global
+  provider/context. One small helper module + link edits in existing features.
+- **Route audit (before → after)**: `/quiz` (no params → `?subject&module[&mode=exam]` preselect);
+  `/important-questions` (client-only filter state → server-validated `?subject&module` preselect,
+  invalid module keeps subject with all modules); `/answers` (`?saved=true` only → `?saved&subject&module`;
+  `/saved` 308 redirect preserved); `/student-corner` (already `?subject&module`, audited: semester-wide
+  resources with `subject_id IS NULL` are never rendered as module-specific); `/study-plan` (global only →
+  optional `?subject` / `?subject&module` scope); `/exam-prep` (already `?subject&module`, CTAs now
+  propagate context); `/performance` and `/progress` accept **no** context params — they emit links.
+- **Canonical params**: exactly `subject=<uuid>` and `module=<uuid>`. No aliases (`subjectId`,
+  `module_id`, names, slugs). `module` is never emitted without `subject`. Extra params per route stay
+  as before (`mode=exam`, `saved=true`, IQ `q`/`priority`).
+- **Validation architecture (URL is context, never authorization)**: every route does
+  authenticate → require onboarding → load the authorized subject/module tree **once** (existing
+  `getSubjectsWithModules`/profile-scoped loaders) → `academicContextFromParams(searchParams, tree)`
+  → invalid module keeps subject/drops module; invalid or foreign subject → empty selection; only
+  then are data queries issued with the *validated* ids. No per-param DB lookups, no N+1, no thrown
+  errors for stale/forged URLs; RLS still applies underneath regardless of URL.
+- **Helper** `src/lib/navigation/academic-context.ts`: `parseAcademicContext(params)` (uuid-only
+  extraction), `resolveAcademicContext(ctx, tree)` / `academicContextFromParams(params, tree)`
+  (validation against an already-loaded tree — pure, no auth, no I/O), `buildAcademicHref(path, ctx,
+  extra)` (hygiene: never emits `undefined`/`null`/empty values, sorts deterministically) and route
+  builders `quizHref`, `examHref`, `importantQuestionsHref`, `answersHref(s,m,{saved})`,
+  `studyPlanHref`, `studentCornerHref`, `examPrepHref`. Parse / validate / build are separate
+  functions; builders have no auth logic. Older per-feature builders (`exam-prep/links`,
+  `performance/recommendationHref`, `study-planner/links`) now delegate to these.
+- **Quiz**: `/quiz?subject&module` and `?mode=exam&subject&module` preselect subject, module and mode
+  in the existing config form; the user can change everything; generation/exam start never auto-runs;
+  malformed context never reaches generation (server-validated before the form is rendered).
+- **Important Questions**: `StudentQuestionList` receives the validated initial selection as props
+  (server render is already filtered — no client-only initial state, so refresh/back/forward keep it).
+  Search, priority filters and module filter behave as before.
+- **Answers**: tree loaded first, then context validated, then `parseAnswerLibraryParams` for `saved`;
+  `saved+subject+module` combine; user isolation unchanged (RLS + `user_id` filter).
+- **Study Plan**: `/study-plan` unchanged. `?subject[&module]` → `scopePlanTasks(plan.tasks, scope)` on
+  the **same** `generateStudyPlan()` output (no new algorithm, no invented tasks; module scope keeps
+  subject-level tasks with `moduleId === null`). Scoped Start Here = first incomplete task in scope,
+  else existing Quick Revision fallback (`allDoneFallback`); empty scope → `data-scope-empty` panel
+  with "widen scope"/exam-prep links, no leakage from other subjects. Completion uses the Phase 16
+  action and identical task ids, so completing from a scoped view is reflected globally. Scope
+  selector (`StudyPlanScope`): `aria-current="true"` + "(selected)" text; renders nothing when the
+  student has no subjects. Semester-wide summary hidden when scoped (it would be misleading).
+- **Exam Prep**: every CTA (exam, IQ, study plan, student corner, answers, next step, recent
+  progress) carries the validated subject/module; `filteredByModule` true when a module is selected.
+- **Performance**: subject rows → `/exam-prep?subject=S`; module rows → practice quiz / IQ / study
+  plan with `subject&module`; trend callouts contextual; no metric changes; no new page.
+- **Progress**: exam entries → `/quiz/result/<attempt>`; module activity → `/exam-prep?subject&module`;
+  task entries → the task's existing route with context; history rows whose stored subject/module no
+  longer resolve in the current tree fall back to the base route (`contextHref` null → no "Prepare"
+  button). Nothing is guessed; no schema change.
+- **Accessibility / mobile**: link names are meaningful ("Practice Data Structures — Module 3"),
+  `aria-current` on selected scope, selected state also textual, all controls are links/buttons
+  (keyboard reachable). Layouts reuse existing responsive components; verified only by HTML
+  inspection, not in a browser.
+- **Security**: URL ids never bypass RLS; a forged subject id from another semester/user resolves
+  to "no selection" (verified by unit tests against the real migrations and by HTTP smoke with two
+  users in the mock stack); no service-role; no new grants.
+- **Tests**: `navigation:test` (17 — parse/resolve/build matrix, hygiene, no-alias, module-without-
+  subject, planner scoping) and `navigation-ui:test` (7 — quiz/IQ/scope/progress components rendered
+  with context, `aria-current`, textual selected state, no ids as visible text). Existing suites
+  updated for the new hrefs. Full run: 22 suites, all green, `tsc`/`lint`/`build` clean.
+- **Manual verification**: done over HTTP against the production build with the mock Supabase stack
+  (anon redirects, preselection, cross-subject module dropping, forged ids, `saved=true` + context,
+  scoped plan ⊆ global plan, completion from scoped view visible globally, exam-prep/performance/
+  progress link context). No real browser session (no browser available in the sandbox).
+- **Limitations / backlog changes**: resolved — quiz & IQ deep-links, planner subject/module scoping,
+  exam-prep planner scoping, performance module deep-links. Still open — Phase 7 quota persistence,
+  usage race, practice-attempt-on-refresh, pagination polish, CI, UI polish, no "Mark as reviewed",
+  IQ pagination, exam randomisation. No canonicalisation redirects (unknown params are ignored, not
+  rewritten — avoids redirect loops); `/performance` and `/progress` intentionally take no context.
 
 ## Sandbox-specific notes
 

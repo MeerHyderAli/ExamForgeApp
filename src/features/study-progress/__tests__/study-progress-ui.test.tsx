@@ -22,7 +22,7 @@ const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").r
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const USER = U(777);
 
-const item = (o: Partial<HistoryItem>): HistoryItem => ({ id: "attempt:" + U(1), kind: "exam_completed", at: "2026-09-10T04:30:00Z", title: "Completed exam", detail: "Data Structures · Module 2", subjectId: U(2), subjectName: "Data Structures", moduleId: U(3), moduleNumber: 2, moduleName: "Stacks", score: { score: 16, total: 20 }, taskType: null, href: `/quiz/result/${U(1)}`, ...o });
+const item = (o: Partial<HistoryItem>): HistoryItem => ({ id: "attempt:" + U(1), kind: "exam_completed", at: "2026-09-10T04:30:00Z", title: "Completed exam", detail: "Data Structures · Module 2", subjectId: U(2), subjectName: "Data Structures", moduleId: U(3), moduleNumber: 2, moduleName: "Stacks", score: { score: 16, total: 20 }, taskType: null, href: `/quiz/result/${U(1)}`, contextHref: null, ...o });
 const overview: StudyProgressOverview = {
   window: "recent",
   totals: { tasksCompleted: 3, quizzesCompleted: 2, examsCompleted: 1, modulesWithRecentActivity: 4 },

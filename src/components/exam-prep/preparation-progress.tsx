@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   PERFORMANCE_HREF,
-  QUIZ_HREF,
-  STUDY_PLAN_HREF,
+  quizHref,
+  studyPlanHref,
 } from "@/features/exam-prep/links";
 import type {
   ExamPrepPerformance,
@@ -119,7 +119,7 @@ export function PreparationProgress({
           <div className="flex flex-col gap-2 sm:flex-row">
             {noData && p.available ? (
               <Button asChild>
-                <Link href={QUIZ_HREF}>Start a quiz</Link>
+                <Link href={quizHref(selection.subject?.id, selection.module?.id)}>Start a quiz</Link>
               </Button>
             ) : null}
             <Button asChild variant="outline">
@@ -129,7 +129,7 @@ export function PreparationProgress({
               </Link>
             </Button>
             <Button asChild variant="ghost">
-              <Link href={STUDY_PLAN_HREF}>Open Study Plan</Link>
+              <Link href={studyPlanHref(selection.subject?.id, selection.module?.id)}>Open Study Plan</Link>
             </Button>
           </div>
         </CardContent>

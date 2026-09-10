@@ -15,12 +15,12 @@ import type { StudentSafeDocument } from "@/types/document";
 
 import {
   answersHref,
-  IMPORTANT_QUESTIONS_HREF,
+  importantQuestionsHref,
   PERFORMANCE_HREF,
-  QUIZ_HREF,
-  SAVED_ANSWERS_HREF,
-  STUDY_PLAN_HREF,
+  quizHref,
+  savedAnswersHref,
   studentCornerHref,
+  studyPlanHref,
 } from "./links";
 import { moduleLabel } from "./selection";
 import type {
@@ -99,12 +99,13 @@ export function summarizeImportantQuestions(
   sel: ExamPrepSelection,
   truncated: boolean,
 ): ExamPrepImportantQuestions {
+  const href = importantQuestionsHref(sel.subject?.id, sel.module?.id);
   if (!facts)
     return {
       available: false,
       count: null,
-      href: IMPORTANT_QUESTIONS_HREF,
-      filteredByModule: false,
+      href,
+      filteredByModule: sel.module !== null,
     };
   let count: number | null = null;
   if (!truncated && sel.subject) {
@@ -119,8 +120,8 @@ export function summarizeImportantQuestions(
   return {
     available: true,
     count,
-    href: IMPORTANT_QUESTIONS_HREF,
-    filteredByModule: false,
+    href,
+    filteredByModule: sel.module !== null,
   };
 }
 
@@ -239,7 +240,7 @@ export function chooseNextStep(
     source: "planner",
     title: task.title,
     reason: task.reason,
-    href: taskHref(task.action, task.subjectId),
+    href: taskHref(task.action, task.subjectId, task.moduleId),
     cta: PLANNER_CTA[task.action],
     priority: task.priority,
     task,
@@ -264,7 +265,7 @@ export function chooseNextStep(
         source: "module_weakness",
         title: `Practice ${label} again`,
         reason: `Your quiz accuracy here is ${focus.accuracy}% over ${focus.questionsAttempted} questions.`,
-        href: QUIZ_HREF,
+        href: quizHref(sel.subject.id, sel.module?.id),
         cta: "Take a quiz",
         priority: perf.priority,
         task: null,
@@ -278,7 +279,7 @@ export function chooseNextStep(
           iq.count === null
             ? "Important questions are available for your semester."
             : `${iq.count} published ${iq.count === 1 ? "question" : "questions"} for this selection.`,
-        href: IMPORTANT_QUESTIONS_HREF,
+        href: importantQuestionsHref(sel.subject.id, sel.module?.id),
         cta: "Review questions",
         priority: perf.priority,
         task: null,
@@ -299,7 +300,7 @@ export function chooseNextStep(
       source: "quiz",
       title: `Take a practice quiz on ${sel.subject.name}`,
       reason: "A quiz gives you a first measure of where you stand.",
-      href: QUIZ_HREF,
+      href: quizHref(sel.subject.id, sel.module?.id),
       cta: "Take a quiz",
       priority: perf.priority,
       task: null,
@@ -332,13 +333,13 @@ export function buildQuickActions(
       id: "important_questions",
       label: "Important Questions",
       description: "Module-wise questions worth preparing.",
-      href: IMPORTANT_QUESTIONS_HREF,
+      href: importantQuestionsHref(s, m),
     },
     {
       id: "quiz",
       label: "Quiz",
       description: "Practice with generated questions.",
-      href: QUIZ_HREF,
+      href: quizHref(s, m),
     },
     {
       id: "answers",
@@ -350,7 +351,7 @@ export function buildQuickActions(
       id: "saved_answers",
       label: "Saved answers",
       description: "Answers you marked for revision.",
-      href: SAVED_ANSWERS_HREF,
+      href: savedAnswersHref(s, m),
     },
     {
       id: "performance",
@@ -362,7 +363,7 @@ export function buildQuickActions(
       id: "study_plan",
       label: "Study Plan",
       description: "Your ordered list of what to study next.",
-      href: STUDY_PLAN_HREF,
+      href: studyPlanHref(s, m),
     },
   ];
 }
@@ -395,7 +396,7 @@ export function buildWorkspace(src: ExamPrepSource): ExamPrepWorkspace {
     performance,
     savedAnswers: {
       count: src.analytics ? src.analytics.overview.savedAnswers : null,
-      href: SAVED_ANSWERS_HREF,
+      href: savedAnswersHref(src.selection.subject?.id, src.selection.module?.id),
     },
     nextStep: chooseNextStep(src, resources, importantQuestions, performance),
     quickActions: buildQuickActions(src.selection),

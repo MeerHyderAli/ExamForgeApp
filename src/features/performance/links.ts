@@ -1,22 +1,25 @@
+import { answersHref, importantQuestionsHref, quizHref, studentCornerHref } from "@/lib/navigation/academic-context";
+
 import type { StudyRecommendation } from "./types";
 
 /**
- * Maps a recommendation's `action` to an existing route (Phase 12B).
- * Only URL parameters the target route actually supports are used:
- *  - /quiz and /important-questions take no URL filters today → base route
- *  - /student-corner supports `?subject=` (validated server-side)
- *  - /answers?saved=true is the consolidated Saved view (Phase 11E)
+ * Maps a recommendation's `action` to an existing route. Phase 17: every
+ * destination now validates `?subject=&module=` server-side, so the
+ * recommendation's own subject/module (from the analytics DTO) is carried
+ * along. `review_answers` stays the Saved view (Phase 11E).
  */
-export function recommendationHref(rec: Pick<StudyRecommendation, "action" | "subjectId">): string {
+export function recommendationHref(rec: Pick<StudyRecommendation, "action" | "subjectId"> & { moduleId?: string | null }): string {
+  const s = rec.subjectId;
+  const m = rec.moduleId ?? null;
   switch (rec.action) {
     case "practice_quiz":
-      return "/quiz";
+      return quizHref(s, m);
     case "view_important_questions":
-      return "/important-questions";
+      return importantQuestionsHref(s, m);
     case "review_answers":
-      return "/answers?saved=true";
+      return answersHref(s, m, { saved: true });
     case "explore_subject":
-      return rec.subjectId ? `/student-corner?subject=${encodeURIComponent(rec.subjectId)}` : "/student-corner";
+      return studentCornerHref(s, m);
   }
 }
 

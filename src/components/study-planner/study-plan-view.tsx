@@ -3,6 +3,9 @@ import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
 import type { StudyPlan } from "@/features/study-planner/types";
+import { type AcademicContext, EMPTY_ACADEMIC_CONTEXT, examPrepHref, studyPlanHref } from "@/lib/navigation/academic-context";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
 
 import { QuickRevision } from "./quick-revision";
 import { StudyPlanEmptyState, StudyPlanNoTasks } from "./study-plan-empty-state";
@@ -20,13 +23,17 @@ export function StudyPlanView({
   degraded,
   completedTaskIds = [],
   allDoneFallback = null,
+  scope = EMPTY_ACADEMIC_CONTEXT,
 }: {
   plan: StudyPlan;
   degraded: boolean;
   /** Phase 16: task ids completed today (persisted). */
   completedTaskIds?: readonly string[];
   allDoneFallback?: { title: string; href: string; cta: string } | null;
+  /** Phase 17: validated subject/module scope the plan's tasks were filtered to. */
+  scope?: AcademicContext;
 }) {
+  const scoped = scope.subjectId !== null;
   if (plan.summary.state === "no_activity") {
     return (
       <>
@@ -44,10 +51,37 @@ export function StudyPlanView({
           <AlertDescription>Some study resources, important questions or saved progress couldn&apos;t be loaded, so parts of this plan may be incomplete.</AlertDescription>
         </Alert>
       ) : null}
-      <StudyPlanSummaryCard summary={plan.summary} />
-      {plan.summary.state === "no_tasks" ? <StudyPlanNoTasks /> : <StudyPlanTasks tasks={plan.tasks} initialCompleted={completedTaskIds} allDoneFallback={allDoneFallback} />}
+      {scoped ? null : <StudyPlanSummaryCard summary={plan.summary} />}
+      {plan.summary.state === "no_tasks" ? (
+        <StudyPlanNoTasks />
+      ) : scoped && plan.tasks.length === 0 ? (
+        <StudyPlanScopeEmpty scope={scope} />
+      ) : (
+        <StudyPlanTasks tasks={plan.tasks} initialCompleted={completedTaskIds} allDoneFallback={allDoneFallback} />
+      )}
       <QuickRevision items={plan.quickRevision} />
-      <ExamPrepLinkCard title="Prefer to work subject by subject?" description="The exam prep workspace connects questions, material, quizzes and review for one subject or module." cta="Open Exam Prep" />
+      <ExamPrepLinkCard title="Prefer to work subject by subject?" description="The exam prep workspace connects questions, material, quizzes and review for one subject or module." cta="Open Exam Prep" subjectId={scope.subjectId} moduleId={scope.moduleId} />
     </>
+  );
+}
+
+/** Phase 17: a valid scope with no tasks in today's plan — offer the wider scope and exam prep; never invent a task. */
+function StudyPlanScopeEmpty({ scope }: { scope: AcademicContext }) {
+  return (
+    <section aria-labelledby="scope-empty-heading" className="space-y-3" data-scope-empty="true">
+      <h2 id="scope-empty-heading" className="text-lg font-semibold tracking-tight">Start here</h2>
+      <div className="rounded-xl border border-dashed p-6">
+        <p className="font-medium">No tasks for this {scope.moduleId ? "module" : "subject"} in today&apos;s plan.</p>
+        <p className="text-muted-foreground mt-1 text-sm">The planner only lists what your recent activity suggests. Widen the scope, or prepare from the exam prep workspace.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href={scope.moduleId ? studyPlanHref(scope.subjectId) : studyPlanHref()}>{scope.moduleId ? "Show whole subject" : "Show full plan"}</Link>
+          </Button>
+          <Button asChild variant="ghost">
+            <Link href={examPrepHref(scope.subjectId, scope.moduleId)}>Open Exam Prep</Link>
+          </Button>
+        </div>
+      </div>
+    </section>
   );
 }

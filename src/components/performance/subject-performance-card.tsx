@@ -1,11 +1,13 @@
 "use client";
 
 import { useId, useState } from "react";
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { SubjectPerformance } from "@/features/performance/types";
+import { examPrepHref } from "@/lib/navigation/academic-context";
 import { cn } from "@/lib/utils";
 
 import { AccuracyBar } from "./accuracy-bar";
@@ -45,6 +47,11 @@ export function SubjectPerformanceCard({ subject: s, defaultOpen = false }: { su
           </div>
         </div>
         <AccuracyBar name={s.subjectName} accuracy={s.accuracy} status={s.status} />
+        <p className="text-sm">
+          <Link href={examPrepHref(s.subjectId)} className="text-primary underline-offset-4 hover:underline">
+            View subject<span className="sr-only">: {s.subjectName} in Exam Prep</span>
+          </Link>
+        </p>
 
         <Button
           type="button"

@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   examHref,
-  IMPORTANT_QUESTIONS_HREF,
-  QUIZ_HREF,
+  importantQuestionsHref,
+  quizHref,
 } from "@/features/exam-prep/links";
 import type {
   ExamPrepSavedAnswers,
@@ -64,7 +64,7 @@ export function PreparationPractice({
               </Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href={QUIZ_HREF}>Practice quiz</Link>
+              <Link href={quizHref(selection.subject?.id, selection.module?.id)}>Practice quiz</Link>
             </Button>
           </div>
         </CardContent>
@@ -102,7 +102,7 @@ export function PreparationPractice({
           </div>
           {saved.count === 0 ? (
             <Button asChild variant="outline" className="mt-auto self-start">
-              <Link href={IMPORTANT_QUESTIONS_HREF}>
+              <Link href={importantQuestionsHref(selection.subject?.id, selection.module?.id)}>
                 Browse important questions
               </Link>
             </Button>

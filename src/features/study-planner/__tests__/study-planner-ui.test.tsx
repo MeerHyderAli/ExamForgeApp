@@ -50,11 +50,12 @@ const PLAN: StudyPlan = {
 };
 
 describe("Study plan UI (Phase 12C)", () => {
-  it("route: server page, requires onboarded user, no URL input; protected in proxy; loading/error present", async () => {
+  it("route: server page, requires onboarded user, validated scope params only; protected in proxy; loading/error present", async () => {
     const page = await readFile("src/app/(protected)/(app)/study-plan/page.tsx", "utf8");
     assert.match(page, /requireOnboardedUser\(\)/);
-    assert.match(page, /getMyStudyPlanWithProgress\(\{ db, user: \{ id: user\.id \}, profile \}\)/, "Phase 16 overlay wraps the planner");
-    assert.doesNotMatch(page, /searchParams|"use client"/);
+    assert.match(page, /getMyStudyPlanWithProgress\(\{ db, user: \{ id: user\.id \}, profile \}, context\)/, "Phase 16 overlay wraps the planner; Phase 17 passes the validated scope");
+    assert.match(page, /academicContextFromParams\(params, subjects\)/, "URL ids resolve against the student's tree, never queried");
+    assert.doesNotMatch(page, /"use client"/);
     assert.match(await readFile("src/proxy.ts", "utf8"), /"\/study-plan",/);
     const err = await readFile("src/app/(protected)/(app)/study-plan/error.tsx", "utf8");
     assert.match(err, /Try again/);
@@ -68,7 +69,7 @@ describe("Study plan UI (Phase 12C)", () => {
     assert.ok(h.includes("Start here"));
     assert.ok(h.includes("Critical"));
     assert.ok(h.includes("30% over 10 questions"));
-    assert.ok(h.includes('href="/quiz"'));
+    assert.ok(h.includes('href="/quiz?subject=ds&amp;module=ds-m1"'), "Phase 17: Start Here CTA carries the task's subject/module");
     assert.ok(h.includes("Practice now"));
   });
 
@@ -79,7 +80,7 @@ describe("Study plan UI (Phase 12C)", () => {
     const t = text(h);
     assert.match(t, /1\. Critical Practice quiz · Medium effort Data Structures · Module 1 — Arrays/);
     assert.match(t, /Study material · Deep effort/);
-    assert.ok(h.includes('href="/important-questions"'));
+    assert.ok(h.includes('href="/important-questions?subject=ds&amp;module=ds-m1"'));
     assert.ok(h.includes('href="/student-corner?subject=ds"'));
     assert.ok(h.includes('href="/answers?saved=true"'));
     assert.equal((h.match(/aria-pressed="false"/g) ?? []).length, 4);

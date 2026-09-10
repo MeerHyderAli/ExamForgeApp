@@ -4,15 +4,15 @@ import { QuizFlow } from "@/components/quiz/quiz-flow";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { listResumableExams } from "@/features/quiz/exam";
 import { checkAiUsage } from "@/lib/ai";
-import { listSubjects } from "@/lib/data/academic";
+import { listSubjectsWithModules } from "@/lib/data/academic";
 import { getProfileWithAcademics } from "@/lib/data/profiles";
+import { academicContextFromParams } from "@/lib/navigation/academic-context";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Quiz",
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
@@ -33,7 +33,7 @@ export default async function QuizPage({ searchParams }: PageProps<"/quiz">) {
       .then((p) => p?.academic ?? null)
       .catch(() => null),
     profile.semester_id
-      ? listSubjects(supabase, { semesterId: profile.semester_id })
+      ? listSubjectsWithModules(supabase, { semesterId: profile.semester_id })
           .then((items) => ({ items, error: null as string | null }))
           .catch(() => ({ items: [], error: "Subjects are currently unavailable. Please refresh to try again." }))
       : Promise.resolve({ items: [], error: null as string | null }),
@@ -42,12 +42,14 @@ export default async function QuizPage({ searchParams }: PageProps<"/quiz">) {
   ]);
 
   const activeSubjects = subjects.items.filter((s) => s.is_active);
-  const subjectParam = first(params.subject);
-  const moduleParam = first(params.module);
-  const preselect =
-    subjectParam && UUID.test(subjectParam) && activeSubjects.some((s) => s.id === subjectParam)
-      ? { subjectId: subjectParam, moduleId: moduleParam && UUID.test(moduleParam) ? moduleParam : undefined }
-      : undefined;
+  // Phase 17: `?subject=&module=` is navigation context, resolved against the
+  // student's own subject tree (never queried by id). Invalid module → subject
+  // kept, module cleared; invalid subject → no preselection. The resolved module
+  // list is passed down so the preselection renders on the server (no refetch).
+  const resolved = academicContextFromParams(params, activeSubjects);
+  const preselect = resolved.subject
+    ? { subjectId: resolved.subject.id, moduleId: resolved.module?.id, modules: [...resolved.subject.modules].sort((a, b) => a.number - b.number) }
+    : undefined;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">

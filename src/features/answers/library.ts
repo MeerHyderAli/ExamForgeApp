@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { getSubject, listModules, listSubjects } from "@/lib/data/academic";
+import { listModules, listSubjects } from "@/lib/data/academic";
 import {
   deleteGeneratedAnswer,
   getAnswerDetail,
@@ -60,14 +60,11 @@ export async function loadAnswerLibrary(
 
   // Subject + module filters must belong to the user's academic context —
   // otherwise silently drop them (no error, no leak).
-  const [subjects, subjectRow] = await Promise.all([
-    profile.semester_id ? listSubjects(db, { semesterId: profile.semester_id }) : Promise.resolve([]),
-    params.subject ? getSubject(db, params.subject) : Promise.resolve(null),
-  ]);
-  const subject =
-    subjectRow && subjectRow.semester_id === profile.semester_id && subjects.some((s) => s.id === subjectRow.id)
-      ? subjectRow
-      : null;
+  // Phase 17: tree-first — the URL subject id is only looked up in the
+  // semester's own subject list (never queried by id); the module list is
+  // then loaded for that authorised subject only.
+  const subjects = profile.semester_id ? await listSubjects(db, { semesterId: profile.semester_id }) : [];
+  const subject = params.subject ? (subjects.find((s) => s.id === params.subject) ?? null) : null;
   const modules = subject ? await listModules(db, { subjectId: subject.id }) : [];
   const moduleId = params.module && modules.some((m) => m.id === params.module) ? params.module : undefined;
 

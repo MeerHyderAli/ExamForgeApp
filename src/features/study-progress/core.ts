@@ -8,6 +8,7 @@ import { listSubjectsWithModules } from "@/lib/data/academic";
 import { listQuizAttempts } from "@/lib/data/quizzes";
 import { listStudyProgress, listTodayCompletedTaskKeys, recordStudyTaskCompletion, removeTodayCompletion } from "@/lib/data/study-progress";
 import type { DbClient } from "@/lib/data/types";
+import { type AcademicContext, EMPTY_ACADEMIC_CONTEXT, examPrepHref } from "@/lib/navigation/academic-context";
 import type { QuizAttempt } from "@/types";
 
 import { HISTORY_ITEM_LIMIT, RECENT_WINDOW_DAYS } from "./constants";
@@ -89,21 +90,42 @@ export interface StudyPlanWithProgress {
 
 export type StudyPlanWithProgressResult = { ok: true; value: StudyPlanWithProgress } | { ok: false; message: string };
 
-/** generateStudyPlan() → load today's completions → overlay. The planner itself is untouched. */
-export async function getMyStudyPlanWithProgress(ctx: StudyProgressContext): Promise<StudyPlanWithProgressResult> {
+/**
+ * Phase 17: which of the (already generated, global) plan's tasks belong to a
+ * validated subject/module scope. No task is invented: a module scope keeps
+ * that module's tasks plus the subject-level tasks of its subject; a subject
+ * scope keeps every task of that subject. Semester-wide tasks (no subject,
+ * e.g. "revise saved answers") are global only.
+ */
+export function scopePlanTasks(tasks: readonly StudyPlanTask[], scope: AcademicContext): StudyPlanTask[] {
+  if (!scope.subjectId) return [...tasks];
+  return tasks.filter((t) => t.subjectId === scope.subjectId && (!scope.moduleId || t.moduleId === null || t.moduleId === scope.moduleId));
+}
+
+/**
+ * generateStudyPlan() → load today's completions → overlay. The planner
+ * itself is untouched. With a `scope` (Phase 17) the returned plan's `tasks`
+ * are filtered to the scope; task ids, completion records and the
+ * `completeStudyTask` validation (against the GLOBAL plan) are the same.
+ */
+export async function getMyStudyPlanWithProgress(ctx: StudyProgressContext, scope: AcademicContext = EMPTY_ACADEMIC_CONTEXT): Promise<StudyPlanWithProgressResult> {
   const [plan, completed] = await Promise.all([getMyStudyPlan(ctx), listTodayCompletedTaskKeys(ctx.db, ctx.user.id).catch(() => null)]);
   if (!plan.ok) return { ok: false, message: plan.message };
   const doneSet = new Set(completed ?? []);
-  const startHere = plan.plan.tasks.find((t) => !doneSet.has(t.id)) ?? null;
+  const tasks = scopePlanTasks(plan.plan.tasks, scope);
+  const startHere = tasks.find((t) => !doneSet.has(t.id)) ?? null;
   const fallbackItem = plan.plan.quickRevision[0] ?? null;
   return {
     ok: true,
     value: {
-      plan: plan.plan,
+      plan: { ...plan.plan, tasks, startHere: tasks[0] ?? null },
       degraded: plan.degraded || completed === null,
-      completedTaskIds: plan.plan.tasks.filter((t) => doneSet.has(t.id)).map((t) => t.id),
+      completedTaskIds: tasks.filter((t) => doneSet.has(t.id)).map((t) => t.id),
       startHere,
-      allDoneFallback: plan.plan.tasks.length > 0 && !startHere && fallbackItem ? { title: fallbackItem.title, href: taskHref(fallbackItem.action, null), cta: TASK_CTA_LABEL[fallbackItem.action] } : null,
+      allDoneFallback:
+        tasks.length > 0 && !startHere && fallbackItem
+          ? { title: fallbackItem.title, href: taskHref(fallbackItem.action, scope.subjectId, scope.moduleId), cta: TASK_CTA_LABEL[fallbackItem.action] }
+          : null,
     },
   };
 }
@@ -177,11 +199,11 @@ function continueStudying(p: { resumable: { attemptId: string; totalQuestions: n
   if (exam) return { source: "in_progress_exam", title: "Resume your exam", reason: `${exam.totalQuestions} questions, timer still running.`, href: `/quiz/exam/${exam.attemptId}`, cta: "Resume exam" };
   if (p.planned?.startHere) {
     const t = p.planned.startHere;
-    return { source: "start_here", title: t.title, reason: t.reason, href: taskHref(t.action, t.subjectId), cta: TASK_CTA_LABEL[t.action] };
+    return { source: "start_here", title: t.title, reason: t.reason, href: taskHref(t.action, t.subjectId, t.moduleId), cta: TASK_CTA_LABEL[t.action] };
   }
   if (p.planned?.allDoneFallback) return { source: "quick_revision", title: p.planned.allDoneFallback.title, reason: "Every task in today's plan is done — keep the momentum with a quick revision.", href: p.planned.allDoneFallback.href, cta: p.planned.allDoneFallback.cta };
   const last = p.items.find((i) => i.subjectId);
-  if (last?.subjectId) return { source: "recent_subject", title: `Continue ${last.subjectName ?? "your last subject"}`, reason: "Pick up where your most recent activity left off.", href: `/exam-prep?subject=${encodeURIComponent(last.subjectId)}${last.moduleId ? `&module=${encodeURIComponent(last.moduleId)}` : ""}`, cta: "Open exam prep" };
+  if (last?.subjectId) return { source: "recent_subject", title: `Continue ${last.subjectName ?? "your last subject"}`, reason: "Pick up where your most recent activity left off.", href: examPrepHref(last.subjectId, last.moduleId), cta: "Open exam prep" };
   return null;
 }
 

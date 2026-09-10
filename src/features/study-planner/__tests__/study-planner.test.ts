@@ -277,8 +277,11 @@ describe("Study planner (Phase 12C)", () => {
 
   describe("F. links", () => {
     it("CTAs use existing routes only", () => {
-      assert.equal(taskHref("practice_quiz", "ds"), "/quiz");
-      assert.equal(taskHref("view_important_questions", "ds"), "/important-questions");
+      // Phase 17: task subject/module travel with the CTA; each destination validates them.
+      assert.equal(taskHref("practice_quiz", "ds", "ds-1"), "/quiz?subject=ds&module=ds-1");
+      assert.equal(taskHref("practice_quiz", "ds"), "/quiz?subject=ds");
+      assert.equal(taskHref("practice_quiz", null), "/quiz");
+      assert.equal(taskHref("view_important_questions", "ds", "ds-2"), "/important-questions?subject=ds&module=ds-2");
       assert.equal(taskHref("review_answers", null), "/answers?saved=true");
       assert.equal(taskHref("explore_subject", "ds"), "/student-corner?subject=ds");
       assert.equal(taskHref("explore_subject", null), "/student-corner");

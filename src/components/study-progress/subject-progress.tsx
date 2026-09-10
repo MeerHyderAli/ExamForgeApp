@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { examPrepHref } from "@/lib/navigation/academic-context";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,7 +40,7 @@ export function SubjectProgressList({ subjects, now }: { subjects: readonly Subj
                     <dd>{s.lastActivityAt ? <time dateTime={s.lastActivityAt}>{formatRelative(s.lastActivityAt, now)}</time> : "No activity yet"}</dd>
                   </dl>
                   <Button asChild variant="outline" size="sm" className="mt-auto self-start">
-                    <Link href={`/exam-prep?subject=${encodeURIComponent(s.subjectId)}`}>
+                    <Link href={examPrepHref(s.subjectId)}>
                       Prepare
                       <span className="sr-only">: {s.subjectName}</span>
                     </Link>

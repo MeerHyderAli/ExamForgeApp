@@ -23,9 +23,30 @@ const PRIORITY_ORDER: Record<ImportantQuestionPriority, number> = { very_importa
  * search) over the already-authorised DTO list, grouped by subject → module
  * and ordered by priority, then marks (high → low).
  */
-export function StudentQuestionList({ questions, subjects }: { questions: StudentImportantQuestion[]; subjects: SubjectWithModules[] }) {
-  const [subjectId, setSubjectId] = useState("");
-  const [moduleId, setModuleId] = useState("");
+export function StudentQuestionList({
+  questions,
+  subjects,
+  initialContext,
+}: {
+  questions: StudentImportantQuestion[];
+  subjects: SubjectWithModules[];
+  /** Phase 17: `?subject=&module=` already validated by the page against the student's own subject tree. */
+  initialContext?: { subjectId: string | null; moduleId: string | null };
+}) {
+  const initialSubjectId = initialContext?.subjectId ?? null;
+  const initialModuleId = initialContext?.moduleId ?? null;
+  const [subjectId, setSubjectIdState] = useState(initialSubjectId ?? "");
+  const [moduleId, setModuleIdState] = useState(initialModuleId ?? "");
+  // Keep the URL in sync (replace, no navigation) so refresh and shared links keep the selection.
+  const syncUrl = (s: string, m: string) => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (s) url.searchParams.set("subject", s); else url.searchParams.delete("subject");
+    if (s && m) url.searchParams.set("module", m); else url.searchParams.delete("module");
+    window.history.replaceState(window.history.state, "", url.toString());
+  };
+  const setSubjectId = (v: string) => { setSubjectIdState(v); setModuleIdState(""); syncUrl(v, ""); };
+  const setModuleId = (v: string) => { setModuleIdState(v); syncUrl(subjectId, v); };
   const [priority, setPriority] = useState("");
   const [marks, setMarks] = useState("");
   const [search, setSearch] = useState("");
@@ -36,13 +57,15 @@ export function StudentQuestionList({ questions, subjects }: { questions: Studen
   // Only subjects that actually have published questions are offered.
   const subjectOptions = useMemo(() => {
     const ids = new Set(questions.map((q) => q.subject_id));
+    if (initialSubjectId) ids.add(initialSubjectId); // deep-linked subject without questions still shows as selected (honest "0 of N")
     return subjects.filter((s) => ids.has(s.id)).map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name }));
-  }, [questions, subjects]);
+  }, [questions, subjects, initialSubjectId]);
   const moduleOptions = useMemo(() => {
     if (!subjectId) return [];
     const ids = new Set(questions.filter((q) => q.subject_id === subjectId).map((q) => q.module_id));
+    if (initialModuleId && initialSubjectId === subjectId) ids.add(initialModuleId);
     return (subjectById.get(subjectId)?.modules ?? []).filter((m) => ids.has(m.id)).map((m) => ({ value: m.id, label: `Module ${m.number} · ${m.name}` }));
-  }, [questions, subjectId, subjectById]);
+  }, [questions, subjectId, subjectById, initialSubjectId, initialModuleId]);
   const marksOptions = useMemo(() => {
     const present = [...new Set(questions.map((q) => q.marks).filter((m): m is number => m !== null))].sort((a, b) => a - b);
     return present.map((m) => ({ value: String(m), label: `${m} marks` }));
@@ -99,7 +122,7 @@ export function StudentQuestionList({ questions, subjects }: { questions: Studen
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="iq-subject">Subject</Label>
-          <NativeSelect id="iq-subject" value={subjectId} onChange={(v) => { setSubjectId(v); setModuleId(""); }} options={subjectOptions} placeholder="All subjects" allowEmpty />
+          <NativeSelect id="iq-subject" value={subjectId} onChange={setSubjectId} options={subjectOptions} placeholder="All subjects" allowEmpty />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="iq-module">Module</Label>

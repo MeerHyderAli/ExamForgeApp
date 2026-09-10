@@ -1,4 +1,5 @@
 import type { StudyTaskType } from "@/features/study-planner/types";
+import { answersHref, examPrepHref, importantQuestionsHref, quizHref, studentCornerHref } from "@/lib/navigation/academic-context";
 import type { QuizAttempt } from "@/types";
 
 import type { HistoryDay, HistoryItem } from "./types";
@@ -34,12 +35,17 @@ const TASK_TITLE: Record<StudyTaskType, string> = {
   STUDY_MATERIAL: "Completed study task: study material",
   REVIEW_MODULE: "Completed study task: module revision",
 };
-const TASK_HREF: Record<StudyTaskType, string> = {
-  PRACTICE_QUIZ: "/quiz",
-  REVIEW_IMPORTANT_QUESTIONS: "/important-questions",
-  REVIEW_SAVED_ANSWERS: "/answers?saved=true",
-  STUDY_MATERIAL: "/student-corner",
-  REVIEW_MODULE: "/student-corner",
+/**
+ * Phase 17: a task's route carries the subject/module the completion row
+ * itself recorded (only when the row still resolves in the student's current
+ * tree — otherwise the base route; nothing is guessed).
+ */
+const TASK_HREF: Record<StudyTaskType, (s: string | null, m: string | null) => string> = {
+  PRACTICE_QUIZ: (s, m) => quizHref(s, m),
+  REVIEW_IMPORTANT_QUESTIONS: (s, m) => importantQuestionsHref(s, m),
+  REVIEW_SAVED_ANSWERS: (s, m) => answersHref(s, m, { saved: true }),
+  STUDY_MATERIAL: (s, m) => studentCornerHref(s, m),
+  REVIEW_MODULE: (s, m) => studentCornerHref(s, m),
 };
 const TASK_TYPES = new Set<string>(Object.keys(TASK_TITLE));
 
@@ -65,10 +71,13 @@ export function buildHistoryItems(params: { attempts: readonly QuizAttempt[]; qu
   const moduleById = new Map(params.subjects.flatMap((s) => s.modules.map((m) => [m.id, { ...m, subjectId: s.id }] as const)));
   const scope = (subjectId: string | null, moduleId: string | null) => {
     const s = subjectId ? subjectById.get(subjectId) : undefined;
-    const m = moduleId ? moduleById.get(moduleId) : undefined;
-    return { subjectId, subjectName: s?.name ?? null, moduleId, moduleNumber: m?.number ?? null, moduleName: m?.name ?? null };
+    const m = moduleId && s ? moduleById.get(moduleId) : undefined;
+    const okModule = m && m.subjectId === s?.id ? m : undefined;
+    return { subjectId, subjectName: s?.name ?? null, moduleId, moduleNumber: okModule?.number ?? null, moduleName: okModule?.name ?? null, contextSubjectId: s ? s.id : null, contextModuleId: okModule ? okModule.id : null };
   };
   const label = (sc: ReturnType<typeof scope>) => [sc.subjectName, sc.moduleNumber !== null ? `Module ${sc.moduleNumber}` : null].filter(Boolean).join(" · ") || null;
+
+  const pick = (sc: ReturnType<typeof scope>) => ({ subjectId: sc.subjectId, subjectName: sc.subjectName, moduleId: sc.moduleId, moduleNumber: sc.moduleNumber, moduleName: sc.moduleName });
 
   const items: HistoryItem[] = [];
   for (const a of params.attempts) {
@@ -83,8 +92,9 @@ export function buildHistoryItems(params: { attempts: readonly QuizAttempt[]; qu
       at: a.completed_at,
       title: kind === "exam_completed" ? "Completed exam" : "Completed quiz",
       detail: label(sc),
-      ...sc,
+      ...pick(sc),
       score: { score: a.score, total: a.total_questions },
+      contextHref: sc.contextSubjectId ? examPrepHref(sc.contextSubjectId, sc.contextModuleId) : null,
       taskType: null,
       href: `/quiz/result/${a.id}`, // the result route renders any completed own attempt
     });
@@ -98,10 +108,11 @@ export function buildHistoryItems(params: { attempts: readonly QuizAttempt[]; qu
       at: t.completed_at,
       title: type ? TASK_TITLE[type] : "Completed study task",
       detail: label(sc),
-      ...sc,
+      ...pick(sc),
       score: null,
+      contextHref: sc.contextSubjectId ? examPrepHref(sc.contextSubjectId, sc.contextModuleId) : null,
       taskType: type,
-      href: type ? TASK_HREF[type] : "/study-plan",
+      href: type ? TASK_HREF[type](sc.contextSubjectId, sc.contextModuleId) : "/study-plan",
     });
   }
   return items.sort((a, b) => b.at.localeCompare(a.at));

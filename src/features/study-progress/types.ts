@@ -23,6 +23,8 @@ export interface HistoryItem {
   readonly score: { score: number; total: number } | null;
   readonly taskType: StudyTaskType | null;
   readonly href: string;
+  /** Phase 17: `/exam-prep?subject=&module=` when the item's subject (and module) resolve in the current tree; null otherwise (never guessed). */
+  readonly contextHref: string | null;
 }
 
 export interface HistoryDay {

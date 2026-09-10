@@ -383,6 +383,8 @@ npm run exam-prep:test      # 23 passed (offline; workspace assembly, URL valida
 npm run exam-prep-ui:test   # 8 passed (offline; /exam-prep components server-rendered against DTO fixtures)
 npm run study-progress:test    # 10 passed (offline; Phase 16 completion lifecycle, history, security against real migrations)
 npm run study-progress-ui:test # 7 passed (offline; /progress components + exam-prep card against DTO fixtures)
+npm run navigation:test        # 17 passed (offline; Phase 17 subject/module context parse/validate/build matrix + planner scoping)
+npm run navigation-ui:test     # 7 passed (offline; context-aware quiz/IQ/study-plan/progress components server-rendered)
 npm run performance-ui:test # 36 passed (offline; /performance + progress-over-time components server-rendered against DTO fixtures + one real-migration run)
 npm run study-planner:test  # 25 passed (offline; priorities, task generation, ordering, states, links + real-migration scope tests)
 npm run study-planner-ui:test # 9 passed (offline; /study-plan components rendered against StudyPlan fixtures)
