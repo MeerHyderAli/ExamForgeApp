@@ -1,3 +1,4 @@
+import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
 import { StudyPlanLinkCard } from "@/components/study-planner/study-plan-link-card";
 import type { PerformanceTrend, StudentPerformanceAnalytics } from "@/features/performance/types";
 
@@ -43,6 +44,7 @@ export function PerformanceDashboard({ analytics: a, trend }: { analytics: Stude
         <StrongestAreas subject={a.strongestSubject} module={a.strongestModule} />
       </div>
       <StudyActivity activity={a.activity} />
+      <ExamPrepLinkCard title="Prepare for your exam" description="Work subject by subject: questions, material, practice and review in one place." cta="Prepare for your exam" />
     </>
   );
 }

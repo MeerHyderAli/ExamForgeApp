@@ -1,6 +1,7 @@
 import { AlertCircle } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
 import type { StudyPlan } from "@/features/study-planner/types";
 
 import { QuickRevision } from "./quick-revision";
@@ -20,6 +21,7 @@ export function StudyPlanView({ plan, degraded }: { plan: StudyPlan; degraded: b
       <>
         <StudyPlanEmptyState />
         <QuickRevision items={plan.quickRevision} />
+        <ExamPrepLinkCard title="Prefer to work subject by subject?" description="The exam prep workspace connects questions, material, quizzes and review for one subject or module." cta="Open Exam Prep" />
       </>
     );
   }
@@ -34,6 +36,7 @@ export function StudyPlanView({ plan, degraded }: { plan: StudyPlan; degraded: b
       <StudyPlanSummaryCard summary={plan.summary} />
       {plan.summary.state === "no_tasks" ? <StudyPlanNoTasks /> : <StudyPlanTasks tasks={plan.tasks} />}
       <QuickRevision items={plan.quickRevision} />
+      <ExamPrepLinkCard title="Prefer to work subject by subject?" description="The exam prep workspace connects questions, material, quizzes and review for one subject or module." cta="Open Exam Prep" />
     </>
   );
 }

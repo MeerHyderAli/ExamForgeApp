@@ -32,6 +32,7 @@
 | 12B — Performance dashboard UI (`/performance`) | ✅ Done (same branch) |
 | 12C — Study Planner & Revision Workflow (`/study-plan`) | ✅ Done (same branch) |
 | 13 — Performance trends & academic progress (`/performance` “Progress over time”) | ✅ Done (same branch) |
+| 14 — Exam preparation workspace (`/exam-prep`) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -667,6 +668,76 @@
   subject rows (all insufficient) — fine but verbose; `savedAnswers` activity is a count of `created_at`
   only; module callouts have no deep link to a module-filtered quiz (same limitation as 12B/12C);
   `whatChanged` sentences are English-only string templates.
+
+### Phase 14 — Exam Preparation Workspace (decided)
+
+- **Architecture**: orchestration only — `src/features/exam-prep/` (`core.ts` loader, `workspace.ts` pure
+  assembly, `selection.ts` URL validation, `links.ts` destinations, `types.ts` DTOs, `constants.ts`)
+  + `src/components/exam-prep/*` + route `src/app/(protected)/(app)/exam-prep/{page,loading,error}.tsx`.
+  No new engine: resources come from `listPublishedDocumentsForProfile` (Student Corner view), question
+  counts from `listPublishedQuestionsForProfile`, performance/trend from
+  `getStudentPerformanceAnalytics(ctx, { trendWindow: 30 })` (12A/13), priorities and tasks from the
+  Phase 12C planner (`rankModules`, `generateStudyPlan`) run on the same inputs — no extra query.
+- **Routes / URL state**: `/exam-prep`, `/exam-prep?subject=<id>`, `/exam-prep?subject=<id>&module=<id>`.
+  Selection UI = server-rendered links; no client data fetching; the only client component is the reused
+  Student Corner resource card (View/Download via the existing presigning action).
+- **Validation order**: guard → profile scope → `listSubjectsWithModules(semester)` filtered to the profile's
+  scheme/branch and `is_active` → `resolveSelection`: subject must be in that list, module must belong to
+  that subject; anything else (foreign id, other semester, other subject's module, non-UUID) silently falls
+  back (subject-only or no selection). URL ids are never used in a query.
+- **Data loading**: 1 subject-tree query + 3 parallel reads (resources cap 200, questions cap 500, the 12A
+  bulk set incl. its 5000-row cap). Nothing per module. Subject tree failure → generic error; any other
+  source failure → that section degrades with an inline notice (`workspace.degraded`).
+- **Resources**: subject view = subject docs (incl. module docs) + "General (semester-wide)"
+  (`subject_id IS NULL`); module view = module docs, "Elsewhere in <subject>", general. Sorted newest→oldest
+  (id tie-break); 6 per group then "See all in Student Corner". PYQ count only from the loaded list and
+  hidden when the read hit its cap. Counts are never separate queries.
+- **Important questions**: count derived from the loaded list (null when capped/failed); CTA →
+  `/important-questions` (no subject/module URL params exist there — the copy says to use its filters).
+  "Generate or view answers" → `/answers?subject=&module=` (validated by the answers page).
+- **Quiz**: `/quiz` has no deep-link params → CTA is "Take a quiz" with copy naming the selection; never
+  "Start Module N quiz". Saved answers → `/answers?saved=true`; count from 12A `overview.savedAnswers`
+  (null = unknown, not 0).
+- **Performance**: figures copied from the 12A subject/module DTO for the selection (never recomputed);
+  trend = 13 `subjectTrends` entry or a module entry from `improving/decliningModules` (else "No
+  significant change"); priority = planner `rankModules` (module's own, or subject's most urgent module).
+  No questions → "No performance data yet. Complete a quiz…" + Start a quiz.
+- **Next step (exact order)**: (1) first planner task matching the selected module, else the subject; with
+  no selection the plan's `startHere`; (2) selection status `needs_improvement` → practice quiz;
+  (3) important questions exist for the selection (or count unknown) → review; (4) scoped resources
+  exist → open in Student Corner; (5) subject selected → quiz; (6) explore Student Corner.
+  Planner is global (not scoped) — documented limitation; we pick from its task list.
+- **Navigation**: desktop nav + user menu + dashboard quick action (`mobile: false`, tab bar stays six).
+  Entry cards: /performance ("Prepare for your exam"), /study-plan ("Open Exam Prep"), /student-corner
+  ("Prepare for exam") via one shared `ExamPrepLinkCard`.
+- **Security**: guard + RLS + student views; DTO exposes subject/module ids (already public via other
+  pages) but no user id, storage key or admin columns (asserted in tests and smoke). Anonymous → generic
+  failure; cross-user (forged ctx user id) → no activity; cross-semester → foreign subject dropped.
+- **Verification performed**: `exam-prep.test.ts` (23: options/inactive, URL validation incl. forged /
+  cross-subject / non-UUID / arrays, resource grouping + determinism, IQ counts, performance pick,
+  overview, next-step order 1–6, degraded DTO, CTA hrefs, real-migration scope: own semester,
+  subject/module resources incl. semester-wide, drafts & other semester absent, forged ids, other-semester
+  student, forged user id, anonymous, incomplete profile) and `exam-prep-ui.test.tsx` (8: selectors with
+  aria-current, full workspace, subject-level, no selection, all empty states + degraded, loading, link
+  card, navigation/entry points, no client/supabase in components). HTTP smoke via `next start` + mock
+  Supabase: anon → 307 login; no selection; subject; module (status badge, 30%); forged subject → falls
+  back; cross-subject module → subject only; CTAs present on performance/study-plan/student-corner/
+  dashboard; no user id / storage key in HTML. `npm test`, tsc, lint, build clean.
+  NOT performed: browser, keyboard, screen reader, 360px viewport.
+- **Manual verification still required**: (1) fresh onboarded student; (2) subject selection;
+  (3) module selection; (4) All Modules; (5) invalid subject id; (6) invalid module id; (7) module of another
+  subject; (8) subject resources; (9) module resources; (10) semester-wide resources; (11) IQ CTA;
+  (12) quiz CTA; (13) saved answers CTA; (14) performance summary; (15) study plan CTA; (16) no-performance
+  state; (17) no-resource state; (18) 360px layout; (19) desktop; (20) keyboard; (21) screen-reader
+  semantics; (22) cross-semester; (23) cross-user; (24) leakage check in a real browser; (25) every CTA
+  navigates correctly in a browser.
+- **Limitations / new backlog**: /quiz and /important-questions still have no subject/module deep-links
+  (the workspace cannot pre-select them); the planner is not scoped to a selection (we filter its global
+  task list, so a subject may fall through to rule 2+ even when the planner would have produced a task
+  for it beyond `MAX_PLAN_TASKS`); IQ/PYQ counts disappear when the bulk reads hit their caps (200/500);
+  semester-wide resources repeat on every subject view (by design, labelled "General"); no caching (each
+  visit recomputes analytics + plan); "Elsewhere in subject" shows at most 6 items; no module-level
+  "documents extracted" hint.
 
 ## Sandbox-specific notes
 

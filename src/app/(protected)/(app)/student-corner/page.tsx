@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 
+import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
 import { ResourceList } from "@/components/student-corner/resource-list";
 import { StudentCornerHeader } from "@/components/student-corner/student-corner-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -62,6 +63,7 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
           <AlertDescription>{data.resources.message} Refresh the page to try again.</AlertDescription>
         </Alert>
       )}
+      <ExamPrepLinkCard title="Preparing for an exam?" description="Combine these resources with important questions, quizzes and your performance for one subject at a time." cta="Prepare for exam" />
     </div>
   );
 }

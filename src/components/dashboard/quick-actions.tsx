@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ClipboardList, GraduationCap, Library, LineChart, ListChecks, Sparkles, Star } from "lucide-react";
+import { ArrowRight, BookOpenCheck, ClipboardList, GraduationCap, Library, LineChart, ListChecks, Sparkles, Star } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -52,6 +52,13 @@ const ACTIONS = [
     description: "An ordered list of what to study next, built from your results.",
     icon: ClipboardList,
     accent: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
+  },
+  {
+    href: "/exam-prep",
+    title: "Exam Prep",
+    description: "Pick a subject and module, then prepare step by step in one place.",
+    icon: BookOpenCheck,
+    accent: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
   },
 ] as const;
 
