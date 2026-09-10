@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, GraduationCap, Library, LineChart, ListChecks, Sparkles, Star } from "lucide-react";
+import { ArrowRight, ClipboardList, GraduationCap, Library, LineChart, ListChecks, Sparkles, Star } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -45,6 +45,13 @@ const ACTIONS = [
     description: "Track your strengths and improve weak areas.",
     icon: LineChart,
     accent: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  },
+  {
+    href: "/study-plan",
+    title: "Study Plan",
+    description: "An ordered list of what to study next, built from your results.",
+    icon: ClipboardList,
+    accent: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
   },
 ] as const;
 

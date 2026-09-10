@@ -30,6 +30,7 @@
 | 11E — Answers/Saved consolidation | ✅ Done (same branch) |
 | 12A — Student performance analytics engine (backend) | ✅ Done (same branch) |
 | 12B — Performance dashboard UI (`/performance`) | ✅ Done (same branch) |
+| 12C — Study Planner & Revision Workflow (`/study-plan`) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -542,6 +543,57 @@
   from a recommendation (would need URL param support in those features); expand state is not persisted
   across reloads; module list is not collapsed per-module (one panel per subject); dates use `en-IN` locale
   formatting server-side; no per-subject drill-down page.
+
+### Phase 12C — Study Planner & Revision Workflow (decided)
+- **Architecture**: `src/features/study-planner/{types,constants,priorities,plan,links,core,actions}.ts` +
+  `src/components/study-planner/*` + route `src/app/(protected)/(app)/study-plan/{page,loading,error}.tsx`
+  (`/study-plan` added to `PROTECTED_PREFIXES`). No migration, no new table, no AI, no new dependency.
+- **Data sources** (`core.ts`, three parallel reads, all profile-scoped): Phase 12A
+  `getStudentPerformanceAnalytics` (unchanged) + existing `listPublishedQuestionsForProfile` (limit 500) +
+  existing `listPublishedDocumentsForProfile` (limit 200). Only `subject_id`/`module_id` facts are kept from
+  the two supporting reads. If either supporting read fails it degrades to `[]` (dependent tasks omitted,
+  `degraded: true` shows a notice); an analytics failure → `{ ok:false }`.
+- **Priority algorithm** (`priorities.ts`, consumes 12A statuses verbatim, no threshold redefined):
+  P1 Critical = module `needs_improvement`; P2 High = never attempted (`not_attempted`), attempted but
+  `insufficient_data`, or average/strong module inside a `needs_improvement` subject (`weak_subject`);
+  P3 Normal = module `average`, or `strong` with no activity for ≥ `STALE_ACTIVITY_DAYS` (14);
+  P4 Maintenance = `strong` and recent. Ordering: priority → lower accuracy first (null first) → older
+  activity first (never first) → subject name → module number → module name.
+- **Task generation** (`plan.ts`): per ranked module — weak: PRACTICE_QUIZ, +REVIEW_IMPORTANT_QUESTIONS if
+  IQ exist for module/subject, +STUDY_MATERIAL if subject/semester resources exist; not attempted:
+  PRACTICE_QUIZ (+STUDY_MATERIAL); insufficient: PRACTICE_QUIZ; weak_subject: REVIEW_IMPORTANT_QUESTIONS
+  else PRACTICE_QUIZ; average: REVIEW_MODULE (+PRACTICE_QUIZ when no IQ); stale: REVIEW_MODULE; strong
+  recent: nothing. Then one REVIEW_SAVED_ANSWERS (P3, P4 when all subjects strong) if savedAnswers > 0,
+  inserted by priority. Dedup by id `${type}:${subjectId}:${moduleId|-}`, `MAX_TASKS_PER_SUBJECT` 4,
+  `MAX_PLAN_TASKS` 10. No activity at all (0 attempts/answers/saved) → zero tasks + baseline empty state.
+  Effort is categorical (quick/medium/deep) per task type; no durations.
+- **Task types**: PRACTICE_QUIZ → `/quiz`; REVIEW_IMPORTANT_QUESTIONS & REVIEW_MODULE →
+  `/important-questions`; REVIEW_SAVED_ANSWERS → `/answers?saved=true`; STUDY_MATERIAL →
+  `/student-corner?subject=<id>` (reuses `recommendationHref` from 12B).
+- **States** (`summary.state`): `no_activity`, `partial` (some classified + some unattempted), `strong`
+  (all subjects strong), `active`, `no_tasks` (activity but nothing generated → "Explore your subjects").
+- **Completion**: `StudyPlanTasks` (only client component) keeps a `Set` of done ids in React state for the
+  page visit; nothing is written anywhere, analytics are untouched; the UI says "progress resets when you
+  leave this page". `aria-pressed` on the toggle, `role="status"` live region announces changes.
+- **Security**: page takes no URL input; scope from session profile; supporting reads use the existing
+  student-safe views/RLS; CTA ids come only from the scoped analytics tree; no ids/user data rendered as text.
+- **Navigation**: desktop nav + user menu + dashboard quick action (`mobile: false`, tab bar stays at six);
+  `/performance` shows a "Your next step → Open Study Plan" card (link only) for students with activity.
+- **Verification performed**: unit/integration tests; HTTP smoke via `next start` + mock Supabase (anon →
+  307 login; weak student → Start here/Critical/Mark done/Quick revision; fresh student → baseline state;
+  /performance shows the link). No browser, keyboard, screen-reader, or mobile-viewport verification.
+- **Manual verification still required**: (1) student with no activity, (2) partial activity, (3) weak
+  module, (4) all-strong student sees maintenance framing, (5) saved answers task + quick revision entry,
+  (6) published important questions produce review tasks, (7) quiz CTAs, (8) mobile layout / no horizontal
+  scroll, (9) desktop layout, (10) keyboard: tab order, focus rings, Mark done toggles with Space/Enter,
+  (11) screen reader: headings, priority labels, status announcement, (12) two students in different
+  semesters see only their scope, (13) every CTA lands on the intended route.
+- **New backlog / limitations**: completion state is per-visit only (persisting it would need a table —
+  deliberately deferred); REVIEW_MODULE links to `/important-questions` without module pre-selection (same
+  deep-link limitation as 12B); planner resources count semester-wide documents for every subject; the
+  "stale" rule uses module `lastActivityAt` which includes generated answers, not just quizzes; the
+  `summary.byPriority` counts are computed but not yet displayed; no caching (recomputed per request,
+  three parallel reads).
 
 ## Sandbox-specific notes
 

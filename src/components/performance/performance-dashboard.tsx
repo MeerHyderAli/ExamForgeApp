@@ -1,3 +1,4 @@
+import { StudyPlanLinkCard } from "@/components/study-planner/study-plan-link-card";
 import type { StudentPerformanceAnalytics } from "@/features/performance/types";
 
 import { FocusAreas, StrongestAreas } from "./highlight-areas";
@@ -32,6 +33,7 @@ export function PerformanceDashboard({ analytics: a }: { analytics: StudentPerfo
     <>
       {noQuizzes ? <QuizDataNotice /> : <PerformanceOverview overview={a.overview} />}
       <PerformanceStats overview={a.overview} />
+      <StudyPlanLinkCard />
       <StudyRecommendations recommendations={a.recommendations} />
       <SubjectPerformanceList subjects={a.subjects} />
       <div className="grid gap-8 lg:grid-cols-2">

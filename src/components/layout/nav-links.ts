@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import { GraduationCap, LayoutDashboard, Library, LineChart, ListChecks, Sparkles, Star, UserRound } from "lucide-react";
+import { ClipboardList, GraduationCap, LayoutDashboard, Library, LineChart, ListChecks, Sparkles, Star, UserRound } from "lucide-react";
 
 /** Primary navigation for the authenticated app. Single source of truth. */
 export interface AppNavLink {
-  href: "/dashboard" | "/ask" | "/quiz" | "/answers" | "/student-corner" | "/important-questions" | "/performance" | "/profile";
+  href: "/dashboard" | "/ask" | "/quiz" | "/answers" | "/student-corner" | "/important-questions" | "/performance" | "/study-plan" | "/profile";
   label: string;
   icon: LucideIcon;
   /** Short label for the mobile tab bar (falls back to `label`). */
@@ -24,6 +24,7 @@ export const APP_NAV_LINKS: readonly AppNavLink[] = [
   { href: "/student-corner", label: "Student Corner", shortLabel: "Resources", icon: GraduationCap },
   { href: "/important-questions", label: "Important Questions", shortLabel: "Important", icon: Star },
   { href: "/performance", label: "Performance", icon: LineChart, mobile: false },
+  { href: "/study-plan", label: "Study Plan", icon: ClipboardList, mobile: false },
   { href: "/profile", label: "Profile", icon: UserRound, mobile: false },
 ];
 
