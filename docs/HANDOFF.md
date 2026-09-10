@@ -33,6 +33,7 @@
 | 12C — Study Planner & Revision Workflow (`/study-plan`) | ✅ Done (same branch) |
 | 13 — Performance trends & academic progress (`/performance` “Progress over time”) | ✅ Done (same branch) |
 | 14 — Exam preparation workspace (`/exam-prep`) | ✅ Done (same branch) |
+| 15 — Exam simulation & advanced quiz experience (`/quiz?mode=exam`, `/quiz/exam/<id>`, `/quiz/result/<id>`) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -130,7 +131,9 @@
     decision). No `/quiz/[id]` route; `loadActiveQuiz` exists if one is added.
   - Errors cross as `QuizErrorCode` + safe message (`errors.ts`); the
     limit code is `limit_reached`.
-  - Tests: `npm run quiz:test` (24, offline, real migrations + scripted
+  - Phase 15 extracted the scorer into `scoring.ts` (`gradeAnswers`), shared by practice and exam
+    submissions; behaviour unchanged.
+  - Tests: `npm run quiz:test` (36, offline, real migrations + scripted
     provider). No live provider or browser testing was done in the sandbox.
 - **Ask AI (Phase 7)** — reference implementation for Phase 8 (quiz):
   - `src/features/answers/generate.ts` is the framework-free core
@@ -738,6 +741,89 @@
   semester-wide resources repeat on every subject view (by design, labelled "General"); no caching (each
   visit recomputes analytics + plan); "Elsewhere in subject" shows at most 6 items; no module-level
   "documents extracted" hint.
+
+
+### Phase 15 — Exam Simulation & Advanced Quiz Experience (decided)
+
+- **Existing quiz architecture discovered (inspection, unchanged unless noted)**: (1) creation =
+  `generateQuizForUser` (Zod config → subject-in-semester + module-in-subject checks →
+  `checkAiUsage` → AI `generateQuiz` → `createQuiz` → `recordAiUsage`); (2) question selection is the
+  AI output (no bank); (3) attempts = `quiz_attempts` rows; (4) answers jsonb
+  `[{question_index, selected_option, is_correct}]`; (5) scoring server-side in `submitQuizForUser`;
+  (6) usage charged once, after the quiz row is durable, on generation (not on submit); (7) completion
+  = `completed_at` set; practice creates+completes in one call; (8) no in-progress persistence for
+  practice; (9) refresh loses a practice attempt (documented Phase 8 decision); (10) no resume;
+  (11) no explicit abandon; (12) no randomisation; (13) order is fixed in `quiz_data`; (14) client
+  holds practice UI state, server owns score; (15) single subject + single module (`module_id NOT
+  NULL`, composite FK) — no "All Modules"; (16) results returned in-memory only; (17) Performance
+  (12A) reads `quiz_attempts` and counts questions only for `completed_at IS NOT NULL`.
+- **Exam architecture** (`src/features/quiz/{exam,exam-schemas,exam-next-steps,scoring}.ts`,
+  actions `startExamAction / saveExamAnswerAction / submitExamAction`): no new table, no migration.
+  An exam is a normal quiz row + ONE `quiz_attempts` row created at start with `completed_at NULL`
+  (the "IN_PROGRESS" state; `created_at` is the trusted start). Data layer additions in
+  `src/lib/data/quizzes.ts`: `getQuizAttempt`, `saveQuizAttemptProgress` and
+  `completeQuizAttemptOnce` (both `UPDATE … WHERE completed_at IS NULL`), `listInProgressAttempts`.
+  Existing RLS already allowed owners to update `score, answers, completed_at` on their own rows.
+- **Lifecycle**: start (generation + charge shared with practice → attempt row) → answers saved per
+  choice (`saveExamAnswerForUser`; rejected once completed/expired) → submit
+  (`submitExamForUser`: `gradeAnswers` + guarded completion; a second submission returns the stored
+  result with `alreadyCompleted: true`, never a second score) → result (`loadExamForUser` re-reads the
+  row; no writes, no attempt, no usage). No ABANDONED/EXPIRED state: an expired attempt is finalised
+  from saved progress the next time it is loaded/submitted (`autoSubmitted: true` once).
+- **Question persistence**: the set and order are whatever `quiz_data` holds — identical across
+  refresh, navigation and result. Active exam payloads strip `correctAnswer`/`explanation`.
+- **Scoring**: one algorithm (`scoring.ts`) for both modes; unanswered/invalid selections score 0 and
+  are reported as unanswered; `percentage` is `null` when there are no questions (UI shows "—").
+- **Timer**: server-trustworthy — deadline = `created_at + 90 s × question_count`
+  (`EXAM_SECONDS_PER_QUESTION`), grace 15 s for a late client submission. Client countdown is display
+  only and re-seeded from the server on every load, so refresh can't reset it. Past
+  deadline+grace the client's answers payload is ignored and saved progress is scored.
+- **Usage**: charged exactly once per exam by the existing generation path; refresh, resume, duplicate
+  submit and result reload perform no generation. The Phase 7/8 usage race (two concurrent
+  generations near the limit) is unchanged and still on the backlog.
+- **Routes**: `/quiz` (practice, unchanged) · `/quiz?mode=exam[&subject=&module=]` (exam config; the
+  page validates the subject against the user's semester before preselecting, unknown ids are
+  ignored; module ids are validated by the module list fetch and by the server on start) ·
+  `/quiz/exam/[attemptId]` (in progress; redirects to result when completed/expired) ·
+  `/quiz/result/[attemptId]` (redirects to the exam when still in progress). The resume banner on the
+  exam config lists unexpired in-progress attempts.
+- **Security**: RLS + owner check on every attempt read; other users/anon/forged ids → `not_found`
+  (no DB error text). Completed attempts are immutable via the app (guarded UPDATE). Cross-semester
+  subject and cross-subject module rejected by the shared Phase 8 validation before any AI call.
+- **Integration**: Performance/Study Plan consume completed exams through the existing
+  `quiz_attempts` semantics (no mode column needed — nothing in the product distinguishes modes for
+  analytics today). Result "What next?" reuses `classifyPerformance` thresholds
+  (`exam-next-steps.ts`) with CTAs → `/performance`, `/study-plan`, `/important-questions`,
+  `/student-corner?subject=`, another exam. Exam Prep practice card now offers "Take an exam"
+  (`examHref(subject, module)`) plus the unchanged "Practice quiz" link; the Phase 14 UI test was
+  updated for the new copy.
+- **Backlog item "practice attempt lost on refresh"**: NOT resolved — practice mode is untouched.
+  Exam mode is the persisted alternative.
+- **Tests**: `quiz:test` 36 (24 existing + 12 exam: scoring matrix, config counts, timer math, start/
+  charge-once/stability, answer persistence, submit/review/immutability/duplicate, expiry auto-submit,
+  resume list, security matrix incl. anon/forged/cross-user/direct UPDATE, performance completed vs
+  in-progress, practice regression); `quiz-ui:test` 10 (mode selector, runner, header, nav/review,
+  dialog, result, question review, next steps, flow with preselect/resume, exam-prep CTA).
+- **Manual verification NOT performed** (no browser in the sandbox; HTTP smoke against mock Supabase +
+  `next start` was run and then removed): (1) mode switch; (2) exam config preselection via URL;
+  (3) Start Exam → exam page; (4) countdown ticking + 5/1-minute announcements; (5) choosing an option
+  saves (network tab); (6) refresh restores answers and opens the first unanswered question;
+  (7) Previous/Next/number nav; (8) Review screen counts and jump-back; (9) "Submit exam?" dialog
+  focus, Escape, Continue reviewing; (10) submit → result; (11) back button after result → redirect;
+  (12) duplicate click on Submit; (13) timer hitting zero auto-submits; (14) expired attempt opened
+  later shows "Time ran out"; (15) result CTAs navigate; (16) Question review explanations;
+  (17) status badge matches /performance; (18) /performance counts the exam; (19) /study-plan
+  reflects it; (20) Exam Prep "Take an exam" preselects; (21) other user's URL → not found;
+  (22) forged id; (23) anon redirect; (24) beforeunload prompt; (25) 360px layout; (26) keyboard-only
+  run; (27) screen reader: question heading focus, nav labels, live counts; (28) network failure on
+  save shows rollback + message; (29) expired session on submit; (30) limit reached disables Start
+  Exam; (31) practice quiz still works end-to-end.
+- **Limitations / new backlog**: no "All Modules" exam (schema requires one module); counts stay 5/10;
+  fixed 90 s/question (not configurable); no ABANDONED state or cleanup of never-opened attempts
+  (they expire and count as `attempts` in analytics like any incomplete attempt); no
+  per-question timing; `beforeunload` prompt is a courtesy only (state is server-side); resume banner
+  lists at most 5; the config module list for a deep-linked module loads client-side (no SSR
+  preselection of the module option); no randomisation (backlog); usage race unchanged.
 
 ## Sandbox-specific notes
 

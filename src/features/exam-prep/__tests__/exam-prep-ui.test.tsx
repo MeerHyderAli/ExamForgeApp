@@ -285,10 +285,13 @@ describe("Exam prep UI (Phase 14)", () => {
       t.includes("use its filters to narrow to this selection"),
       "no pretence of module filtering",
     );
+    // Phase 15: exam CTA carries the validated selection; practice quiz stays a base link.
     assert.ok(
       h.includes('href="/quiz"') &&
-        t.includes("Take a quiz") &&
-        t.includes("choose Data Structures, Module 2"),
+        t.includes("Practice quiz") &&
+        h.includes(`href="/quiz?mode=exam&amp;subject=${DS}&amp;module=${DS_M2}"`) &&
+        t.includes("Take an exam") &&
+        t.includes("Data Structures, Module 2"),
     );
     assert.ok(!t.includes("Start Module 2 Quiz"));
     assert.ok(

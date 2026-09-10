@@ -19,7 +19,6 @@ import type {
   Module,
   Profile,
   Quiz,
-  QuizAttemptAnswer,
   QuizDifficulty,
   QuizQuestion,
   Subject,
@@ -27,6 +26,7 @@ import type {
 
 import { QUIZ_ERROR_MESSAGES, type QuizErrorCode } from "./errors";
 import { quizConfigSchema, quizSubmissionSchema } from "./schemas";
+import { gradeAnswers } from "./scoring";
 
 /**
  * Quiz core — framework-free (same split as Phase 7 `answers/generate.ts`).
@@ -234,16 +234,8 @@ export async function submitQuizForUser(ctx: Pick<QuizContext, "user" | "db">, r
     return fail("validation", undefined, "Your answers don't match this quiz. Please reload and try again.");
   }
 
-  // Authoritative scoring.
-  const graded: QuizAttemptAnswer[] = [];
-  let score = 0;
-  questions.forEach((q, i) => {
-    const selected = answers[i];
-    if (selected === null) return;
-    const isCorrect = selected === q.correctAnswer;
-    if (isCorrect) score++;
-    graded.push({ question_index: i, selected_option: selected, is_correct: isCorrect });
-  });
+  // Authoritative scoring (shared with exam mode — see scoring.ts).
+  const { score, graded } = gradeAnswers(questions, answers);
 
   let attemptId: string;
   let completedAt: string;
@@ -259,7 +251,7 @@ export async function submitQuizForUser(ctx: Pick<QuizContext, "user" | "db">, r
   return {
     ok: true,
     result: {
-      ...meta(quiz, subject, mod),
+      ...quizMeta(quiz, subject, mod),
       attemptId,
       score,
       total: questions.length,
@@ -281,7 +273,7 @@ export async function submitQuizForUser(ctx: Pick<QuizContext, "user" | "db">, r
 
 // ---------------------------------------------------------------------------
 
-function meta(quiz: Quiz, subject: Subject, mod: Module): QuizMeta {
+export function quizMeta(quiz: Quiz, subject: Subject, mod: Module): QuizMeta {
   return {
     id: quiz.id,
     difficulty: quiz.difficulty,
@@ -293,9 +285,9 @@ function meta(quiz: Quiz, subject: Subject, mod: Module): QuizMeta {
 }
 
 /** Strips correctAnswer / explanation / topic — the client must not get them mid-attempt. */
-function toActiveQuiz(quiz: Quiz, subject: Subject, mod: Module): ActiveQuiz {
+export function toActiveQuiz(quiz: Quiz, subject: Subject, mod: Module): ActiveQuiz {
   return {
-    ...meta(quiz, subject, mod),
+    ...quizMeta(quiz, subject, mod),
     questions: quiz.quiz_data.questions.map((q) => ({ question: q.question, options: q.options })),
   };
 }
@@ -310,7 +302,7 @@ function subjectBelongsToProfile(subject: Subject | null, profile: Profile): sub
   );
 }
 
-function fail(code: QuizErrorCode, fieldErrors?: Record<string, string>, message?: string) {
+export function fail(code: QuizErrorCode, fieldErrors?: Record<string, string>, message?: string) {
   return {
     ok: false as const,
     code,

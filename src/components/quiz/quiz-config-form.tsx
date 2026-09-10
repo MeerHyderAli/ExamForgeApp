@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { AlertCircle, ListChecks, Loader2 } from "lucide-react";
 
 import { NativeSelect } from "@/components/ask/native-select";
@@ -11,7 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { fetchModulesForSubject } from "@/features/answers/actions";
-import { generateQuizAction, type ActiveQuiz } from "@/features/quiz/actions";
+import { generateQuizAction, startExamAction, type ActiveQuiz } from "@/features/quiz/actions";
+import { EXAM_SECONDS_PER_QUESTION } from "@/features/quiz/exam-schemas";
 import { QUIZ_DIFFICULTIES, QUIZ_QUESTION_COUNTS } from "@/features/quiz/schemas";
 import type { AiUsageStatus } from "@/lib/ai";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,8 @@ export function QuizConfigForm({
   initialUsage,
   initial,
   onGenerated,
+  mode = "practice",
+  onExamStarted,
 }: {
   academic: AcademicProfile | null;
   subjects: Subject[];
@@ -45,12 +48,16 @@ export function QuizConfigForm({
   /** Previous settings (Generate another / Retry). */
   initial?: Partial<QuizSettings> & { modules?: Module[] };
   onGenerated: (quiz: ActiveQuiz, settings: QuizSettings, modules: Module[]) => void;
+  /** Phase 15: exam mode uses the same form; generation + usage charge are shared server-side. */
+  mode?: "practice" | "exam";
+  onExamStarted?: (attemptId: string) => void;
 }) {
+  const isExam = mode === "exam";
   const ids = { subject: useId(), module: useId(), difficulty: useId(), count: useId(), status: useId() };
   const [subjectId, setSubjectId] = useState(initial?.subjectId ?? "");
   const [moduleId, setModuleId] = useState(initial?.moduleId ?? "");
   const [modules, setModules] = useState<Module[]>(initial?.modules ?? []);
-  const [modulesLoading, setModulesLoading] = useState(false);
+  const [modulesLoading, setModulesLoading] = useState(!!initial?.subjectId && !initial?.modules);
   const [modulesError, setModulesError] = useState<string | null>(null);
   const [difficulty, setDifficulty] = useState<QuizDifficulty>(initial?.difficulty ?? "medium");
   const [questionCount, setQuestionCount] = useState<QuizQuestionCount>(initial?.questionCount ?? 5);
@@ -59,6 +66,21 @@ export function QuizConfigForm({
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
   const moduleReq = useRef(0);
+  const preloaded = useRef(false);
+  useEffect(() => {
+    // Deep link (`?subject=&module=`): load the module list once so the preselected module can render.
+    if (preloaded.current || !initial?.subjectId || initial.modules) return;
+    preloaded.current = true;
+    const reqId = ++moduleReq.current;
+    fetchModulesForSubject(initial.subjectId).then((r) => {
+      if (reqId !== moduleReq.current) return;
+      setModulesLoading(false);
+      if (r.ok) {
+        setModules(r.items);
+        if (initial.moduleId && !r.items.some((m) => m.id === initial.moduleId)) setModuleId("");
+      } else setModulesError(r.message);
+    });
+  }, [initial]);
 
   const selectSubject = (next: string) => {
     setSubjectId(next);
@@ -85,15 +107,31 @@ export function QuizConfigForm({
     inFlight.current = true;
     setError(null);
     startTransition(async () => {
+      const config = { subjectId, moduleId, difficulty, questionCount };
+      if (isExam) {
+        let r: Awaited<ReturnType<typeof startExamAction>>;
+        try {
+          r = await startExamAction(config);
+        } catch {
+          r = { ok: false, code: "unavailable", message: "Something went wrong on our side. Please try again." };
+        }
+        if (r.ok) {
+          onExamStarted?.(r.exam.attemptId); // keep pending state until the exam route renders
+          return;
+        }
+        inFlight.current = false;
+        setError(r.fieldErrors ? Object.values(r.fieldErrors).join(" ") : r.message);
+        return;
+      }
       let r: Awaited<ReturnType<typeof generateQuizAction>>;
       try {
-        r = await generateQuizAction({ subjectId, moduleId, difficulty, questionCount });
+        r = await generateQuizAction(config);
       } catch {
         r = { ok: false, code: "unavailable", message: "Something went wrong on our side. Please try again." };
       }
       inFlight.current = false;
       if (r.usage) setUsage(r.usage);
-      if (r.ok) onGenerated(r.quiz, { subjectId, moduleId, difficulty, questionCount }, modules);
+      if (r.ok) onGenerated(r.quiz, config, modules);
       else setError(r.fieldErrors ? Object.values(r.fieldErrors).join(" ") : r.message);
     });
   };
@@ -103,8 +141,12 @@ export function QuizConfigForm({
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Quiz settings</CardTitle>
-            <CardDescription>Choose how challenging and how long your quiz should be.</CardDescription>
+            <CardTitle className="text-base">{isExam ? "Exam settings" : "Quiz settings"}</CardTitle>
+            <CardDescription>
+              {isExam
+                ? `Timed: ${EXAM_SECONDS_PER_QUESTION} seconds per question. Your answers are saved as you go and scored when you submit.`
+                : "Choose how challenging and how long your quiz should be."}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <fieldset className="space-y-2" disabled={pending}>
@@ -147,7 +189,7 @@ export function QuizConfigForm({
                     value={String(n)}
                     selected={questionCount === n}
                     title={`${n} questions`}
-                    description={n === 5 ? "Quick check (~5 min)" : "Full practice (~10 min)"}
+                    description={isExam ? `${formatMinutes(n * EXAM_SECONDS_PER_QUESTION)} time limit` : n === 5 ? "Quick check (~5 min)" : "Full practice (~10 min)"}
                   />
                 ))}
               </RadioGroup>
@@ -156,7 +198,7 @@ export function QuizConfigForm({
             {error && (
               <Alert variant="destructive">
                 <AlertCircle aria-hidden />
-                <AlertTitle>Couldn&apos;t generate a quiz</AlertTitle>
+                <AlertTitle>{isExam ? "Couldn't start the exam" : "Couldn't generate a quiz"}</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
@@ -164,7 +206,7 @@ export function QuizConfigForm({
             <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
               <Button type="submit" size="lg" disabled={!canSubmit} className="w-full sm:w-auto" aria-describedby={ids.status}>
                 {pending ? <Loader2 className="animate-spin" aria-hidden /> : <ListChecks aria-hidden />}
-                {pending ? "Generating quiz..." : "Generate Quiz"}
+                {pending ? (isExam ? "Preparing exam..." : "Generating quiz...") : isExam ? "Start Exam" : "Generate Quiz"}
               </Button>
               <p id={ids.status} className="text-muted-foreground text-xs" aria-live="polite">
                 {limitReached
@@ -182,7 +224,7 @@ export function QuizConfigForm({
             <CardContent className="flex min-h-28 items-center gap-4 py-6">
               <Loader2 className="text-primary size-6 shrink-0 animate-spin" aria-hidden />
               <div>
-                <p className="font-medium">Generating your quiz...</p>
+                <p className="font-medium">{isExam ? "Preparing your exam..." : "Generating your quiz..."}</p>
                 <p className="text-muted-foreground mt-0.5 text-sm">Creating questions from your selected module...</p>
                 <p className="text-muted-foreground mt-0.5 text-xs">This usually takes a few seconds.</p>
               </div>
@@ -236,6 +278,11 @@ export function QuizConfigForm({
       </Card>
     </form>
   );
+}
+
+function formatMinutes(seconds: number): string {
+  const m = seconds / 60;
+  return Number.isInteger(m) ? `${m} min` : `${Math.floor(m)}½ min`;
 }
 
 function CardOption({ id, value, selected, title, description }: { id: string; value: string; selected: boolean; title: string; description: string }) {

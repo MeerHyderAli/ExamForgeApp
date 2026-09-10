@@ -4,6 +4,7 @@ import { ArrowRight, Bookmark, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  examHref,
   IMPORTANT_QUESTIONS_HREF,
   QUIZ_HREF,
 } from "@/features/exam-prep/links";
@@ -13,9 +14,9 @@ import type {
 } from "@/features/exam-prep/types";
 
 /**
- * D. Practice (quiz) + revision (saved answers). /quiz has no deep-link
- * parameters, so the button is labelled generically and the copy tells the
- * student to pick the subject/module on the quiz page.
+ * D. Practice (quiz) + revision (saved answers). The practice quiz link goes
+ * to the base route (no practice deep link); the exam link (Phase 15) carries
+ * the current subject/module, which /quiz validates before preselecting.
  */
 export function PreparationPractice({
   selection,
@@ -50,17 +51,22 @@ export function PreparationPractice({
               </h2>
               <p className="text-muted-foreground text-sm">
                 {pick
-                  ? `Open the quiz generator and choose ${pick} to test yourself.`
-                  : "Generate a quiz on any subject to measure where you stand."}
+                  ? `Take a timed exam on ${pick}, or open the quiz generator for an untimed practice run.`
+                  : "Take a timed exam or a practice quiz on any subject to measure where you stand."}
               </p>
             </div>
           </div>
-          <Button asChild className="mt-auto self-start">
-            <Link href={QUIZ_HREF}>
-              Take a quiz
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
+          <div className="mt-auto flex flex-wrap gap-2">
+            <Button asChild>
+              <Link href={examHref(selection.subject?.id, selection.module?.id)}>
+                Take an exam
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={QUIZ_HREF}>Practice quiz</Link>
+            </Button>
+          </div>
         </CardContent>
       </Card>
       <Card>
