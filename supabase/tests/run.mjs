@@ -921,6 +921,47 @@ await ok("archived → draft restore is allowed by the column-scoped update gran
 });
 await q("update public.profiles set role='student' where id=$1", [bob.id]);
 
+console.log("\nStudy progress (Phase 16)");
+const spSubject = (await q("select id from public.subjects where code = 'BCS303' limit 1"))[0];
+const spModule = (await q("select id from public.modules where subject_id=$1 order by number limit 1", [spSubject.id]))[0];
+const spOtherModule = (await q("select m.id from public.modules m join public.subjects s on s.id = m.subject_id where s.id <> $1 limit 1", [spSubject.id]))[0];
+const spKey = `PRACTICE_QUIZ:${spSubject.id}:${spModule.id}`;
+await ok("users insert and read their own study_progress rows only; anon sees nothing", async () => {
+  await asCommit(alice.id, async () => {
+    const r = await q("insert into public.study_progress (user_id, activity_type, task_type, task_key, subject_id, module_id) values ($1,'study_task','PRACTICE_QUIZ',$2,$3,$4) returning completed_on, completed_at", [alice.id, spKey, spSubject.id, spModule.id]);
+    assert(r.length === 1 && r[0].completed_on && r[0].completed_at, "server timestamps set");
+  });
+  await as(alice.id, async () => assert((await q("select count(*)::int c from public.study_progress"))[0].c === 1));
+  await as(bob.id, async () => assert((await q("select count(*)::int c from public.study_progress"))[0].c === 0, "bob sees none"));
+  await as(null, () => rejects("select count(*) from public.study_progress", /permission denied/));
+});
+await ok("same task on the same day is unique; next day is a new row (repeatable)", async () => {
+  await as(alice.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_type, task_key, subject_id, module_id) values ($1,'study_task','PRACTICE_QUIZ',$2,$3,$4)", /study_progress_once_per_day/, [alice.id, spKey, spSubject.id, spModule.id]));
+  await asCommit(alice.id, async () => {
+    const r = await q("insert into public.study_progress (user_id, activity_type, task_type, task_key, subject_id, module_id, completed_at, completed_on) values ($1,'study_task','PRACTICE_QUIZ',$2,$3,$4, now() - interval '1 day', (now() - interval '1 day')::date) returning id", [alice.id, spKey, spSubject.id, spModule.id]);
+    assert(r.length === 1);
+  });
+  await as(alice.id, async () => assert((await q("select count(*)::int c from public.study_progress where task_key=$1", [spKey]))[0].c === 2));
+});
+await ok("study_progress rejects other users, bad types/keys, cross-subject modules and updates", async () => {
+  await as(bob.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_key) values ($1,'study_task','REVIEW_SAVED_ANSWERS:-:-')", /row-level security/, [alice.id]));
+  await as(alice.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_key) values ($1,'page_view','REVIEW_SAVED_ANSWERS:-:-')", /study_progress_activity_type_valid/, [alice.id]));
+  await as(alice.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_type, task_key) values ($1,'study_task','MASTER_EVERYTHING','REVIEW_SAVED_ANSWERS:-:-')", /study_progress_task_type_valid/, [alice.id]));
+  await as(alice.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_key) values ($1,'study_task','junk')", /study_progress_task_key_format/, [alice.id]));
+  await as(alice.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_key, subject_id, module_id) values ($1,'study_task',$2,$3,$4)", /study_progress_module_matches_subject/, [alice.id, `REVIEW_MODULE:${spSubject.id}:${spOtherModule.id}`, spSubject.id, spOtherModule.id]));
+  await as(alice.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_key, module_id) values ($1,'study_task',$2,$3)", /study_progress_module_requires_subject|study_progress_module_matches_subject/, [alice.id, `REVIEW_MODULE:-:${spModule.id}`, spModule.id]));
+  await as(alice.id, () => rejects("insert into public.study_progress (user_id, activity_type, task_key, subject_id) values ($1,'study_task',$2,'00000000-0000-4000-8000-000000000099')", /foreign key/, [alice.id, "REVIEW_MODULE:00000000-0000-4000-8000-000000000099:-"]));
+  await as(alice.id, () => rejects("update public.study_progress set completed_at = now() where user_id=$1", /permission denied/, [alice.id]));
+});
+await ok("users can delete (undo) only their own study_progress rows", async () => {
+  await as(bob.id, async () => assert((await q("delete from public.study_progress where user_id=$1 returning id", [alice.id])).length === 0));
+  await asCommit(alice.id, async () => {
+    const r = await q("delete from public.study_progress where task_key=$1 and completed_on = (now() at time zone 'utc')::date returning id", [spKey]);
+    assert(r.length === 1, "today's row removed");
+  });
+  assert((await q("select count(*)::int c from public.study_progress where user_id=$1", [alice.id]))[0].c === 1, "yesterday's history kept");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.close();
 process.exit(failed ? 1 : 0);

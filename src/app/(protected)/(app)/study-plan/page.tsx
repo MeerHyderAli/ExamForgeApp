@@ -5,7 +5,7 @@ import { StudyPlanHeader } from "@/components/study-planner/study-plan-header";
 import { StudyPlanView } from "@/components/study-planner/study-plan-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireOnboardedUser } from "@/features/profile/guards";
-import { getMyStudyPlan } from "@/features/study-planner/core";
+import { getMyStudyPlanWithProgress } from "@/features/study-progress/core";
 import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,7 +17,8 @@ export const metadata: Metadata = {
  * /study-plan — deterministic study priorities and revision workflow
  * (Phase 12C). Server page → requireOnboardedUser() → planner core (Phase
  * 12A analytics + published questions/resources, all profile-scoped) →
- * StudyPlan DTO → presentational sections. No URL input.
+ * StudyPlan DTO → Phase 16 overlay of today's persisted task completions →
+ * presentational sections. No URL input.
  */
 export default async function StudyPlanPage() {
   const { user, profile } = await requireOnboardedUser();
@@ -27,14 +28,14 @@ export default async function StudyPlanPage() {
     getProfileWithAcademics(db, user.id)
       .then((p) => p?.academic ?? null)
       .catch(() => null),
-    getMyStudyPlan({ db, user: { id: user.id }, profile }),
+    getMyStudyPlanWithProgress({ db, user: { id: user.id }, profile }),
   ]);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
       <StudyPlanHeader academic={academic} />
       {result.ok ? (
-        <StudyPlanView plan={result.plan} degraded={result.degraded} />
+        <StudyPlanView plan={result.value.plan} degraded={result.value.degraded} completedTaskIds={result.value.completedTaskIds} allDoneFallback={result.value.allDoneFallback} />
       ) : (
         <Alert variant="destructive">
           <AlertCircle aria-hidden />

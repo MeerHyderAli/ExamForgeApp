@@ -290,6 +290,67 @@ export type Database = {
           },
         ];
       };
+      study_progress: {
+        Row: {
+          id: string;
+          user_id: string;
+          activity_type: string;
+          task_type: string | null;
+          task_key: string;
+          subject_id: string | null;
+          module_id: string | null;
+          completed_at: string;
+          completed_on: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          activity_type: string;
+          task_type?: string | null;
+          task_key: string;
+          subject_id?: string | null;
+          module_id?: string | null;
+          completed_at?: string;
+          completed_on?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          activity_type?: string;
+          task_type?: string | null;
+          task_key?: string;
+          subject_id?: string | null;
+          module_id?: string | null;
+          completed_at?: string;
+          completed_on?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "study_progress_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "study_progress_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "study_progress_module_id_fkey";
+            columns: ["module_id"];
+            isOneToOne: false;
+            referencedRelation: "modules";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       generated_answers: {
         Row: {
           id: string;

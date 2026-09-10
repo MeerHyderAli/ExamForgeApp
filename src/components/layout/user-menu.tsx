@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpenCheck, ClipboardList, LineChart, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { BookOpenCheck, ClipboardList, History, LineChart, LogOut, ShieldCheck, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -72,6 +72,12 @@ export function UserMenu({ name, email, isAdmin = false }: { name: string | null
           <Link href="/exam-prep">
             <BookOpenCheck />
             Exam Prep
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/progress">
+            <History />
+            Progress
           </Link>
         </DropdownMenuItem>
         {isAdmin && (

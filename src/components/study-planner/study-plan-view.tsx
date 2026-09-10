@@ -15,7 +15,18 @@ import { StudyPlanTasks } from "./study-plan-tasks";
  *  no_tasks    → fallback card + quick revision
  *  otherwise   → summary → start here → plan → quick revision
  */
-export function StudyPlanView({ plan, degraded }: { plan: StudyPlan; degraded: boolean }) {
+export function StudyPlanView({
+  plan,
+  degraded,
+  completedTaskIds = [],
+  allDoneFallback = null,
+}: {
+  plan: StudyPlan;
+  degraded: boolean;
+  /** Phase 16: task ids completed today (persisted). */
+  completedTaskIds?: readonly string[];
+  allDoneFallback?: { title: string; href: string; cta: string } | null;
+}) {
   if (plan.summary.state === "no_activity") {
     return (
       <>
@@ -30,11 +41,11 @@ export function StudyPlanView({ plan, degraded }: { plan: StudyPlan; degraded: b
       {degraded ? (
         <Alert>
           <AlertCircle aria-hidden />
-          <AlertDescription>Some study resources or important questions couldn&apos;t be loaded, so tasks that depend on them are left out of this plan.</AlertDescription>
+          <AlertDescription>Some study resources, important questions or saved progress couldn&apos;t be loaded, so parts of this plan may be incomplete.</AlertDescription>
         </Alert>
       ) : null}
       <StudyPlanSummaryCard summary={plan.summary} />
-      {plan.summary.state === "no_tasks" ? <StudyPlanNoTasks /> : <StudyPlanTasks tasks={plan.tasks} />}
+      {plan.summary.state === "no_tasks" ? <StudyPlanNoTasks /> : <StudyPlanTasks tasks={plan.tasks} initialCompleted={completedTaskIds} allDoneFallback={allDoneFallback} />}
       <QuickRevision items={plan.quickRevision} />
       <ExamPrepLinkCard title="Prefer to work subject by subject?" description="The exam prep workspace connects questions, material, quizzes and review for one subject or module." cta="Open Exam Prep" />
     </>

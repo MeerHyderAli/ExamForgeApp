@@ -3,9 +3,12 @@ import { AlertCircle } from "lucide-react";
 
 import { ExamPrepHeader } from "@/components/exam-prep/exam-prep-header";
 import { ExamPrepView } from "@/components/exam-prep/exam-prep-view";
+import { PreparationRecentProgress } from "@/components/exam-prep/preparation-recent-progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getExamPrepWorkspace } from "@/features/exam-prep/core";
 import { requireOnboardedUser } from "@/features/profile/guards";
+import { EXAM_PREP_RECENT_LIMIT } from "@/features/study-progress/constants";
+import { getRecentProgressSummary } from "@/features/study-progress/core";
 import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -30,12 +33,20 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
       .catch(() => null),
     getExamPrepWorkspace({ db, user: { id: user.id }, profile }, params),
   ]);
+  // Phase 16: concise recent-progress card, scoped to the validated subject selection.
+  const selectedSubject = result.ok ? result.workspace.selection.subject : null;
+  const recent = result.ok && result.workspace.subjects.length > 0
+    ? await getRecentProgressSummary({ db, user: { id: user.id }, profile }, { subjectId: selectedSubject?.id ?? null, limit: EXAM_PREP_RECENT_LIMIT }).catch(() => null)
+    : null;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
       <ExamPrepHeader academic={academic} />
       {result.ok ? (
-        <ExamPrepView workspace={result.workspace} />
+        <>
+          <ExamPrepView workspace={result.workspace} />
+          {recent ? <PreparationRecentProgress summary={recent} subjectName={selectedSubject?.name ?? null} now={new Date()} /> : null}
+        </>
       ) : (
         <Alert variant="destructive">
           <AlertCircle aria-hidden />

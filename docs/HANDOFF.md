@@ -34,6 +34,7 @@
 | 13 — Performance trends & academic progress (`/performance` “Progress over time”) | ✅ Done (same branch) |
 | 14 — Exam preparation workspace (`/exam-prep`) | ✅ Done (same branch) |
 | 15 — Exam simulation & advanced quiz experience (`/quiz?mode=exam`, `/quiz/exam/<id>`, `/quiz/result/<id>`) | ✅ Done (same branch) |
+| 16 — Persistent study progress & revision history (`/progress`, planner completion persistence) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -593,8 +594,8 @@
   scroll, (9) desktop layout, (10) keyboard: tab order, focus rings, Mark done toggles with Space/Enter,
   (11) screen reader: headings, priority labels, status announcement, (12) two students in different
   semesters see only their scope, (13) every CTA lands on the intended route.
-- **New backlog / limitations**: completion state is per-visit only (persisting it would need a table —
-  deliberately deferred); REVIEW_MODULE links to `/important-questions` without module pre-selection (same
+- **New backlog / limitations**: ~~completion state is per-visit only~~ (**resolved in Phase 16** —
+  persisted in `study_progress`, see below); REVIEW_MODULE links to `/important-questions` without module pre-selection (same
   deep-link limitation as 12B); planner resources count semester-wide documents for every subject; the
   "stale" rule uses module `lastActivityAt` which includes generated answers, not just quizzes; the
   `summary.byPriority` counts are computed but not yet displayed; no caching (recomputed per request,
@@ -824,6 +825,123 @@
   per-question timing; `beforeunload` prompt is a courtesy only (state is server-side); resume banner
   lists at most 5; the config module list for a deep-linked module loads client-side (no SSR
   preselection of the module option); no randomisation (backlog); usage race unchanged.
+
+### Phase 16 — Persistent Study Progress & Revision History (decided)
+
+- **Inspection answers (existing activity table reuse)**: (1) no existing table records study
+  activity — Phase 12A/13 "activity" is *derived* at read time from `quiz_attempts`,
+  `generated_answers`, `saved_answers`; (2) those tables are canonical for scores/answers and were not
+  extended; (3) `quiz_attempts.completed_at IS NOT NULL` is the only definition of a completed
+  quiz/exam; (4) planner tasks are regenerated per request with deterministic ids
+  `${type}:${subjectId|-}:${moduleId|-}` and had no persistence; (5) Important Questions and
+  documents have no per-student state; (6) `ai_usage` is quota accounting, not learning; (7) RLS
+  convention = owner policies on `auth.uid() = user_id` + explicit grants; (8) there is no "review"
+  action for resources/IQ in the product, so none is recorded (no page-view tracking anywhere);
+  (9) `formatDate`/`formatRelative` (en-IN) are the only date formatters; (10) migration tests run
+  against a real Postgres (`supabase/tests/run.mjs`) — decision: **one new table for explicit
+  study-task completions only**; everything else in history is assembled from canonical tables.
+- **Schema** — `supabase/migrations/20260910000001_study_progress.sql`: `public.study_progress`
+  (`id`, `user_id → profiles ON DELETE CASCADE`, `activity_type` CHECK `'study_task'` only,
+  `task_type` CHECK ∈ the five planner types, `task_key` CHECK `^[A-Z_]+:(uuid|-):(uuid|-)$`,
+  `subject_id → subjects`, `module_id` + composite FK `(module_id, subject_id) → modules(id, subject_id)`
+  (a module must belong to the stated subject), `completed_at timestamptz default now()`,
+  `completed_on date default (now() at time zone 'utc')::date`, `created_at`;
+  `UNIQUE (user_id, task_key, completed_on)`; index `(user_id, completed_at desc)`. Grants:
+  `SELECT, INSERT, DELETE` to `authenticated` only (**no UPDATE** — rows are immutable facts; undo is a
+  DELETE of today's row), nothing to `anon`; policies: own-row SELECT / INSERT (`with check
+  auth.uid() = user_id`) / DELETE. No admin policy. The spec's generic
+  `RESOURCE_REVIEW / IMPORTANT_QUESTION_REVIEW / ANSWER_REVIEW / QUIZ_COMPLETED` types are **not**
+  stored: quiz/exam completions are read from `quiz_attempts` at render time (attempt id is the
+  reference, score/total are the canonical columns, never copied), and no explicit "Mark as
+  reviewed" action exists yet (backlog) — adding one later means widening the `activity_type`
+  CHECK, not a redesign.
+- **Task definition vs completion instance**: a task *definition* is the planner's deterministic id;
+  a *completion* is one `study_progress` row keyed by `(user, task_key, UTC day)`. The same task can be
+  completed again on a later day (repeatable; history keeps every instance); the same day it is
+  idempotent (`23505` → `alreadyDone: true`, no second row — covers refresh/double-click/retry).
+  Server timestamps are authoritative (client sends only the task id).
+- **Completion API** (`src/features/study-progress/{core,actions}.ts`, data layer
+  `src/lib/data/study-progress.ts`): `completeStudyTaskForUser(ctx, taskId)` → Zod-validates the id
+  shape, **regenerates the plan server-side** and requires the id to be in it (this is the
+  authorisation: plan tasks only reference subjects/modules in the user's semester and resources that
+  exist), then inserts. Codes: `validation` (bad shape), `not_in_plan` (forged/foreign/cross-semester/
+  stale), `unavailable` (plan degraded or DB error). `uncompleteStudyTaskForUser` deletes today's row.
+  Server actions `completeStudyTaskAction` / `uncompleteStudyTaskAction` require an onboarded user;
+  anon gets a generic failure. The deterministic id is convenient, not a security boundary — DB
+  CHECK/FK constraints back the server validation.
+- **Planner integration**: `getMyStudyPlanWithProgress(ctx)` layers today's completed keys over the
+  unchanged `generateStudyPlan()` → `{ plan, degraded, completedTaskIds, startHere, allDoneFallback }`.
+  Start Here = first task not completed today; when every task is done, `allDoneFallback` is the
+  first Quick Revision item (existing deterministic list). Completed tasks stay visible (marked
+  "Done", never hidden); tasks that disappear on regeneration simply stop matching — the history row
+  stays. `StudyPlanTasks` is still the only client component: optimistic toggle, revert + inline
+  error + retry on failure, `useTransition`, `aria-pressed`, live status "N of M done today · saved
+  to your progress".
+- **History** (`history.ts`): `buildHistoryItems` merges completed `quiz_attempts` (joined to
+  `quizzes` in memory for subject/module; skips in-progress and orphaned attempts) with
+  `study_progress` rows, newest first, grouped by **IST calendar day** (`Asia/Kolkata`, matching the
+  en-IN formatters) with Today/Yesterday labels. Quiz vs exam kind is a **heuristic** (no mode
+  column): `completed_at − created_at ≥ 2 s` ⇒ exam (practice creates+completes in one call). Item
+  hrefs: attempts → `/quiz/result/<id>`; tasks → the planner's own CTA route.
+- **Overview** (`getMyStudyProgress(ctx, window)`): totals (tasks / quizzes / exams completed —
+  all-time, from all rows), `modulesWithRecentActivity` (30 d), per-subject `modulesWithActivity /
+  moduleCount`, `tasksCompleted`, `quizzesCompleted`, `lastActivityAt`, `lastAccuracy` (latest
+  completed attempt's percentage; no "mastered"/auto module completion), `continueStudying` priority:
+  unexpired in-progress exam → planner Start Here → all-done Quick Revision → most recent subject
+  (`/exam-prep?subject=&module=`) → `null` ("Nothing to resume yet" → `/study-plan`). Every link is a
+  real route; nothing fakes resume position.
+- **Retention / limits**: `RECENT_WINDOW_DAYS = 30` (`?range=recent`, default) or `?range=all`; at most
+  `HISTORY_ITEM_LIMIT = 100` items are rendered (per source query limit 100, merged then sliced;
+  `truncated` shows "Showing the most recent 100 activities"). No pagination, no deletion of history
+  (only same-day undo). Exam Prep card shows `EXAM_PREP_RECENT_LIMIT = 3` items for the selected
+  subject.
+- **Performance isolation**: `src/lib/data/performance.ts` and `src/features/performance/*` do not
+  read `study_progress` (asserted by test); completing/undoing tasks changes nothing on
+  `/performance` (smoke-verified: HTML identical before/after toggles). Study progress ≠ academic
+  performance — copy says "Completed", never "Mastered".
+- **Routes / navigation**: `/progress` (server component; `requireOnboardedUser`; added to
+  `PROTECTED_PREFIXES` in `src/proxy.ts`; `/study-history` was not created). Desktop nav "Progress"
+  (`mobile: false` — the mobile bar stays at six items), user menu, dashboard quick action. Exam Prep
+  gets `PreparationRecentProgress` ("Recent progress in <subject>": last 3 items, continue CTA, link
+  to `/progress`). Study Plan page now calls `getMyStudyPlanWithProgress`.
+- **Tests**: `db:test` 85 (+4 real-migration: own insert/select + bob sees none + anon denied; same-
+  day unique vs next-day repeat; other user / bad activity_type / bad task_type / bad key / cross-
+  subject module / module without subject / invalid FK / UPDATE denied; delete own only);
+  `study-progress:test` 10 (attempt kind, history builder, IST grouping, fresh student, complete/
+  idempotent/Start Here/reload/undo, all-done fallback, invalid/forged/foreign/cross-semester ids,
+  quiz+exam in history with canonical scores and in-progress exam as continue, window/limit,
+  cross-user + forged ctx + anon); `study-progress-ui:test` 7 (full page, empty/degraded/truncated,
+  continue variants, subject list, exam-prep card, route/nav/proxy/mobile-count, performance
+  isolation); `study-planner-ui:test` 9 (updated: persisted completion, Start Here advance, all-done
+  fallback, action wiring). Total across suites: 85 + 511 feature tests.
+- **Manual verification NOT performed** (no browser; HTTP smoke against mock Supabase + `next start`
+  was run for the lifecycle and removed): (1) anon `/progress` → login redirect [smoke ✓];
+  (2) fresh user empty state + "Nothing to resume yet" [smoke ✓]; (3) Mark done persists across
+  reload [smoke ✓]; (4) double-click Mark done creates one row [smoke ✓ via duplicate action];
+  (5) Mark not done removes today's row [smoke ✓]; (6) Start Here advances after completion
+  [smoke ✓]; (7) all tasks done → Quick Revision fallback [test ✓, not visually]; (8) completed exam
+  appears under Today with `score/total` equal to result page [smoke ✓]; (9) practice quiz appears as
+  "Completed quiz" [test ✓]; (10) in-progress exam is offered as "Resume exam" and not listed
+  [test ✓]; (11) Yesterday grouping at IST midnight [unit ✓]; (12) `?range=all` shows old rows
+  [smoke ✓]; (13) 100-item truncation note [UI test ✓ only]; (14) other user's rows never visible
+  [smoke ✓ + RLS test]; (15) `/performance` unchanged after toggles [smoke ✓]; (16) Exam Prep card
+  scoped to the subject [smoke ✓]; (17) dashboard quick action + user menu links [smoke ✓ /
+  source ✓]; (18) mobile bar still 6 items [test ✓]; (19) optimistic revert + error + retry on
+  network failure [NOT verified — no browser]; (20) keyboard-only toggle and `aria-pressed` [not
+  verified]; (21) screen-reader live status [not verified]; (22) 360 px layout of day groups [not
+  verified]; (23) page load with 100+ items [not verified]; (24) task id forged in devtools →
+  "not in plan" message [smoke ✓ returns code; UI copy not seen]; (25) expired session on Mark done
+  → generic error [not verified].
+- **Limitations / new backlog**: no "Mark as reviewed" for resources/important questions/answers
+  (would extend `activity_type`); idempotency day boundary is UTC while display grouping is IST
+  (a completion at 02:00 IST can be undone until 05:30 IST — documented, not a correctness bug);
+  no pagination beyond the 100-item cap; no per-module drill-down page; exam-vs-quiz kind is a
+  heuristic; streaks/weekly goals not included; history is not exportable; `subject_id`/`module_id` FKs are
+  `ON DELETE RESTRICT`, so a subject/module with student history cannot be deleted (catalogue
+  deletion is not a product feature today; profile deletion cascades);
+  timeline still recomputes per request (no caching); Phase 7 quota persistence, usage race, `/quiz`
+  and `/important-questions` deep-links, practice-attempt-on-refresh, CI, and the earlier UI-polish
+  items remain open.
 
 ## Sandbox-specific notes
 

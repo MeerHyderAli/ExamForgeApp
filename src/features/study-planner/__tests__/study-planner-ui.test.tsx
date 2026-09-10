@@ -53,7 +53,7 @@ describe("Study plan UI (Phase 12C)", () => {
   it("route: server page, requires onboarded user, no URL input; protected in proxy; loading/error present", async () => {
     const page = await readFile("src/app/(protected)/(app)/study-plan/page.tsx", "utf8");
     assert.match(page, /requireOnboardedUser\(\)/);
-    assert.match(page, /getMyStudyPlan\(\{ db, user: \{ id: user\.id \}, profile \}\)/);
+    assert.match(page, /getMyStudyPlanWithProgress\(\{ db, user: \{ id: user\.id \}, profile \}\)/, "Phase 16 overlay wraps the planner");
     assert.doesNotMatch(page, /searchParams|"use client"/);
     assert.match(await readFile("src/proxy.ts", "utf8"), /"\/study-plan",/);
     const err = await readFile("src/app/(protected)/(app)/study-plan/error.tsx", "utf8");
@@ -84,14 +84,23 @@ describe("Study plan UI (Phase 12C)", () => {
     assert.ok(h.includes('href="/answers?saved=true"'));
     assert.equal((h.match(/aria-pressed="false"/g) ?? []).length, 4);
     assert.match(h, /<button[^>]*type="button"[^>]*aria-pressed="false"/);
-    assert.ok(h.includes("0 of 4 done · progress resets when you leave this page"));
+    assert.ok(h.includes("0 of 4 done today · saved to your progress"));
     assert.ok(h.includes('role="status"') && h.includes('aria-live="polite"'));
   });
 
-  it("completion is UI-only: component holds no persistence and writes nothing", async () => {
+  it("Phase 16: persisted completion — initial done ids render as done, Start Here advances, all-done fallback", async () => {
+    const h = html(<StudyPlanTasks tasks={TASKS} initialCompleted={[TASKS[0].id]} />);
+    assert.ok(h.includes(`data-start-here="${TASKS[1].id}"`), "Start Here skips the persisted completion");
+    assert.equal((h.match(/aria-pressed="true"/g) ?? []).length, 1);
+    assert.ok(h.includes("1 of 4 done today"));
+    assert.match(text(h), /Mark not done/);
+    const all = html(<StudyPlanTasks tasks={TASKS} initialCompleted={TASKS.map((t) => t.id)} allDoneFallback={{ title: "Take a quiz", href: "/quiz", cta: "Practice now" }} />);
+    assert.ok(all.includes('data-start-here="all-done"'));
+    assert.match(text(all), /All tasks in today(&#x27;|')s plan are done/);
+    assert.ok(all.includes('href="/quiz"'));
     const src = await readFile("src/components/study-planner/study-plan-tasks.tsx", "utf8");
-    assert.match(src, /useState/);
-    assert.doesNotMatch(src, /supabase|fetch\(|localStorage|sessionStorage|cookie|action\(/i);
+    assert.match(src, /completeStudyTaskAction/, "completion goes through the server action");
+    assert.doesNotMatch(src, /localStorage|sessionStorage|supabase/i, "no client-side source of truth");
   });
 
   it("Quick revision renders only the provided items with the right routes", () => {

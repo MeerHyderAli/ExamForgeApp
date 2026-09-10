@@ -250,6 +250,13 @@ admin's request (bounded by `AI_REQUEST_TIMEOUT_MS`; on Vercel Hobby keep it
 under 60 s). Generated questions are always saved as **drafts** and must be
 published by an admin from `/admin/important-questions`.
 
+### 2A.1d Study progress (Phase 16)
+Apply `supabase/migrations/20260910000001_study_progress.sql` after all earlier
+migrations. It creates `public.study_progress` (explicit study-plan task
+completions only; quiz/exam history is read from `quiz_attempts`), with
+owner-only SELECT/INSERT/DELETE policies, no UPDATE grant, nothing for `anon`
+and no admin access. No new environment variables.
+
 ### 2A.1c Document deletion (Phase 11D)
 Apply `supabase/migrations/20260909000002_document_deletion.sql` (one grant +
 one admin-only DELETE policy). Deleting a document removes its row and
@@ -362,7 +369,7 @@ startup only.
 npx tsc --noEmit     # 0 errors
 npm run lint         # 0 problems
 npm run build        # succeeds
-npm run db:test      # 68 passed (offline; proves the migration files)
+npm run db:test      # 85 passed (offline; proves the migration files)
 npm run ai:test      # 40 passed (offline; AI chain / prompts / schemas)
 npm run ask:test     # 24 passed (offline; Ask AI core against real migrations)
 npm run quiz:test    # 36 passed (offline; quiz generation/scoring/RLS + exam lifecycle against real migrations)
@@ -374,6 +381,8 @@ npm run student-corner:test # 26 passed (offline; student scoping, safe columns,
 npm run performance:test    # 69 passed (offline; analytics metrics/status/recommendations, Phase 13 trends + RLS-scoped data tests)
 npm run exam-prep:test      # 23 passed (offline; workspace assembly, URL validation, next-step order + real-migration scope tests)
 npm run exam-prep-ui:test   # 8 passed (offline; /exam-prep components server-rendered against DTO fixtures)
+npm run study-progress:test    # 10 passed (offline; Phase 16 completion lifecycle, history, security against real migrations)
+npm run study-progress-ui:test # 7 passed (offline; /progress components + exam-prep card against DTO fixtures)
 npm run performance-ui:test # 36 passed (offline; /performance + progress-over-time components server-rendered against DTO fixtures + one real-migration run)
 npm run study-planner:test  # 25 passed (offline; priorities, task generation, ordering, states, links + real-migration scope tests)
 npm run study-planner-ui:test # 9 passed (offline; /study-plan components rendered against StudyPlan fixtures)
