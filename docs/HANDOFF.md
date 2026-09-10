@@ -37,6 +37,7 @@
 | 16 — Persistent study progress & revision history (`/progress`, planner completion persistence) | ✅ Done (same branch) |
 | 17 — Contextual deep linking & scoped navigation (`?subject=&module=` across quiz/IQ/answers/student-corner/study-plan/exam-prep; performance/progress deep-links) | ✅ Done (same branch) |
 | 18 — Long-term performance history (`/performance?trend=90`, weekly buckets, sample-size hints, subject → module progression, date-bounded history) | ✅ Done (same branch) |
+| 19 — Exam readiness system (`/readiness`, derived NOT_STARTED/INSUFFICIENT_DATA/NEEDS_REVISION/BUILDING/ALMOST_READY/READY per subject, next-action guidance) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -1088,6 +1089,84 @@
   planner stale-activity semantics, semester-wide resource counting, progress pagination, quiz/exam kind
   heuristic, streaks/export, mark-as-reviewed, All-Modules quiz, randomisation, ABANDONED cleanup). Weekly
   buckets are 7×24 h blocks ending at `now`, not calendar weeks; `whatChanged` remains English-only.
+
+### Phase 19 — Exam Readiness System (decided)
+
+- **Status**: done. One new protected page (`/readiness`), no migration, no table/column, no dependency,
+  no caching, no persistence of readiness, no new analytics engine. Readiness is a **derived decision
+  layer** over the Phase 12A/13/18 performance DTOs: `getExamReadiness()` calls the existing
+  `getStudentPerformanceAnalytics()` (same 5 bulk reads, 5000-row cap, current-semester scope) and
+  `getStudentPerformanceTrend(30)`, then runs pure functions. Nothing re-aggregates attempts.
+- **Files**: `src/features/readiness/{constants,types,core}.ts` (pure: `classifyReadiness`,
+  `computeSubjectReadiness`, `computeReadinessOverview`, `computeExamReadiness`; I/O only in
+  `getExamReadiness`), `src/components/readiness/*` (`ReadinessView`, `SubjectReadinessCard`,
+  `ReadinessStatusBadge`, `ReadinessLinkCard`, header), `src/app/(protected)/(app)/readiness/{page,error,loading}.tsx`.
+  `academic-context.ts` gained the `/readiness` context route + `readinessHref()`; `proxy.ts` protects the path.
+- **Evidence rule** (unchanged from Performance): only `quiz_attempts` with `completed_at IS NOT NULL` and
+  `total_questions > 0`, score clamped to `[0,total]`; practice and exam attempts count once each;
+  in-progress attempts, future-dated rows, page views, `study_progress` completions and planner tasks are
+  never performance evidence (study progress is not read at all by readiness). Accuracy = Σcorrect/Σquestions.
+- **States & decision order** (risk first; `classifyReadiness` in `core.ts`):
+  1. 0 completed attempts → `NOT_STARTED`;
+  2. < `READINESS_MIN_QUESTIONS` (=`MINIMUM_QUESTIONS_FOR_CLASSIFICATION`, 5) completed questions → `INSUFFICIENT_DATA`;
+  3. any module `needs_improvement`, or the subject itself `needs_improvement` (< `PERFORMANCE_AVERAGE_THRESHOLD`, 50 %) → `NEEDS_REVISION`;
+  4. accuracy ≥ `PERFORMANCE_STRONG_THRESHOLD` (75 %) and coverage < 100 % → `ALMOST_READY`;
+  5. accuracy ≥ 75 %, coverage 100 %, but the 30-day trend is `declining` (Phase 13 semantics: current 30-day period
+     vs previous 30-day period, Δ ≤ −`TREND_DELTA_THRESHOLD` = −5 pp, both periods with ≥ 5 questions) → `ALMOST_READY`
+     (a declining trend **never** produces `NEEDS_REVISION` on its own — weak modules are already caught in step 3);
+  6. accuracy ≥ 75 %, coverage 100 %, no weak module, not declining → `READY`;
+  7. otherwise (accuracy 50–74.9 %, no weak module) → `BUILDING`.
+  Documented example: 50 questions, 60 % accuracy, 5/5 modules with every module `average` → **BUILDING**
+  (a subject in that band is `NEEDS_REVISION` only if at least one module falls below 50 %). Thresholds live in
+  `constants.ts` and are re-exports of the Performance constants; only `READINESS_MIN_COVERAGE_PERCENT = 100` is new.
+- **Coverage** = modules of the subject with ≥ 1 completed attempt ÷ current-semester modules of that subject;
+  unattempted modules are `not_attempted` (derived from `completedAttempts === 0`), shown separately and
+  never counted as weak. Module statuses otherwise are Performance's `strong/average/needs_improvement/insufficient_data`.
+- **Recency**: only the 30-day window is consulted (`READINESS_TREND_WINDOW`), via the existing
+  `computePerformanceTrend`; no 180-day/history calculation. `recentAccuracy`/`recentDelta` are exposed
+  on the DTO and shown as "Last 30 days: … (rising/stable/declining, ±N pp)"; hidden when `insufficient_data`.
+- **DTO** (`SubjectReadiness`): id/name/code, `status`, `accuracy` (null when no questions), `completedAttempts`,
+  `questionsAnswered`, `moduleCount`, `modulesAttempted`, `moduleCoveragePercent`, strong/weak/unattempted/
+  insufficient counts, `recentAccuracy`, `recentDelta`, `recentTrend`, `modules[]`, `criticalModules`,
+  `focusModules`, `nextStep {primary, secondary[]}`, `explanation`. `ExamReadiness` carries `overview`
+  (counts per state — sum equals `subjectCount`), `selection`, and `complete` (false when the Performance
+  source was truncated or the trend was unavailable; UI then shows a "partial data / trend checks skipped" note
+  and never claims a full analysis). No readiness percentage and no pass-probability language anywhere.
+- **Next action priority**: P1 weak module → `Practice Module N — Name` (quiz) + study plan + exam prep;
+  P2 unattempted module → `Start Module N`; P3 insufficient-data module → practice it; P4 important questions;
+  P5 Student Corner; P6 study plan / exam prep. READY → primary exam prep revision, secondary timed exam
+  (`/quiz?mode=exam&subject=`). One primary + up to two secondary actions, deduplicated by href; all hrefs via
+  Phase 17 builders (no aliases, module never without subject).
+- **URL semantics**: `/readiness` (all subjects, risk-first order `NEEDS_REVISION → INSUFFICIENT_DATA →
+  NOT_STARTED → BUILDING → ALMOST_READY → READY`, ties by subject name), `?subject=` (single card, expanded module
+  list), `?subject=&module=` (module focus block + highlighted module row; the subject's overall status stays
+  visible). Validation via Phase 17 `academicContextFromParams`: invalid/unknown/cross-semester subject → no
+  selection (all subjects); invalid or cross-subject module → module dropped, subject kept. Server-rendered;
+  subject chips are plain links; no client state.
+- **Security**: page requires an onboarded session (`requireOnboardedUser`); data comes only through the
+  RLS-scoped Performance loader (own attempts, own semester tree); forged ids never reach a query — they are
+  validated against the authorized tree first and never echoed as visible text. Anonymous → login redirect.
+- **Integrations**: nav link "Readiness" (desktop + user menu; `mobile: false` so the bottom bar stays at six
+  items), dashboard quick action "Exam Readiness", `ReadinessLinkCard` on `/performance` ("View exam readiness"),
+  `/study-plan` ("Check exam readiness", carries scope) and `/exam-prep` ("View readiness", carries subject).
+- **Tests**: `readiness:test` (42 — constants, full decision matrix incl. case 6, real-analytics subject cases,
+  weighted accuracy 9/10 + 1/2 = 83.3 %, cross-subject/cross-semester/future/in-progress/exam-mode/no-duplication,
+  truncated → `complete=false`, overview consistency, loader + security against real migrations: anon, cross-user,
+  forged subject/module, other-semester subject; a `study_progress` completion does not move readiness) and
+  `readiness-ui:test` (13 — page, summary, ordering, legend, cards for every state, module list a11y,
+  module focus, empty state, incomplete notice, badge, link card, integration-source assertions, no id leakage).
+  Full regression: 24 suites, 0 failures; `tsc`, `lint`, `build` clean.
+- **Verification performed**: HTTP smoke on the production build against mock Supabase (anon → 307 to login;
+  onboarded user with no attempts → empty state; seeded 4 strong + 1 weak module + 1 in-progress attempt +
+  another subject 5/5 → cards `NEEDS_REVISION, NOT_STARTED×3, ALMOST_READY`, summary consistent, explanation and
+  primary action correct, `?subject=`, `?subject=&module=`, cross-subject module, malformed subject and
+  cross-semester subject all behaved as specified; readiness links present on exam-prep/performance/study-plan/dashboard).
+  No browser, screen-reader, keyboard or mobile verification.
+- **Limitations / backlog**: readiness is recomputed per request (no caching, by design); the source cap
+  (5000 attempts) degrades to `complete=false` rather than paginating; module focus is presentational only
+  (no module-level readiness state beyond the Performance module status); a cross-semester subject id in the URL
+  is still visible in Next's RSC payload/router state (never in visible markup) — same as every other Phase 17 page.
+  No pre-existing backlog item was resolved (none referred to readiness); every earlier backlog item is unchanged.
 
 ## Sandbox-specific notes
 

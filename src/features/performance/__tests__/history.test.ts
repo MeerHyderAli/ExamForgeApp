@@ -83,7 +83,12 @@ describe("Long-term performance history (Phase 18)", () => {
       assert.equal(pts[12].sample, "normal");
       const week50 = pts.find((p) => Date.parse(p.periodStart) < Date.parse(daysAgo(50)) && Date.parse(p.periodEnd) >= Date.parse(daysAgo(50)))!;
       assert.equal(week50.accuracy, 40);
-      for (const p of pts) if (p.questionsAnswered === 0) assert.equal(p.accuracy, null), assert.equal(p.sample, "none"), assert.equal(p.quizAttempts, 0);
+      for (const p of pts) {
+        if (p.questionsAnswered !== 0) continue;
+        assert.equal(p.accuracy, null);
+        assert.equal(p.sample, "none");
+        assert.equal(p.quizAttempts, 0);
+      }
     });
     it("bucket exposes questions and attempts; accuracy is Σcorrect/Σquestions not an average of attempt percentages", () => {
       const pts = bucketize([att("ds-m1", 10, 10, daysAgo(1)), att("ds-m2", 0, 30, daysAgo(2))], 90, NOW);

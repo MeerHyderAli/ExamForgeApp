@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { ExamPrepHeader } from "@/components/exam-prep/exam-prep-header";
 import { ExamPrepView } from "@/components/exam-prep/exam-prep-view";
 import { PreparationRecentProgress } from "@/components/exam-prep/preparation-recent-progress";
+import { ReadinessLinkCard } from "@/components/readiness/readiness-link-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getExamPrepWorkspace } from "@/features/exam-prep/core";
 import { requireOnboardedUser } from "@/features/profile/guards";
@@ -46,6 +47,14 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
         <>
           <ExamPrepView workspace={result.workspace} />
           {recent ? <PreparationRecentProgress summary={recent} subjectName={selectedSubject?.name ?? null} now={new Date()} /> : null}
+          {result.workspace.subjects.length > 0 ? (
+            <ReadinessLinkCard
+              title={selectedSubject ? `How prepared are you for ${selectedSubject.name}?` : "How prepared are you?"}
+              cta="View readiness"
+              subjectId={selectedSubject?.id ?? null}
+              moduleId={result.workspace.selection.module?.id ?? null}
+            />
+          ) : null}
         </>
       ) : (
         <Alert variant="destructive">

@@ -104,6 +104,7 @@ export const CONTEXT_ROUTES = {
   answers: "/answers", // subject, module, saved=true (+ existing filters)
   studentCorner: "/student-corner", // subject, module (+ type, q)
   studyPlan: "/study-plan", // subject, module
+  readiness: "/readiness", // subject, module (Phase 19)
   performance: "/performance", // trend only — no academic context
   progress: "/progress", // range only — no academic context
 } as const;
@@ -117,3 +118,4 @@ export const answersHref = (subjectId?: string | null, moduleId?: string | null,
   buildAcademicHref(CONTEXT_ROUTES.answers, { subjectId, moduleId }, { saved: opts?.saved ? "true" : undefined });
 export const studentCornerHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.studentCorner, { subjectId, moduleId });
 export const studyPlanHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.studyPlan, { subjectId, moduleId });
+export const readinessHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.readiness, { subjectId, moduleId });

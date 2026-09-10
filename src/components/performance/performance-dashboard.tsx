@@ -1,4 +1,5 @@
 import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
+import { ReadinessLinkCard } from "@/components/readiness/readiness-link-card";
 import { StudyPlanLinkCard } from "@/components/study-planner/study-plan-link-card";
 import type { PerformanceTrend, StudentPerformanceAnalytics } from "@/features/performance/types";
 
@@ -36,6 +37,7 @@ export function PerformanceDashboard({ analytics: a, trend }: { analytics: Stude
       {noQuizzes ? <QuizDataNotice /> : <PerformanceOverview overview={a.overview} />}
       <PerformanceStats overview={a.overview} />
       <StudyPlanLinkCard />
+      <ReadinessLinkCard />
       <StudyRecommendations recommendations={a.recommendations} />
       {trend ? <ProgressSection trend={trend} /> : null}
       <SubjectPerformanceList subjects={a.subjects} />
