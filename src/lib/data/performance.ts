@@ -5,6 +5,8 @@ import type { SubjectWithModules } from "@/types";
 import { listSubjectsWithModules } from "./academic";
 import { DataError, type DbClient } from "./types";
 
+const SOURCE_ROW_CAP = 5000;
+
 /**
  * Performance analytics data layer (Phase 12A). Bulk, RLS-scoped reads that
  * return small typed rows for in-memory aggregation — no quiz payloads, no
@@ -39,6 +41,12 @@ export interface PerformanceSourceData {
   readonly attempts: AttemptFact[];
   readonly answers: AnswerFact[];
   readonly saved: SavedFact[];
+  /**
+   * True when any bulk read hit its row cap (5000, a documented backlog
+   * item). Consumers that reason about history (trends) must then treat
+   * results as incomplete rather than presenting them as full coverage.
+   */
+  readonly truncated: boolean;
 }
 
 /**
@@ -48,8 +56,8 @@ export interface PerformanceSourceData {
  */
 export async function listAttemptFacts(db: DbClient, userId: string): Promise<AttemptFact[]> {
   const [attemptsRes, quizzesRes] = await Promise.all([
-    db.from("quiz_attempts").select("id, quiz_id, score, total_questions, created_at, completed_at").eq("user_id", userId).order("created_at", { ascending: true }).limit(5000),
-    db.from("quizzes").select("id, subject_id, module_id").eq("user_id", userId).limit(5000),
+    db.from("quiz_attempts").select("id, quiz_id, score, total_questions, created_at, completed_at").eq("user_id", userId).order("created_at", { ascending: true }).limit(SOURCE_ROW_CAP),
+    db.from("quizzes").select("id, subject_id, module_id").eq("user_id", userId).limit(SOURCE_ROW_CAP),
   ]);
   if (attemptsRes.error) throw new DataError(attemptsRes.error.message, attemptsRes.error.code);
   if (quizzesRes.error) throw new DataError(quizzesRes.error.message, quizzesRes.error.code);
@@ -74,14 +82,14 @@ export async function listAttemptFacts(db: DbClient, userId: string): Promise<At
 
 /** Scope + timestamp of each generated answer (no bodies). */
 export async function listAnswerFacts(db: DbClient, userId: string): Promise<AnswerFact[]> {
-  const { data, error } = await db.from("generated_answers").select("subject_id, module_id, created_at").eq("user_id", userId).limit(5000);
+  const { data, error } = await db.from("generated_answers").select("subject_id, module_id, created_at").eq("user_id", userId).limit(SOURCE_ROW_CAP);
   if (error) throw new DataError(error.message, error.code);
   return data.map((r) => ({ subjectId: r.subject_id, moduleId: r.module_id, createdAt: r.created_at }));
 }
 
 /** Timestamp of each bookmark. */
 export async function listSavedFacts(db: DbClient, userId: string): Promise<SavedFact[]> {
-  const { data, error } = await db.from("saved_answers").select("created_at").eq("user_id", userId).limit(5000);
+  const { data, error } = await db.from("saved_answers").select("created_at").eq("user_id", userId).limit(SOURCE_ROW_CAP);
   if (error) throw new DataError(error.message, error.code);
   return data.map((r) => ({ createdAt: r.created_at }));
 }
@@ -98,5 +106,6 @@ export async function loadPerformanceSourceData(db: DbClient, params: { userId: 
     listAnswerFacts(db, params.userId),
     listSavedFacts(db, params.userId),
   ]);
-  return { subjects, attempts, answers, saved };
+  const truncated = attempts.length >= SOURCE_ROW_CAP || answers.length >= SOURCE_ROW_CAP || saved.length >= SOURCE_ROW_CAP;
+  return { subjects, attempts, answers, saved, truncated };
 }

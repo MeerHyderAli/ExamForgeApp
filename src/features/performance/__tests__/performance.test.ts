@@ -248,7 +248,7 @@ describe("Performance analytics engine (Phase 12A)", () => {
 
   describe("recommendations", () => {
     const analytics = (attempts: AttemptFact[], answers: AnswerFact[], saved = 0) =>
-      computePerformanceAnalytics({ subjects: SUBJECTS, attempts, answers, saved: Array.from({ length: saved }, () => ({ createdAt: daysAgo(1) })) }, { scheme_id: "scheme", branch_id: "branch", semester_id: "sem" }, NOW);
+      computePerformanceAnalytics({ subjects: SUBJECTS, attempts, answers, saved: Array.from({ length: saved }, () => ({ createdAt: daysAgo(1) })), truncated: false }, { scheme_id: "scheme", branch_id: "branch", semester_id: "sem" }, NOW);
 
     it("weak module → practice_quiz with highest priority", () => {
       const a = analytics([attempt({ module: "chem-m2", score: 1, total: 10 }), attempt({ module: "math-m1", score: 9, total: 10 })], []);
@@ -326,13 +326,13 @@ describe("Performance analytics engine (Phase 12A)", () => {
     it("filters subjects to the profile's scheme/branch and drops inactive ones", () => {
       const foreign = { ...subject("f", "Foreign", 1), scheme_id: "other" } as SubjectWithModules;
       const inactive = { ...subject("i", "Inactive", 1), is_active: false } as SubjectWithModules;
-      const a = computePerformanceAnalytics({ subjects: [...SUBJECTS, foreign, inactive], attempts: [attempt({ module: "f-m1", score: 5, total: 5 })], answers: [], saved: [] }, { scheme_id: "scheme", branch_id: "branch", semester_id: "sem" }, NOW);
+      const a = computePerformanceAnalytics({ subjects: [...SUBJECTS, foreign, inactive], attempts: [attempt({ module: "f-m1", score: 5, total: 5 })], answers: [], saved: [], truncated: false }, { scheme_id: "scheme", branch_id: "branch", semester_id: "sem" }, NOW);
       assert.deepEqual(a.subjects.map((s) => s.subjectId), ["chem", "math", "phys"]);
       assert.equal(a.overview.totalQuizAttempts, 0, "foreign-scope attempt not counted");
       assert.equal(a.computedAt, NOW.toISOString());
     });
     it("strongest/weakest module are exposed and deterministic", () => {
-      const a = computePerformanceAnalytics({ subjects: SUBJECTS, attempts: [attempt({ module: "chem-m1", score: 9, total: 10 }), attempt({ module: "math-m1", score: 2, total: 10 })], answers: [], saved: [] }, { scheme_id: "scheme", branch_id: "branch", semester_id: "sem" }, NOW);
+      const a = computePerformanceAnalytics({ subjects: SUBJECTS, attempts: [attempt({ module: "chem-m1", score: 9, total: 10 }), attempt({ module: "math-m1", score: 2, total: 10 })], answers: [], saved: [], truncated: false }, { scheme_id: "scheme", branch_id: "branch", semester_id: "sem" }, NOW);
       assert.equal(a.strongestModule?.moduleId, "chem-m1");
       assert.equal(a.weakestModule?.moduleId, "math-m1");
       assert.equal(a.strongestSubject?.subjectId, "chem");

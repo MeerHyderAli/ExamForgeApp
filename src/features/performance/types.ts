@@ -81,6 +81,78 @@ export interface StudyRecommendation {
   readonly action: StudyRecommendationAction;
 }
 
+// ------------------------------------------------------------- trends
+
+export type TrendDirection = "improving" | "declining" | "stable" | "insufficient_data";
+
+/** One time bucket. Only COMPLETED quiz attempts contribute; `accuracy` is null when no questions. */
+export interface TrendPoint {
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly quizAttempts: number;
+  readonly questionsAnswered: number;
+  readonly correctAnswers: number;
+  readonly accuracy: number | null;
+}
+
+export interface TrendSummary {
+  readonly currentAccuracy: number | null;
+  readonly previousAccuracy: number | null;
+  /** current − previous in percentage points; null unless both accuracies exist. */
+  readonly accuracyDelta: number | null;
+  readonly trend: TrendDirection;
+  readonly currentQuestions: number;
+  readonly previousQuestions: number;
+  readonly currentQuizAttempts: number;
+  readonly previousQuizAttempts: number;
+}
+
+export interface SubjectTrend extends TrendSummary {
+  readonly subjectId: string;
+  readonly subjectName: string;
+}
+
+export interface ModuleTrend extends TrendSummary {
+  readonly subjectId: string;
+  readonly subjectName: string;
+  readonly moduleId: string;
+  readonly moduleName: string;
+  readonly moduleNumber: number | null;
+}
+
+/** Practice volume per period — a separate concept from performance. */
+export interface ActivityPeriod {
+  readonly completedQuizzes: number;
+  readonly questionsAnswered: number;
+  readonly generatedAnswers: number;
+  readonly savedAnswers: number;
+}
+
+export interface ActivityComparison {
+  readonly current: ActivityPeriod;
+  readonly previous: ActivityPeriod;
+}
+
+export interface PerformanceTrend {
+  readonly window: 7 | 30;
+  readonly bucketDays: number;
+  readonly currentStart: string;
+  readonly previousStart: string;
+  readonly end: string;
+  readonly overall: TrendSummary;
+  readonly activity: ActivityComparison;
+  readonly points: readonly TrendPoint[];
+  readonly subjectTrends: readonly SubjectTrend[];
+  readonly improvingSubjects: readonly SubjectTrend[];
+  readonly decliningSubjects: readonly SubjectTrend[];
+  readonly improvingModules: readonly ModuleTrend[];
+  readonly decliningModules: readonly ModuleTrend[];
+  /** Whether the student has ANY completed quiz in scope (ever). */
+  readonly hasQuizHistory: boolean;
+  /** False when the source reads hit their cap — history may be incomplete. */
+  readonly complete: boolean;
+}
+
 export interface StudentPerformanceAnalytics {
   readonly overview: PerformanceOverview;
   readonly subjects: readonly SubjectPerformance[];

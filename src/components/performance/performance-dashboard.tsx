@@ -1,10 +1,11 @@
 import { StudyPlanLinkCard } from "@/components/study-planner/study-plan-link-card";
-import type { StudentPerformanceAnalytics } from "@/features/performance/types";
+import type { PerformanceTrend, StudentPerformanceAnalytics } from "@/features/performance/types";
 
 import { FocusAreas, StrongestAreas } from "./highlight-areas";
 import { PerformanceEmptyState, QuizDataNotice } from "./performance-empty-state";
 import { PerformanceOverview } from "./performance-overview";
 import { PerformanceStats } from "./performance-stats";
+import { ProgressSection } from "./progress-section";
 import { StudyActivity } from "./study-activity";
 import { StudyRecommendations } from "./study-recommendations";
 import { SubjectPerformanceList } from "./subject-performance-list";
@@ -18,7 +19,7 @@ import { SubjectPerformanceList } from "./subject-performance-list";
  *  - answers but no quizzes: notice + full layout with "no quiz data" values
  *  - otherwise: full layout
  */
-export function PerformanceDashboard({ analytics: a }: { analytics: StudentPerformanceAnalytics }) {
+export function PerformanceDashboard({ analytics: a, trend }: { analytics: StudentPerformanceAnalytics; trend?: PerformanceTrend }) {
   const isNew = a.overview.totalQuizAttempts === 0 && a.overview.answersGenerated === 0;
   if (isNew) {
     return (
@@ -35,6 +36,7 @@ export function PerformanceDashboard({ analytics: a }: { analytics: StudentPerfo
       <PerformanceStats overview={a.overview} />
       <StudyPlanLinkCard />
       <StudyRecommendations recommendations={a.recommendations} />
+      {trend ? <ProgressSection trend={trend} /> : null}
       <SubjectPerformanceList subjects={a.subjects} />
       <div className="grid gap-8 lg:grid-cols-2">
         <FocusAreas subject={a.weakestSubject} module={a.weakestModule} />

@@ -31,6 +31,7 @@
 | 12A — Student performance analytics engine (backend) | ✅ Done (same branch) |
 | 12B — Performance dashboard UI (`/performance`) | ✅ Done (same branch) |
 | 12C — Study Planner & Revision Workflow (`/study-plan`) | ✅ Done (same branch) |
+| 13 — Performance trends & academic progress (`/performance` “Progress over time”) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -594,6 +595,78 @@
   "stale" rule uses module `lastActivityAt` which includes generated answers, not just quizzes; the
   `summary.byPriority` counts are computed but not yet displayed; no caching (recomputed per request,
   three parallel reads).
+
+### Phase 13 — Performance Trends & Academic Progress (decided)
+
+- **Architecture**: extends `src/features/performance/` (no separate feature). `trends.ts` holds the pure
+  engine (`computeTrend`, `bucketize`, `summarize`, `classifyTrend`, `compareTrends`, `parseTrendWindow`);
+  `core.ts` gained a shared `scopeSource()` (the semester/subject/module filter 12A already applied, now
+  reused for trends), `computePerformanceTrend()` and an optional `{ trendWindow }` option on
+  `getStudentPerformanceAnalytics()` which then returns `trend?: PerformanceTrend`. Callers without the
+  option (Phase 12C study planner) are unchanged. `now` is injected via ctx — no `Date.now()` in pure code.
+  Same single bulk read as 12A (`loadPerformanceSourceData`), no new query, no new table, no migration.
+- **Constants** (`constants.ts`): `TREND_WINDOWS=[7,30]`, `DEFAULT_TREND_WINDOW=30`,
+  `TREND_BUCKET_DAYS={7:1,30:7}`, `TREND_DELTA_THRESHOLD=5` (pp), `TREND_MIN_QUESTIONS=5`. 90-day window
+  intentionally not offered.
+- **Comparison periods**: current = `(now − W, now]`, previous = `(now − 2W, now − W]`; start exclusive,
+  end inclusive, millisecond precision; a timestamp exactly on `now − W` belongs to the previous period.
+  Timestamps after `now` are ignored.
+- **Which data counts**: quiz-performance metrics use ONLY completed attempts (`completed_at` not null,
+  `total_questions > 0`), timed by `completed_at`; `correct = clamp(score, 0, total)`. Generated answers
+  (`created_at`) and saved answers (`created_at`) appear only in the activity comparison. 12A DTO untouched.
+- **Accuracy**: Σcorrect / Σquestions per period/bucket via 12A `calculateAccuracy` — never an average of
+  percentages; `null` when no questions (displayed as “—”/“no data”, never 0%). Delta rounded to 0.1 pp.
+- **Classification**: `insufficient_data` if either period's accuracy is null or has fewer than
+  `TREND_MIN_QUESTIONS` questions; else Δ ≥ +5 improving, Δ ≤ −5 declining, otherwise stable. Insufficient
+  is never displayed as stable. If the 12A 5000-row cap truncated the source (`truncated` flag added to
+  `PerformanceSourceData`), all trends are forced to `insufficient_data` and `complete=false`; the numbers
+  are still shown with a notice. The cap itself is unchanged.
+- **Buckets**: walk backwards from `now` in `bucketDays` steps; oldest bucket is clipped to the window start
+  (30d → 4 weekly buckets + one 2-day bucket); returned oldest→newest with `TrendPoint`
+  `{periodStart, periodEnd, quizAttempts, questionsAnswered, correctAnswers, accuracy|null}`.
+- **Subject trends**: one entry per current-semester subject (insufficient_data if no data). Sort:
+  improving → declining → stable → insufficient; within a group by |delta| (declining = biggest drop first),
+  then current questions desc, then name. **Module trends** are computed for every module but only
+  improving/declining ones are exposed (`improvingModules` / `decliningModules`), sorted the same way.
+- **Activity comparison** (separate from the trend, never framed as “better”): completedQuizzes,
+  questionsAnswered, generatedAnswers, savedAnswers for current vs previous period.
+- **Security**: same as 12A (RLS + `requireOnboardedUser` + `scopeSource`); only URL input is
+  `?trend=7|30`, validated server-side by `parseTrendWindow` (anything else → 30). Trend DTO exposes no
+  ids other than subject/module ids already exposed by 12A; DB errors → `ok:false` generic message and the
+  rest of `/performance` still renders (the section simply isn't shown when `trend` is absent).
+- **UI** (`src/components/performance/`): `progress-section.tsx` (Your progress · Accuracy over time ·
+  Subject progress · What changed? · Activity table), `trend-chart.tsx` (inline SVG `role="img"` with a
+  `<title>` listing every measured value, sr-only data table, hollow dashed markers for “no data”, labels on
+  each point, responsive `viewBox`), `trend-badge.tsx` (label + arrow, not colour-only),
+  `trend-window-selector.tsx` (links `/performance?trend=7|30`, `aria-current`), `trend-format.ts`.
+  `PerformanceDashboard` takes optional `trend`; the page reads `searchParams.trend`. No nav changes.
+  Empty states: no completed quiz ever → “Complete a quiz to start tracking your progress.” (+ /quiz link);
+  history but nothing in this window → “No activity in this period”; no previous period → insufficient
+  data with explicit sentence; decline copy is neutral (“lower than …”, “Needs attention”).
+- **Verification performed**: `trends.test.ts` (25: buckets/boundaries/future ts, weighted accuracy,
+  incomplete attempts, exact ±5 boundaries, min questions, truncated source, subject/module ordering,
+  determinism, activity, `parseTrendWindow`, and real-migration scope tests: own history improving, 7d
+  window, other user, forged user id, other semester, out-of-tree module, anonymous) and
+  `trends-ui.test.tsx` (8: section, 7/30 selector, chart title/sr table/no-0%, each state, no-history,
+  no-activity, incomplete notice, dashboard/page wiring). Both run under the existing
+  `performance:test` / `performance-ui:test` globs. `npm test`, tsc, lint, `next build` clean. No browser,
+  screen-reader, keyboard or mobile verification; no HTTP smoke for this phase.
+- **Manual verification still required**: (1) fresh student → “Complete a quiz” state; (2) one quiz only →
+  insufficient data, previous “—”; (3) improving student; (4) declining student — copy feels neutral;
+  (5) stable student; (6) history but nothing in last 7 days → “No activity in this period”; (7) toggling
+  7/30 keeps the rest of the page; (8) `?trend=90`/garbage → 30; (9) chart readable on 360px width, no
+  horizontal scroll; (10) chart title/table read by a screen reader; (11) exact values match the 12A cards
+  for the same window; (12) subject list ordering; (13) module callouts appear only on ±5 pp;
+  (14) two students in different semesters see only their scope; (15) DB error → rest of page usable;
+  (16) dark mode contrast of chart strokes; (17) keyboard focus order across selector → chart → lists.
+- **Future consideration — snapshots**: everything is recomputed per request from raw attempts (bounded by
+  the 5000-row cap). Long-term history (cross-semester, >30d, per-week archives) would need a
+  `performance_snapshots` table populated on quiz completion; deliberately not built.
+- **New backlog / limitations**: no 90-day window; per-bucket accuracy on tiny samples is noisy (the min
+  question rule applies to periods, not buckets); the “No activity in this period” hero still lists the
+  subject rows (all insufficient) — fine but verbose; `savedAnswers` activity is a count of `created_at`
+  only; module callouts have no deep link to a module-filtered quiz (same limitation as 12B/12C);
+  `whatChanged` sentences are English-only string templates.
 
 ## Sandbox-specific notes
 

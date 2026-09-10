@@ -4,7 +4,9 @@ import type { Profile } from "@/types";
 
 import { buildOverview, buildSubjectPerformance, pickExtreme, summarizeActivity } from "./metrics";
 import { generateStudyRecommendations } from "./recommendations";
-import type { StudentPerformanceAnalytics } from "./types";
+import { computeTrend } from "./trends";
+import type { PerformanceTrend, StudentPerformanceAnalytics } from "./types";
+import type { TrendWindow } from "./constants";
 
 /**
  * Performance analytics core (Phase 12A) — framework-free.
@@ -26,15 +28,27 @@ export const PERFORMANCE_MESSAGES = {
   unavailable: "We couldn't load your performance right now. Please try again.",
 } as const;
 
-export type PerformanceResult = { ok: true; analytics: StudentPerformanceAnalytics } | { ok: false; message: string };
+export type PerformanceResult = { ok: true; analytics: StudentPerformanceAnalytics; trend?: PerformanceTrend } | { ok: false; message: string };
 
-/** Pure: source data → full analytics DTO. Exported for tests and future consumers. */
-export function computePerformanceAnalytics(source: PerformanceSourceData, scope: PerformanceContext["profile"], now: Date): StudentPerformanceAnalytics {
+/** Current-semester scope filter shared by analytics and trends (single definition). */
+function scopeSource(source: PerformanceSourceData, scope: PerformanceContext["profile"]) {
   // Defensive scope filter: the semester's subjects must also match the profile's scheme/branch.
   const subjects = source.subjects.filter((s) => s.is_active && s.scheme_id === scope.scheme_id && s.branch_id === scope.branch_id);
   const moduleIds = new Set(subjects.flatMap((s) => s.modules.map((m) => m.id)));
   const attempts = source.attempts.filter((a) => moduleIds.has(a.moduleId));
   const answers = source.answers.filter((a) => moduleIds.has(a.moduleId));
+  return { subjects, attempts, answers };
+}
+
+/** Pure: scoped source → Phase 13 trend DTO for one window. */
+export function computePerformanceTrend(source: PerformanceSourceData, scope: PerformanceContext["profile"], window: TrendWindow, now: Date): PerformanceTrend {
+  const { subjects, attempts, answers } = scopeSource(source, scope);
+  return computeTrend({ subjects, attempts, answers, saved: source.saved, complete: !source.truncated }, window, now);
+}
+
+/** Pure: source data → full analytics DTO. Exported for tests and future consumers. */
+export function computePerformanceAnalytics(source: PerformanceSourceData, scope: PerformanceContext["profile"], now: Date): StudentPerformanceAnalytics {
+  const { subjects, attempts, answers } = scopeSource(source, scope);
 
   const subjectPerf = buildSubjectPerformance(subjects, attempts, answers);
   const modulePerf = subjectPerf.flatMap((s) => s.modules);
@@ -57,15 +71,20 @@ export function computePerformanceAnalytics(source: PerformanceSourceData, scope
   return { overview, subjects: subjectPerf, strongestSubject, weakestSubject, strongestModule, weakestModule, activity, recommendations, computedAt: now.toISOString() };
 }
 
-/** Loads (4 bulk queries) then computes. Empty profile scope → empty analytics, never a crash. */
-export async function getStudentPerformanceAnalytics(ctx: PerformanceContext): Promise<PerformanceResult> {
+const EMPTY_SOURCE: PerformanceSourceData = { subjects: [], attempts: [], answers: [], saved: [], truncated: false };
+
+/**
+ * Loads (5 bulk queries) then computes. Empty profile scope → empty
+ * analytics, never a crash. With `trendWindow` the same source data also
+ * yields the Phase 13 trend (no extra queries).
+ */
+export async function getStudentPerformanceAnalytics(ctx: PerformanceContext, options: { trendWindow?: TrendWindow } = {}): Promise<PerformanceResult> {
   const now = ctx.now ?? new Date();
   try {
-    if (!ctx.profile.semester_id) {
-      return { ok: true, analytics: computePerformanceAnalytics({ subjects: [], attempts: [], answers: [], saved: [] }, ctx.profile, now) };
-    }
-    const source = await loadPerformanceSourceData(ctx.db, { userId: ctx.user.id, semesterId: ctx.profile.semester_id });
-    return { ok: true, analytics: computePerformanceAnalytics(source, ctx.profile, now) };
+    const source = ctx.profile.semester_id ? await loadPerformanceSourceData(ctx.db, { userId: ctx.user.id, semesterId: ctx.profile.semester_id }) : EMPTY_SOURCE;
+    const analytics = computePerformanceAnalytics(source, ctx.profile, now);
+    if (options.trendWindow === undefined) return { ok: true, analytics };
+    return { ok: true, analytics, trend: computePerformanceTrend(source, ctx.profile, options.trendWindow, now) };
   } catch {
     return { ok: false, message: PERFORMANCE_MESSAGES.unavailable };
   }

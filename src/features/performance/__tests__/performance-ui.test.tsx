@@ -121,8 +121,10 @@ describe("Performance dashboard UI (Phase 12B)", () => {
     it("/performance page requires an onboarded user, loads server-side, takes no URL input", async () => {
       const src = await readFile("src/app/(protected)/(app)/performance/page.tsx", "utf8");
       assert.match(src, /requireOnboardedUser\(\)/);
-      assert.match(src, /getStudentPerformanceAnalytics\(\{ db, user: \{ id: user\.id \}, profile \}\)/);
-      assert.doesNotMatch(src, /searchParams|"use client"|createBrowserClient/);
+      assert.match(src, /getStudentPerformanceAnalytics\(\{ db, user: \{ id: user\.id \}, profile \}, \{ trendWindow \}\)/);
+      // the only URL input is the validated trend window (Phase 13); still no client/browser data access
+      assert.match(src, /parseTrendWindow\(/);
+      assert.doesNotMatch(src, /"use client"|createBrowserClient|params\.(user|subject|semester)/);
       const proxy = await readFile("src/proxy.ts", "utf8");
       assert.match(proxy, /"\/performance",/);
     });
@@ -358,6 +360,7 @@ describe("Performance dashboard UI (Phase 12B)", () => {
           attempts: [],
           answers: [],
           saved: [],
+          truncated: false,
         },
         { scheme_id: "s", branch_id: "b", semester_id: "sem" },
         NOW

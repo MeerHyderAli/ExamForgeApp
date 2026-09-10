@@ -370,8 +370,8 @@ npm run answers:test # 13 passed (offline; answer library: list/search/filters/d
 npm run profile:test # 16 passed (profile & account settings)
 npm run admin:test   # 26 passed (offline; admin role + documents with an in-memory storage adapter)
 npm run student-corner:test # 26 passed (offline; student scoping, safe columns, signed-URL authorization, UI filter model)
-npm run performance:test    # 44 passed (offline; analytics metrics/status/recommendations + RLS-scoped data tests)
-npm run performance-ui:test # 28 passed (offline; /performance components server-rendered against DTO fixtures + one real-migration run)
+npm run performance:test    # 69 passed (offline; analytics metrics/status/recommendations, Phase 13 trends + RLS-scoped data tests)
+npm run performance-ui:test # 36 passed (offline; /performance + progress-over-time components server-rendered against DTO fixtures + one real-migration run)
 npm run study-planner:test  # 25 passed (offline; priorities, task generation, ordering, states, links + real-migration scope tests)
 npm run study-planner-ui:test # 9 passed (offline; /study-plan components rendered against StudyPlan fixtures)
 ```
