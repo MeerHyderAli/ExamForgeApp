@@ -36,6 +36,7 @@
 | 15 — Exam simulation & advanced quiz experience (`/quiz?mode=exam`, `/quiz/exam/<id>`, `/quiz/result/<id>`) | ✅ Done (same branch) |
 | 16 — Persistent study progress & revision history (`/progress`, planner completion persistence) | ✅ Done (same branch) |
 | 17 — Contextual deep linking & scoped navigation (`?subject=&module=` across quiz/IQ/answers/student-corner/study-plan/exam-prep; performance/progress deep-links) | ✅ Done (same branch) |
+| 18 — Long-term performance history (`/performance?trend=90`, weekly buckets, sample-size hints, subject → module progression, date-bounded history) | ✅ Done (same branch) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -668,8 +669,8 @@
 - **Future consideration — snapshots**: everything is recomputed per request from raw attempts (bounded by
   the 5000-row cap). Long-term history (cross-semester, >30d, per-week archives) would need a
   `performance_snapshots` table populated on quiz completion; deliberately not built.
-- **New backlog / limitations**: no 90-day window; per-bucket accuracy on tiny samples is noisy (the min
-  question rule applies to periods, not buckets); the “No activity in this period” hero still lists the
+- **New backlog / limitations**: ~~no 90-day window~~ (**resolved in Phase 18**); ~~per-bucket accuracy on tiny samples is noisy (the min
+  question rule applies to periods, not buckets)~~ (**Phase 18** exposes per-bucket questions/attempts + a `sample` hint); the “No activity in this period” hero still lists the
   subject rows (all insufficient) — fine but verbose; `savedAnswers` activity is a count of `created_at`
   only; module callouts have no deep link to a module-filtered quiz (same limitation as 12B/12C);
   `whatChanged` sentences are English-only string templates.
@@ -1016,6 +1017,77 @@
   usage race, practice-attempt-on-refresh, pagination polish, CI, UI polish, no "Mark as reviewed",
   IQ pagination, exam randomisation. No canonicalisation redirects (unknown params are ignored, not
   rewritten — avoids redirect loops); `/performance` and `/progress` intentionally take no context.
+
+### Phase 18 — Long-Term Performance History (decided)
+
+- **Status**: done. No migration, no new table/column, no dependency, no new page, no caching, no new
+  engine — the Phase 13 pure trend machinery (`trends.ts`) was extended and remains the single
+  performance calculation path (`source → scopeSource → computePerformanceAnalytics / computePerformanceTrend → DTO → UI`).
+- **Inspection**: `computePerformanceAnalytics()`, `computePerformanceTrend()`, `scopeSource()`,
+  `computeTrend()/summarize()/bucketize()/classifyTrend()/compareTrends()`, `parseTrendWindow()`,
+  `loadPerformanceSourceData()` (5 bulk reads, 5000-row cap, `truncated` flag), `PerformanceTrend` DTO,
+  `(start, end]` period semantics, completed-attempt eligibility (`completed_at IS NOT NULL`, `total > 0`,
+  clamp(score)), Σcorrect/Σquestions accuracy, current-semester module-tree scoping — all preserved.
+- **Windows**: `TREND_WINDOWS = [7, 30, 90]`, default 30, `?trend=` validated by `parseTrendWindow`
+  (now only plain 1–3 digit strings; `abc`, `999`, `-1`, `14`, `60`, `180`, `9e1` → 30; never throws, never
+  queried). Buckets: 7 → daily (7 points), 30 → weekly (4 + clipped 2-day = 5), 90 → weekly (12 + clipped
+  6-day = 13). Buckets walk backward from `now` as before; no local-midnight alignment (calculation
+  boundaries are stored UTC timestamps; only labels use `en-IN` short dates).
+- **90-day calculation**: current = `(now−90d, now]`, previous = `(now−180d, now−90d]`, same
+  exclusive-start/inclusive-end rule and the same ±5 pp / ≥5-question thresholds as Phase 13.
+- **Bucket DTO** (`TrendPoint`): existing `periodStart/periodEnd/quizAttempts/questionsAnswered/correctAnswers/accuracy`
+  plus `sample: "none" | "low" | "normal"` (`sampleSize(questions)`: 0 / <5 / ≥5). `accuracy: null` when
+  no questions — never 0 %.
+- **Subject / module history**: `SubjectTrend` unchanged; `PerformanceTrend.moduleTrends` now carries
+  every current-semester module (previously only improving/declining lists were exposed), ordered by
+  `compareTrends`. Subjects with no attempts are `insufficient_data`, never ranked weak.
+- **Query strategy**: `loadPerformanceSourceData` takes `historySince = now − 180 days`
+  (`trendHistorySince(now)`) and returns `historyAttempts` = completed attempts inside the horizon. When the
+  all-time attempt read is below the cap this is a pure in-memory filter (still exactly 5 queries — verified by
+  the counting-proxy test and the mock request log). Only when the all-time read hits 5000 rows does one extra
+  bounded read run (`completed_at > since`, newest first, capped) so recent history cannot be silently dropped;
+  `historyTruncated` is true only if that bounded read is also capped, and only then (or when answers/bookmarks
+  are capped) is `trend.complete` false → directions withheld. Trends use `historyAttempts`; all-time
+  analytics (overview, subject cards, recommendations) still use `attempts` unchanged. No N+1, no aggregate RPC.
+- **Snapshots**: NOT required. `quiz_attempts` rows are immutable, timestamped, and carry score/total; every
+  historical fact the page shows is reconstructable from them, so no `performance_snapshots` table and no
+  duplicated scores. Left on the backlog only as a future option for archival beyond the horizon.
+- **Current-semester scope**: unchanged — `scopeSource`/module-tree filter; attempts from other semesters are
+  excluded in every window (tested); cross-semester analytics remain backlog.
+- **Activity vs performance**: unchanged; `study_progress`, saved answers, IQ reviews never influence accuracy.
+- **UI** (`progress-section.tsx`, `trend-chart.tsx`, `trend-format.ts`, `trend-window-selector.tsx`): selector
+  gains "90 days"; new "Performance history — last N days" card (N-day accuracy, previous N-day accuracy,
+  change in pp, questions, completed quizzes, overall trend badge, low-sample note "Based on 1 completed quiz ·
+  1 question — too little data…"); chart thins x/point labels beyond 8 points, low-sample buckets get ring
+  markers (legend text explains; not colour-only), the exact-value table is now a real `<details>`-toggled table
+  with quizzes/questions/correct/accuracy (+ "(low sample)"), accessible `<title>` includes "1 quiz · 5 questions"
+  per point; subject rows expand (native `<details>`, no client JS) to module rows with Phase 17 links
+  (`quizHref/importantQuestionsHref/studyPlanHref(subject, module)`); copy uses "percentage points" and
+  "…across N questions"; empty state "No performance history yet." + `/quiz` CTA.
+- **Intentional test changes** (Phase 13 UI): "sr-only table" assertion → `data-trend-table` (table is now
+  user-visible on demand, still always in the DOM); empty-state copy → spec §47 wording. No calculation
+  expectation was altered; `parseTrendWindow("90")` now returns 90.
+- **Tests**: `history.test.ts` (31 — windows/parsing, 13 weekly buckets, empty weeks, boundary
+  now/−90d/−180d/±1 ms, future/in-progress/clamp, aggregates, improving/declining/stable/edge, 5-question
+  threshold, sample sizes 0/1/4/5/>5, subject+module history and ordering, horizon/cap semantics, real-migration:
+  90-day rows, 7/30 regression, `completedAfter` read, 5-query loader, anon/cross-user/forged/cross-semester,
+  low-sample) and `history-ui.test.tsx` (10). Performance suites: 100 + 46. Full run 22 suites green;
+  tsc/lint/build clean.
+- **Manual verification**: HTTP against the production build + mock Supabase: anon 307; `/performance`,
+  `?trend=7|30|90`, invalid `abc/999/-1/14/9e1` → 30; 90-day summary numbers, 13 rows, selector `aria-current`,
+  what-changed pp copy, module links, future/in-progress exclusion, 30/7-day numbers, low-sample user, brand-new
+  user, user whose only quiz is 400 days old (history empty card), cross-user isolation. Not performed (no
+  browser): visual chart rendering, 360/390/tablet/desktop layouts, keyboard/focus/screen-reader, back/forward.
+- **Limitations / backlog changes**: resolved — 90-day trend, trend bucket sample-size hints, longer-term
+  performance history, long-term trend architecture (date-bounded horizon). Still open — performance caching,
+  cross-semester analytics, performance snapshots (optional), the 5000-row cap for all-time analytics (the
+  trend horizon is now protected from it; the all-time overview is not), plus every earlier backlog item
+  (usage race, Phase 7 quota, practice-attempt-on-refresh, page clamping, broad revalidatePath, password session
+  revocation, ask:test duplication, live provider verification, browser/mobile/a11y QA, Student Corner
+  pagination/server search, R2 orphan reconciliation, background/bulk processing, vision OCR, vector/RAG,
+  planner stale-activity semantics, semester-wide resource counting, progress pagination, quiz/exam kind
+  heuristic, streaks/export, mark-as-reviewed, All-Modules quiz, randomisation, ABANDONED cleanup). Weekly
+  buckets are 7×24 h blocks ending at `now`, not calendar weeks; `whatChanged` remains English-only.
 
 ## Sandbox-specific notes
 

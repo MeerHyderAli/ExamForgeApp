@@ -4,6 +4,8 @@
  * `accuracy: null` always means "no / not enough data", never 0 %.
  */
 
+import type { TrendWindow } from "./constants";
+
 export type PerformanceStatus = "strong" | "average" | "needs_improvement" | "insufficient_data";
 
 export interface PerformanceCounts {
@@ -93,7 +95,11 @@ export interface TrendPoint {
   readonly questionsAnswered: number;
   readonly correctAnswers: number;
   readonly accuracy: number | null;
+  /** Sample-size hint (Phase 18): none = 0 questions, low = below TREND_MIN_QUESTIONS, normal otherwise. */
+  readonly sample: TrendSampleSize;
 }
+
+export type TrendSampleSize = "none" | "low" | "normal";
 
 export interface TrendSummary {
   readonly currentAccuracy: number | null;
@@ -134,7 +140,7 @@ export interface ActivityComparison {
 }
 
 export interface PerformanceTrend {
-  readonly window: 7 | 30;
+  readonly window: TrendWindow;
   readonly bucketDays: number;
   readonly currentStart: string;
   readonly previousStart: string;
@@ -143,6 +149,8 @@ export interface PerformanceTrend {
   readonly activity: ActivityComparison;
   readonly points: readonly TrendPoint[];
   readonly subjectTrends: readonly SubjectTrend[];
+  /** Every current-semester module (Phase 18), in the same trend order as subjects. */
+  readonly moduleTrends: readonly ModuleTrend[];
   readonly improvingSubjects: readonly SubjectTrend[];
   readonly decliningSubjects: readonly SubjectTrend[];
   readonly improvingModules: readonly ModuleTrend[];

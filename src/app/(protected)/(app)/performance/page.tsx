@@ -21,7 +21,7 @@ export const metadata: Metadata = {
  * Server page → requireOnboardedUser() → Phase 12A engine
  * (`getStudentPerformanceAnalytics`) → typed DTO → presentational sections.
  * Scope (user id, scheme/branch/semester) comes from the session profile.
- * The only URL input is `?trend=7|30` (Phase 13 window; validated, falls
+ * The only URL input is `?trend=7|30|90` (Phase 13/18 window; validated, falls
  * back to the default). The page never computes metrics itself.
  */
 export default async function PerformancePage({ searchParams }: PageProps<"/performance">) {

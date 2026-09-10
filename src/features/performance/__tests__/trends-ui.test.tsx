@@ -19,7 +19,7 @@ const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 const SUM = (o: Partial<TrendSummary> = {}): TrendSummary => ({ currentAccuracy: 58, previousAccuracy: 46, accuracyDelta: 12, trend: "improving", currentQuestions: 40, previousQuestions: 30, currentQuizAttempts: 7, previousQuizAttempts: 4, ...o });
 const ST = (id: string, name: string, o: Partial<TrendSummary>): SubjectTrend => ({ subjectId: id, subjectName: name, ...SUM(o) });
-const pt = (i: number, acc: number | null, q = acc === null ? 0 : 10): TrendPoint => ({ periodStart: `2026-09-0${i}T12:00:00.000Z`, periodEnd: `2026-09-0${i + 1}T12:00:00.000Z`, quizAttempts: q ? 1 : 0, questionsAnswered: q, correctAnswers: acc === null ? 0 : Math.round((q * acc) / 100), accuracy: acc });
+const pt = (i: number, acc: number | null, q = acc === null ? 0 : 10): TrendPoint => ({ periodStart: `2026-09-0${i}T12:00:00.000Z`, periodEnd: `2026-09-0${i + 1}T12:00:00.000Z`, quizAttempts: q ? 1 : 0, questionsAnswered: q, correctAnswers: acc === null ? 0 : Math.round((q * acc) / 100), accuracy: acc, sample: q === 0 ? "none" : q < 5 ? "low" : "normal" });
 const POINTS = [pt(1, 40), pt(2, null), pt(3, 50), pt(4, 60), pt(5, null), pt(6, 70), pt(7, 80)];
 
 const SUBJECT_TRENDS: SubjectTrend[] = [
@@ -38,6 +38,7 @@ const TREND: PerformanceTrend = {
   activity: { current: { completedQuizzes: 7, questionsAnswered: 68, generatedAnswers: 23, savedAnswers: 2 }, previous: { completedQuizzes: 4, questionsAnswered: 32, generatedAnswers: 11, savedAnswers: 0 } },
   points: POINTS,
   subjectTrends: SUBJECT_TRENDS,
+  moduleTrends: [],
   improvingSubjects: [SUBJECT_TRENDS[0]],
   decliningSubjects: [SUBJECT_TRENDS[1]],
   improvingModules: [{ subjectId: "ds", subjectName: "Data Structures", moduleId: "ds-m2", moduleName: "Trees", moduleNumber: 2, ...SUM() }],
@@ -77,8 +78,9 @@ describe("Progress over time UI (Phase 13)", () => {
     const h = html(<TrendChart points={POINTS} bucketDays={1} />);
     assert.ok(h.includes('role="img"') && h.includes('aria-labelledby="trend-chart-summary"'));
     assert.match(h, /<title id="trend-chart-summary">Quiz accuracy per day: [^<]*40%[^<]*80%/);
-    assert.ok(h.includes("<table class=\"sr-only\">"));
-    assert.equal((h.match(/<td>no data<\/td>/g) ?? []).length, 2);
+    // Phase 18: the exact-value table is a real (details-toggled) table with questions/attempts, not sr-only.
+    assert.ok(h.includes("data-trend-table"));
+    assert.equal((h.match(/>no data<\/td>/g) ?? []).length, 2);
     assert.equal((h.match(/stroke-dasharray="2 2"/g) ?? []).length, 2, "two hollow markers");
     assert.ok(!/>0%<\/text>(?![\s\S]*<line)/.test(h.replace(/<text[^>]*>0%<\/text>\s*<\/g>/, "")), "no data point labelled 0%");
     const empty = html(<TrendChart points={POINTS.map((p) => ({ ...p, accuracy: null, questionsAnswered: 0, quizAttempts: 0, correctAnswers: 0 }))} bucketDays={1} />);
@@ -104,7 +106,8 @@ describe("Progress over time UI (Phase 13)", () => {
 
   it("no quiz history → 'Complete a quiz' state, no chart or numbers", () => {
     const h = html(<ProgressSection trend={{ ...TREND, hasQuizHistory: false }} />);
-    assert.ok(h.includes("Complete a quiz to start tracking your progress."));
+    assert.ok(h.includes("No performance history yet."));
+    assert.ok(h.includes("Complete a quiz to start building your performance history."));
     assert.ok(h.includes('href="/quiz"'));
     assert.ok(!h.includes("<svg") && !h.includes("58%"));
   });

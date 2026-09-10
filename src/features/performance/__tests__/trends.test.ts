@@ -114,7 +114,7 @@ describe("Performance trends (Phase 13)", () => {
     it("thresholds are centralised (5 pp, 5 questions)", () => {
       assert.equal(TREND_DELTA_THRESHOLD, 5);
       assert.equal(TREND_MIN_QUESTIONS, 5);
-      assert.deepEqual([...TREND_WINDOWS], [7, 30]);
+      assert.deepEqual([...TREND_WINDOWS], [7, 30, 90]);
     });
     it("improving / declining / stable with exact boundaries", () => {
       assert.equal(classifyTrend(55, 50, 10, 10), "improving");
@@ -227,7 +227,10 @@ describe("Performance trends (Phase 13)", () => {
     it("parseTrendWindow accepts only supported windows", () => {
       assert.equal(parseTrendWindow("7", 30), 7);
       assert.equal(parseTrendWindow("30", 7), 30);
-      assert.equal(parseTrendWindow("90", 30), 30);
+      assert.equal(parseTrendWindow("90", 30), 90);
+      assert.equal(parseTrendWindow("999", 30), 30);
+      assert.equal(parseTrendWindow("-1", 30), 30);
+      assert.equal(parseTrendWindow("14", 30), 30);
       assert.equal(parseTrendWindow("abc", 30), 30);
       assert.equal(parseTrendWindow(undefined, 7), 7);
     });
@@ -340,7 +343,7 @@ describe("Performance trends (Phase 13)", () => {
     });
     it("out-of-tree module attempts are dropped by the shared scope filter (pure)", () => {
       const t = computePerformanceTrend(
-        { subjects: SUBJECTS, attempts: [att("zz-m1", 10, 10, daysAgo(1)), att("ds-m1", 5, 10, daysAgo(1))], answers: [], saved: [], truncated: false },
+        { subjects: SUBJECTS, attempts: [], answers: [], saved: [], truncated: false, historyAttempts: [att("zz-m1", 10, 10, daysAgo(1)), att("ds-m1", 5, 10, daysAgo(1))], historySince: daysAgo(180), historyTruncated: false },
         { scheme_id: "scheme", branch_id: "branch", semester_id: "sem" },
         7,
         NOW

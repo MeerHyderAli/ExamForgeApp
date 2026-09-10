@@ -6,7 +6,7 @@ import { buildOverview, buildSubjectPerformance, pickExtreme, summarizeActivity 
 import { generateStudyRecommendations } from "./recommendations";
 import { computeTrend } from "./trends";
 import type { PerformanceTrend, StudentPerformanceAnalytics } from "./types";
-import type { TrendWindow } from "./constants";
+import { PERFORMANCE_SOURCE_ROW_CAP, TREND_MAX_HISTORY_DAYS, type TrendWindow } from "./constants";
 
 /**
  * Performance analytics core (Phase 12A) — framework-free.
@@ -40,10 +40,23 @@ function scopeSource(source: PerformanceSourceData, scope: PerformanceContext["p
   return { subjects, attempts, answers };
 }
 
-/** Pure: scoped source → Phase 13 trend DTO for one window. */
+/**
+ * Pure: scoped source → Phase 13 trend DTO for one window. Uses the
+ * date-bounded `historyAttempts` (Phase 18) so trends never depend on how
+ * many all-time rows fit under the cap; `complete` is false only when the
+ * bounded history itself, or the answer/bookmark reads, were capped.
+ */
 export function computePerformanceTrend(source: PerformanceSourceData, scope: PerformanceContext["profile"], window: TrendWindow, now: Date): PerformanceTrend {
-  const { subjects, attempts, answers } = scopeSource(source, scope);
-  return computeTrend({ subjects, attempts, answers, saved: source.saved, complete: !source.truncated }, window, now);
+  const { subjects, answers } = scopeSource(source, scope);
+  const moduleIds = new Set(subjects.flatMap((s) => s.modules.map((m) => m.id)));
+  const attempts = source.historyAttempts.filter((a) => moduleIds.has(a.moduleId));
+  const complete = !source.historyTruncated && source.answers.length < PERFORMANCE_SOURCE_ROW_CAP && source.saved.length < PERFORMANCE_SOURCE_ROW_CAP;
+  return computeTrend({ subjects, attempts, answers, saved: source.saved, complete }, window, now);
+}
+
+/** ISO instant of the oldest completion any trend window can need (now − 180 days). */
+export function trendHistorySince(now: Date): string {
+  return new Date(now.getTime() - TREND_MAX_HISTORY_DAYS * 86_400_000).toISOString();
 }
 
 /** Pure: source data → full analytics DTO. Exported for tests and future consumers. */
@@ -71,7 +84,7 @@ export function computePerformanceAnalytics(source: PerformanceSourceData, scope
   return { overview, subjects: subjectPerf, strongestSubject, weakestSubject, strongestModule, weakestModule, activity, recommendations, computedAt: now.toISOString() };
 }
 
-const EMPTY_SOURCE: PerformanceSourceData = { subjects: [], attempts: [], answers: [], saved: [], truncated: false };
+const EMPTY_SOURCE = (historySince: string): PerformanceSourceData => ({ subjects: [], attempts: [], answers: [], saved: [], truncated: false, historyAttempts: [], historySince, historyTruncated: false });
 
 /**
  * Loads (5 bulk queries) then computes. Empty profile scope → empty
@@ -81,7 +94,8 @@ const EMPTY_SOURCE: PerformanceSourceData = { subjects: [], attempts: [], answer
 export async function getStudentPerformanceAnalytics(ctx: PerformanceContext, options: { trendWindow?: TrendWindow } = {}): Promise<PerformanceResult> {
   const now = ctx.now ?? new Date();
   try {
-    const source = ctx.profile.semester_id ? await loadPerformanceSourceData(ctx.db, { userId: ctx.user.id, semesterId: ctx.profile.semester_id }) : EMPTY_SOURCE;
+    const historySince = trendHistorySince(now);
+    const source = ctx.profile.semester_id ? await loadPerformanceSourceData(ctx.db, { userId: ctx.user.id, semesterId: ctx.profile.semester_id, historySince }) : EMPTY_SOURCE(historySince);
     const analytics = computePerformanceAnalytics(source, ctx.profile, now);
     if (options.trendWindow === undefined) return { ok: true, analytics };
     return { ok: true, analytics, trend: computePerformanceTrend(source, ctx.profile, options.trendWindow, now) };

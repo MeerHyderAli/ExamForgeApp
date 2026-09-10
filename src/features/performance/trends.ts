@@ -1,12 +1,14 @@
 import type { AnswerFact, AttemptFact, SavedFact } from "@/lib/data/performance";
 import type { SubjectWithModules } from "@/types";
 
-import { TREND_BUCKET_DAYS, TREND_DELTA_THRESHOLD, TREND_MIN_QUESTIONS, type TrendWindow } from "./constants";
+import { TREND_BUCKET_DAYS, TREND_DELTA_THRESHOLD, TREND_MIN_QUESTIONS, TREND_WINDOWS, type TrendWindow } from "./constants";
 import { calculateAccuracy } from "./metrics";
-import type { ActivityComparison, ActivityPeriod, ModuleTrend, PerformanceTrend, SubjectTrend, TrendDirection, TrendPoint, TrendSummary } from "./types";
+import type { ActivityComparison, ActivityPeriod, ModuleTrend, PerformanceTrend, SubjectTrend, TrendDirection, TrendPoint, TrendSampleSize, TrendSummary } from "./types";
 
 /**
- * Performance trends (Phase 13) — pure, deterministic, `now` injected.
+ * Performance trends (Phase 13; Phase 18 added the 90-day window, weekly
+ * buckets for it, per-bucket sample-size hints and the full module list) —
+ * pure, deterministic, `now` injected.
  *
  * Sources per metric:
  *  - quiz performance (accuracy, questions, attempts): COMPLETED attempts only,
@@ -90,10 +92,17 @@ export function summarize(attempts: readonly AttemptFact[], current: Period, pre
 
 // ------------------------------------------------------------------ buckets
 
+/** Sample-size hint for one bucket: "none" ≠ 0 % — no activity is not zero performance. */
+export function sampleSize(questions: number): TrendSampleSize {
+  if (questions <= 0) return "none";
+  return questions < TREND_MIN_QUESTIONS ? "low" : "normal";
+}
+
 /**
  * Buckets walk BACKWARD from `now` in `bucketDays` steps so the most recent
  * bucket is always full; the oldest bucket is clipped to the window start
- * (30-day view: 4 full weeks + one 2-day bucket). Returned oldest → newest.
+ * (30-day view: 4 full weeks + one 2-day bucket; 90-day view: 12 full weeks +
+ * one 6-day bucket = 13 points). Returned oldest → newest.
  */
 export function bucketize(attempts: readonly AttemptFact[], window: TrendWindow, now: Date): TrendPoint[] {
   const bucketMs = TREND_BUCKET_DAYS[window] * DAY_MS;
@@ -110,6 +119,7 @@ export function bucketize(attempts: readonly AttemptFact[], window: TrendWindow,
       questionsAnswered: t.questions,
       correctAnswers: t.correct,
       accuracy: calculateAccuracy(t.correct, t.questions),
+      sample: sampleSize(t.questions),
     });
   }
   return points.reverse();
@@ -193,6 +203,7 @@ export function computeTrend(input: TrendInput, window: TrendWindow, now: Date):
     activity,
     points: bucketize(input.attempts, window, now),
     subjectTrends,
+    moduleTrends,
     improvingSubjects: subjectTrends.filter((s) => s.trend === "improving"),
     decliningSubjects: subjectTrends.filter((s) => s.trend === "declining"),
     improvingModules: moduleTrends.filter((m) => m.trend === "improving"),
@@ -204,6 +215,6 @@ export function computeTrend(input: TrendInput, window: TrendWindow, now: Date):
 
 /** Validates a URL/search value against the supported windows. */
 export function parseTrendWindow(raw: unknown, fallback: TrendWindow): TrendWindow {
-  const n = typeof raw === "string" ? Number(raw) : typeof raw === "number" ? raw : NaN;
-  return n === 7 || n === 30 ? n : fallback;
+  const n = typeof raw === "string" ? (/^\d{1,3}$/.test(raw.trim()) ? Number(raw) : NaN) : typeof raw === "number" ? raw : NaN;
+  return (TREND_WINDOWS as readonly number[]).includes(n) ? (n as TrendWindow) : fallback;
 }

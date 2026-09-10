@@ -1,4 +1,4 @@
-import type { TrendDirection } from "@/features/performance/types";
+import type { TrendDirection, TrendPoint } from "@/features/performance/types";
 
 /** Presentation only — every number comes from the trend DTO. */
 
@@ -26,4 +26,10 @@ export function formatCountDelta(current: number, previous: number): string {
 
 export function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+/** "1 quiz · 5 questions" — plain sample-size statement, no significance claim. */
+export function sampleHint(p: Pick<TrendPoint, "quizAttempts" | "questionsAnswered">): string {
+  if (p.questionsAnswered === 0) return "no completed quiz";
+  return `${p.quizAttempts} ${p.quizAttempts === 1 ? "quiz" : "quizzes"} · ${p.questionsAnswered} ${p.questionsAnswered === 1 ? "question" : "questions"}`;
 }

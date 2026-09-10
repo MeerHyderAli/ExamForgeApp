@@ -364,6 +364,7 @@ describe("Performance dashboard UI (Phase 12B)", () => {
           answers: [],
           saved: [],
           truncated: false,
+          historyAttempts: [], historySince: "1970-01-01T00:00:00.000Z", historyTruncated: false,
         },
         { scheme_id: "s", branch_id: "b", semester_id: "sem" },
         NOW
