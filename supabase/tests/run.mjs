@@ -962,6 +962,33 @@ await ok("users can delete (undo) only their own study_progress rows", async () 
   assert((await q("select count(*)::int c from public.study_progress where user_id=$1", [alice.id]))[0].c === 1, "yesterday's history kept");
 });
 
+
+console.log("\nPhase 22 QA — cross-user mutation matrix");
+await ok("bob cannot update/delete alice's quiz attempt, answer or bookmark (0 rows, no error leak); anon sees nothing", async () => {
+  const attemptId = await asCommit(alice.id, async () => {
+    const [a] = await q("insert into public.quiz_attempts (quiz_id, user_id, total_questions) values ($1,$2,5) returning id", [quizId, alice.id]);
+    return a.id;
+  });
+  await as(bob.id, async () => {
+    assert((await q("update public.quiz_attempts set score=5, completed_at=now() where id=$1 returning id", [attemptId])).length === 0);
+    assert((await q("delete from public.generated_answers where id=$1 returning id", [answerId])).length === 0);
+    assert((await q("delete from public.saved_answers where generated_answer_id=$1 returning id", [answerId])).length === 0);
+    assert((await q("select 1 from public.quiz_attempts where id=$1", [attemptId])).length === 0);
+  });
+  // no UPDATE grant on generated_answers at all (stronger than RLS filtering)
+  await as(bob.id, () => rejects("update public.generated_answers set answer='pwned' where id=$1", /permission denied/, [answerId]));
+  // forged user_id on insert is rejected by WITH CHECK, not silently rewritten
+  await as(bob.id, () => rejects("insert into public.quiz_attempts (quiz_id, user_id, total_questions) values ($1,$2,5)", /row-level security|permission denied|violates/, [quizId, alice.id]));
+  for (const t of ["quiz_attempts", "generated_answers", "saved_answers", "quizzes", "study_progress", "ai_usage", "profiles"]) {
+    await as(null, () => rejects(`select 1 from public.${t} limit 1`, /permission denied/));
+  }
+  await as(alice.id, async () => {
+    const [a] = await q("select score, completed_at from public.quiz_attempts where id=$1", [attemptId]);
+    assert(a.score === null || a.score === 0, "alice's attempt was not modified by bob");
+    assert(a.completed_at === null);
+  });
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.close();
 process.exit(failed ? 1 : 0);

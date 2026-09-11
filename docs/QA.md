@@ -1,0 +1,84 @@
+# ExamForge — QA checklist (Phase 22)
+
+Repeatable QA matrix. Status values: **PASS** / **FAIL** / **BLOCKED** / **NOT TESTED**.
+"Automated" = covered by `npm test` or `scripts/qa-smoke.mjs`. BLOCKED items need a real browser,
+device or production infrastructure that the sandbox does not have — they are **not** passes.
+
+## How to run everything
+
+```bash
+npm test                     # 28 suites: DB/RLS (PGlite), engines, actions, UI (SSR), QA layers
+npx tsc --noEmit
+npm run lint
+npm run build
+
+# Production-build HTTP smoke (no browser, no real credentials)
+printf 'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nNEXT_PUBLIC_SUPABASE_ANON_KEY=anon\nAI_PROVIDER=mock\n' > .env.local
+node supabase/tests/mock-supabase.mjs &      # mock GoTrue + PostgREST over the real migrations (stop it before `npm test` — the suites spawn their own on :54321)
+npm run build && npx next start -p 3000 &
+node scripts/qa-smoke.mjs                    # 134 checks; exit 1 on any failure
+```
+
+## Matrix
+
+| Area | Layer | Status | Evidence / notes |
+|---|---|---|---|
+| **Authentication** | smoke | PASS | 16 protected prefixes → 307 `/auth/login?next=`; garbage cookie = anonymous; logged-in user bounced from `/auth/login`; un-onboarded → `/onboarding`; bad password → 400 from GoTrue |
+| Session expiration | unit/smoke | PASS (partial) | Proxy refreshes tokens via `getUser()`; expired/invalid cookie treated as anonymous. Real token expiry against Supabase not exercised (BLOCKED: no live project) |
+| Open redirect (`?next=`) | unit+smoke | PASS | `safeRedirectPath` rejects absolute, `//`, backslash (**fixed in Phase 22**), CRLF, control chars, >2 KB |
+| **Authorization / RLS** | DB (PGlite, real migrations) | PASS | 86 checks incl. new cross-user mutation matrix (update/delete of another user's attempt, answer, bookmark → 0 rows / permission denied; forged `user_id` insert rejected; anon denied on every user table) |
+| Cross-user via server actions | integration | PASS | quiz/exam/answers/planner/assistant suites: bob never sees alice; forged ids → not_found |
+| **Academic scope** | unit+integration | PASS | Foreign semester/branch/scheme subject → rejected or dropped; cross-subject module → module dropped, subject kept; malformed/nonexistent UUID → null (never broadens) |
+| **Navigation / canonical URLs** | unit+smoke | PASS | 8 context pages × 10 hostile query strings → 200, no error boundary, foreign module never in rendered links |
+| **Dashboard** | UI+smoke | PASS | Renders; links built by Phase 17 builders; no other user's identity in HTML |
+| **Student Corner** | integration+UI+smoke | PASS | Filters/URL state/highlight; storage keys never in HTML; unpublished hidden (RLS view); pagination/server search = known backlog |
+| **Important Questions** | integration+UI+smoke | PASS | Student view has no admin columns (asserted); official vs AI source distinguishable in admin only by design; local bookmarks unchanged |
+| **Answers** | integration+smoke | PASS | All/Saved tabs, `/saved` → 308 with params, malformed id → 404, user isolation |
+| **Quiz (practice)** | integration+UI | PASS | Configure→generate→submit→score→review; duplicate submit idempotent; cross-user blocked; unfinished-attempt refresh = known limitation |
+| **Exam mode** | integration+UI | PASS | Server-side timer authoritative (late payload ignored, auto-submit on load); resume; duplicate submit returns same result; completed attempt immutable |
+| **Quiz scoring** | unit | PASS | all/none/mixed/unanswered/zero-total/malformed/duplicate; shared scorer for both modes |
+| **Study plan** | integration+UI | PASS | Priority order, Start Here, optimistic complete + revert, all-done, scoped/empty scope |
+| **Progress** | integration+UI | PASS | recent/all ranges, history kinds, 100-item cap documented (pagination backlog) |
+| **Performance** | unit+integration+UI | PASS | Weighted accuracy; zero/one/incomplete/multiple attempts; future/old timestamps |
+| **Trends** | unit | PASS | 7/30/90 windows; exact-boundary (start exclusive, end inclusive); future & in-progress excluded; 90-day = 13 weekly buckets |
+| **Readiness** | unit+integration+UI | PASS | All six states reachable and deterministic; decline/coverage/weak-module rules; truncated data → complete=false |
+| **Exam Prep** | integration+UI+smoke | PASS | Module always belongs to selected subject (cross-subject module dropped) |
+| **AI Assistant** | integration+UI | PASS | Intent gating loads only relevant context; server-built hrefs; injection in message/history stays in data sections; forged ids ignored |
+| **AI output security** | UI (Phase 22) | PASS | `<script>`, `onerror`, `javascript:`/`data:` links, HTML, images, malformed Markdown → escaped/neutralised; unknown actions rejected by schema |
+| **AI quota** | integration | PASS | Limit reached before provider call; failures never consume quota; global race = known backlog |
+| **Profile** | integration | PASS | Name/academic validation, cross-user, password change order (re-auth → update), no secrets in results; session-revocation backlog preserved |
+| **Admin** | integration+DB+smoke | PASS | Student `/admin` → redirect; upload validation, processing, IQ lifecycle, hard delete, restore; storage cleanup behaviour tested with in-memory storage |
+| Document security | integration | PASS | Invalid PDF/DOCX, DOC rejected, oversize, unpublished/deleted hidden, extraction admin-only |
+| **Storage (R2)** | integration | PASS (mock) | Signed-URL contract tested with in-memory storage; **real R2 not verified** (BLOCKED) |
+| **Server actions / CSRF** | smoke+framework | PASS | Next.js Server Actions enforce `Origin` == `Host` (verified: foreign-origin POST aborted). Route handlers: none mutate state. Forms post to actions only |
+| **XSS** | UI (Phase 22) | PASS | Markdown, assistant turns, resource card highlight (regex metachars), IQ text — 7 payloads each |
+| **Security headers** | smoke | PASS | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-DNS-Prefetch-Control`, no `X-Powered-By` (**added in Phase 22**). CSP deferred to Phase 23 |
+| **Dependency audit** | `npm audit` | PASS | 0 vulnerabilities (prod and dev) |
+| **Secrets audit** | grep | PASS | No key/JWT/PEM patterns in tracked files; `.env.local` git-ignored; service-role client never imported by app code (test-enforced) |
+| **Env exposure** | unit | PASS | Only `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY` are public; test forbids `NEXT_PUBLIC_*SECRET/SERVICE/API_KEY*` |
+| **Error states** | UI+smoke | PASS | Error boundaries render friendly cards; malformed ids → 404 not 500; provider failure → safe codes |
+| **Loading states** | UI | PASS (SSR) | Skeletons/`loading.tsx` present; `aria-busy` on pending buttons; double-submit guarded by `inFlight` refs |
+| **Empty states** | UI+smoke | PASS | New-student flow renders EmptyState with CTA on every page (smoke runs as a fresh student) |
+| **Query counts** | observed | PASS | Mock request log per page: bounded, constant per render (no per-row queries). See HANDOFF §22 numbers |
+| **Responsive** (320–1440) | browser | **BLOCKED** | No browser in sandbox. Manual checklist below |
+| **Desktop / sidebar** | browser | **BLOCKED** | Collapse state, sticky header, wide displays |
+| **Mobile nav = 6 tabs** | unit | PASS | `MOBILE_NAV_LINKS.length === 6` test-enforced; safe-area/overlap BLOCKED |
+| **Accessibility (automated)** | SSR assertions | PASS (partial) | Landmarks, `<h1>`, labels, `aria-current/pressed/live`, progressbar attributes asserted in UI suites; no axe run (no browser) |
+| **Keyboard** | browser | **BLOCKED** | |
+| **Screen reader** | browser+AT | **BLOCKED** | Not performed |
+| **Reduced motion** | source | PASS (static) | All motion utilities wrapped in `prefers-reduced-motion`; no functionality depends on animation. Visual check BLOCKED |
+| **Dark mode / contrast** | browser | **BLOCKED** | Tokens defined; visual contrast not measured |
+| **Concurrency** | integration | PASS (partial) | Duplicate submit idempotent; simultaneous task completion unique per day; quota race = known backlog |
+
+## Manual QA checklist (pending — requires a browser)
+
+Run once on a deployed/preview build in light **and** dark mode:
+
+1. **Widths** 320 / 360 / 390 / 768 / 1024 / 1280 / 1440: dashboard, quiz (config + player + results), exam player, Student Corner, Performance, Study Plan, Readiness, Exam Prep, Progress, Assistant. Look for horizontal scroll, clipped cards, chart overflow, textarea overflow, content hidden behind the bottom tab bar (safe-area).
+2. **Sidebar**: collapse/expand persists across reload; active pill correct on nested routes; sticky header doesn't overlap content.
+3. **Keyboard**: Tab/Shift+Tab through login → dashboard → quiz; Space/Enter select MCQ options; Escape closes dialogs (delete, confirm, submit-exam); focus returns to the trigger; no trap in the assistant textarea.
+4. **Screen reader** (VoiceOver/NVDA): page `<h1>` announced; quiz options as radios with state; results ring value; readiness status text (not colour only); planner "Mark done" announces the task; assistant reply announced via live region.
+5. **Reduced motion** (OS setting): no hover-lift/press/fade; progress still updates.
+6. **Contrast**: muted text, badges, focus rings, chart strokes in both themes (target WCAG AA).
+7. **Concurrency**: open the same exam in two tabs; submit in one; the other must show the completed result, not resubmit.
+8. **Real infra**: R2 signed URL open/download; expired URL denied; Supabase token refresh after expiry; email confirmation flow.

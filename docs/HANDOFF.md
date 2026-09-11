@@ -1306,6 +1306,47 @@
   placeholder; charts are hand-rolled SVG (no tooltips); circular progress not used on every page; ultrawide layouts
   cap at `max-w-7xl`; no visual regression tests.
 
+## Phase 22 — Comprehensive testing & QA
+
+- **Baseline (before changes)**: 26 suites, 718 assertions, 0 failures, 0 unexplained warnings (`npm test` at `74f1efe`;
+  the only stderr noise is pdf.js "Indexing all PDF objects" from the extraction fixtures).
+- **Strategy (layered, no browser available)**: pure unit → integration over mock PostgREST/GoTrue (real migrations in
+  PGlite) → DB/RLS harness → server-action suites → SSR UI assertions → **production-build HTTP smoke**
+  (`scripts/qa-smoke.mjs`, 134 checks) → security layers. No Playwright/Chromium exists in the sandbox, so browser,
+  keyboard, screen-reader, responsive, dark-mode and reduced-motion verification are **BLOCKED** and listed as a manual
+  checklist in `docs/QA.md`. Nothing in this phase claims otherwise.
+- **New suites**: `qa:test` (`src/features/qa/__tests__/{security,edge-cases}.test.ts` — open redirect, canonical-URL
+  hardening, proxy-vs-routes coverage, env exposure, scorer/trend/readiness edge cases) and `qa-ui:test`
+  (`xss-ui.test.tsx` — hostile payloads through Markdown, assistant turns, resource-card highlight, IQ list; streak
+  helper). `db:test` gained a cross-user mutation matrix. Total now **28 suites / 742 assertions** + 134 smoke checks.
+- **Findings & fixes (QA scope only)**:
+  1. *Open redirect hardening* — `safeRedirectPath` accepted `/\evil.example`, which browsers normalise to the
+     protocol-relative `//evil.example`. Backslashes are now rejected. Regression: `security.test.ts`.
+  2. *Proxy coverage gap* — `/student-corner`, `/important-questions`, `/answers`, `/exam-prep` were not in the proxy's
+     `PROTECTED_PREFIXES` (the `(protected)` layout still redirected, but without `?next=` and with one fewer layer).
+     Added; regression test asserts every `(protected)` route folder is listed.
+  3. *Security headers* — none were set. `next.config.ts` now sends `X-Content-Type-Options: nosniff`,
+     `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, a restrictive `Permissions-Policy`,
+     `X-DNS-Prefetch-Control: off`, and `poweredByHeader: false`. **No CSP yet** (needs production origins + nonce for
+     the inline theme script → Phase 23). Smoke test asserts the headers.
+- **Security model notes**: Server Actions are the only mutation path; Next.js rejects actions whose `Origin` doesn't
+  match the host (verified: foreign-origin POST → "Invalid Server Actions request"). No custom CSRF layer needed.
+  Service-role client (`lib/supabase/admin.ts`) is `server-only` and imported by nothing (test-enforced). Public env
+  vars: only `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`. `npm audit`: 0 vulnerabilities. Secrets
+  grep (keys / JWTs / PEM) over tracked files: nothing found; `.env.local` is git-ignored.
+- **Performance observations** (production build, mock DB, warm): dashboard 84 ms / 172 kB HTML, exam-prep 85 ms,
+  study-plan 57 ms, others 40–50 ms. Per-page Supabase requests are constant (dashboard ≈ 12, performance ≈ 8,
+  student-corner ≈ 5, assistant ≈ 5) — bulk queries, no per-row N+1. Each request performs 2–3 `auth/v1/user` calls
+  (proxy + layout guard + page) — acceptable, noted for the caching backlog. Largest client chunk 368 kB (shared
+  framework); no page-level bundle regression from Phase 21.
+- **Accessibility (automated only)**: every authenticated page has one `<h1>` and a `<main>` landmark (smoke);
+  UI suites assert labels, `aria-current`, `aria-pressed`, `aria-live`, progressbar attributes. No axe run.
+- **Browser limitations / pending manual QA**: see `docs/QA.md` → "Manual QA checklist". BLOCKED items are not passes.
+- **Production blockers found**: none. **Deferred (unchanged backlog)**: quota race, practice unfinished-attempt
+  refresh, Student Corner pagination/server search, R2 reconciliation & real-R2 verification, background processing,
+  RAG, cross-semester analytics, caching, progress pagination, streak persistence, quiz all-modules/randomisation,
+  ABANDONED cleanup, session revocation after password change, monetisation, observability, CSP.
+
 ## Sandbox-specific notes
 
 - `ui.shadcn.com` and `fonts.googleapis.com` are **blocked** in the dev

@@ -18,6 +18,10 @@ import { createServerClient } from "@supabase/ssr";
 const PROTECTED_PREFIXES = [
   "/dashboard",
   "/onboarding",
+  "/student-corner",
+  "/important-questions",
+  "/answers",
+  "/exam-prep",
   "/ask",
   "/assistant",
   "/quiz",

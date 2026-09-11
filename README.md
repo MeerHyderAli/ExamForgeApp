@@ -184,4 +184,5 @@ components/assistant/       # AI Learning Assistant UI (chat, scope chips, link 
 - [x] **Phase 12C** — Study Planner & Revision Workflow (`/study-plan`: deterministic P1–P4 module priorities from Phase 12A statuses, ordered task list with session-only completion, Start Here, Quick Revision; no AI, no migration)
 - [x] **Phase 20** — AI Learning Assistant (`/assistant`, `?subject=&module=`: conversational explanation layer over performance, readiness, study plan, published important questions and Student Corner; server-built trusted context, closed action enum with server-generated links, safe Markdown, shared AI quota; same provider chain as Ask; non-persistent v1; no migration, no dependency)
 - [x] **Phase 21** — Modern UI/UX redesign (ExamForge design system: semantic light/dark tokens, typography scale, shared primitives, collapsible sidebar + 6-tab mobile nav, redesigned pages; UI only — no logic, schema or dependency changes)
+- [x] **Phase 22** — Comprehensive testing & QA (layered suites + production-build HTTP smoke, security/XSS/RLS matrices, header hardening, `docs/QA.md` checklist; browser verification pending)
 - [ ] **Phase 12** — Deployment
