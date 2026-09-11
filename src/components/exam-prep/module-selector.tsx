@@ -35,7 +35,7 @@ export function ModuleSelector({
     <nav aria-labelledby="exam-prep-module-heading" className="space-y-3">
       <h2
         id="exam-prep-module-heading"
-        className="text-lg font-semibold tracking-tight"
+        className="text-section-title"
       >
         Choose a module
       </h2>

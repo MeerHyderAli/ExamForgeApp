@@ -12,19 +12,15 @@ export function StudyOverview({ stats }: { stats: DashboardStats | null }) {
   const v = (n: number | undefined) => (n === undefined ? "—" : n);
   return (
     <section aria-labelledby="overview-heading" className="space-y-3">
-      <h2 id="overview-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="overview-heading" className="text-section-title">
         Study overview
       </h2>
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Answers generated" value={v(stats?.answersGenerated)} icon={MessageSquareText} />
-        <StatCard label="Quizzes completed" value={v(stats?.quizzesCompleted)} icon={ListChecks} />
-        <StatCard label="Saved answers" value={v(stats?.savedAnswers)} icon={Bookmark} />
+        <StatCard label="Answers generated" value={v(stats?.answersGenerated)} icon={MessageSquareText} tone="primary" />
+        <StatCard label="Quizzes completed" value={v(stats?.quizzesCompleted)} icon={ListChecks} tone="success" />
+        <StatCard label="Saved answers" value={v(stats?.savedAnswers)} icon={Bookmark} tone="warning" />
       </div>
-      {stats === null ? (
-        <p className="text-muted-foreground text-xs">
-          Your study stats will appear here once available.
-        </p>
-      ) : null}
+      {stats === null ? <p className="text-caption">Your study stats will appear here once available.</p> : null}
     </section>
   );
 }
@@ -32,7 +28,7 @@ export function StudyOverview({ stats }: { stats: DashboardStats | null }) {
 export function StudyOverviewSkeleton() {
   return (
     <section aria-labelledby="overview-heading" className="space-y-3" aria-busy="true">
-      <h2 id="overview-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="overview-heading" className="text-section-title">
         Study overview
       </h2>
       <div className="grid gap-3 sm:grid-cols-3">

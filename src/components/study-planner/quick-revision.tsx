@@ -17,7 +17,7 @@ const LABEL: Record<QuickRevisionItem["action"], string> = {
 export function QuickRevision({ items }: { items: readonly QuickRevisionItem[] }) {
   return (
     <section aria-labelledby="quick-revision-heading" className="space-y-3">
-      <h2 id="quick-revision-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="quick-revision-heading" className="text-section-title">
         Quick revision
       </h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

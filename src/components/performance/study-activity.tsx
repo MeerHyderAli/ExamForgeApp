@@ -7,7 +7,7 @@ import { plural } from "./format";
 export function StudyActivity({ activity }: { activity: StudyActivitySummary }) {
   return (
     <section aria-labelledby="activity-heading" className="space-y-3">
-      <h2 id="activity-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="activity-heading" className="text-section-title">
         Study activity
       </h2>
       <div className="grid gap-4 sm:grid-cols-2">

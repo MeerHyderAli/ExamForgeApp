@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { Check } from "lucide-react";
 
 import type { AssistantSelection, AssistantSubjectOption } from "@/features/assistant/types";
 import { assistantHref } from "@/lib/navigation/academic-context";
-import { cn } from "@/lib/utils";
+import { Chip } from "@/components/ui/chip";
 
 /**
  * URL-driven context picker (server-rendered links, same pattern as Exam
@@ -14,23 +15,17 @@ export function AssistantScope({ subjects, selection }: { subjects: readonly Ass
   if (subjects.length === 0) return null;
   const chip = (href: string, active: boolean, label: string, key: string) => (
     <li key={key}>
-      <Link
-        href={href}
-        aria-current={active ? "true" : undefined}
-        data-scope-option={active ? "selected" : "idle"}
-        className={cn(
-          "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors outline-none",
-          "hover:bg-accent/60 focus-visible:ring-ring/50 focus-visible:ring-[3px]",
-          active ? "border-primary bg-primary/5 font-medium" : "bg-card"
-        )}
-      >
-        {label}
-        {active ? <span className="sr-only"> (selected)</span> : null}
-      </Link>
+      <Chip asChild selected={active}>
+        <Link href={href} aria-current={active ? "true" : undefined} data-scope-option={active ? "selected" : "idle"}>
+          {active ? <Check className="size-3.5" aria-hidden="true" /> : null}
+          {label}
+          {active ? <span className="sr-only"> (selected)</span> : null}
+        </Link>
+      </Chip>
     </li>
   );
   return (
-    <nav aria-labelledby="assistant-scope-heading" className="space-y-3" data-assistant-scope>
+    <nav aria-labelledby="assistant-scope-heading" className="bg-card space-y-3 rounded-xl border p-4" data-assistant-scope>
       <h2 id="assistant-scope-heading" className="text-sm font-semibold">
         Context
       </h2>

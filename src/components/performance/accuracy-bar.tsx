@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils";
 import { accuracyLabel } from "./format";
 
 const TONE: Record<PerformanceStatus, string> = {
-  strong: "bg-emerald-500",
-  average: "bg-amber-500",
-  needs_improvement: "bg-rose-500",
+  strong: "bg-success",
+  average: "bg-warning",
+  needs_improvement: "bg-danger",
   insufficient_data: "bg-muted-foreground/40",
 };
 

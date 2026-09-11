@@ -15,12 +15,37 @@ import { EXAM_SESSION_LABELS, SOURCE_TYPE_LABELS, type ExamSession, type Student
 
 type Pending = "view" | "download" | null;
 
+const FILE_TILE: Record<ReturnType<typeof fileKind>, string> = {
+  pdf: "bg-danger-soft text-danger-text",
+  image: "bg-success-soft text-success-text",
+};
+
+/** Wraps case-insensitive matches of `query` in <mark>. */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const q = query.trim();
+  if (!q) return <>{text}</>;
+  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"));
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.toLowerCase() === q.toLowerCase() ? (
+          <mark key={i} className="bg-warning-soft text-foreground rounded px-0.5">
+            {part}
+          </mark>
+        ) : (
+          <span key={i}>{part}</span>
+        )
+      )}
+    </>
+  );
+}
+
 /**
  * One academic resource. Shows student-safe metadata only (the DTO has
  * nothing else) and never an id/key. View/Download call the server action,
  * which re-authorizes and presigns a 5-minute URL.
  */
-export function StudentResourceCard({ doc, names }: { doc: StudentSafeDocument; names: AcademicNames }) {
+export function StudentResourceCard({ doc, names, highlight = "" }: { doc: StudentSafeDocument; names: AcademicNames; highlight?: string }) {
   const [pending, setPending] = useState<Pending>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -75,24 +100,32 @@ export function StudentResourceCard({ doc, names }: { doc: StudentSafeDocument; 
   };
 
   return (
-    <Card className="h-full">
+    <Card interactive className="h-full" data-file-kind={kind}>
       <CardContent className="flex h-full flex-col gap-3 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="secondary">
-            <CategoryIcon aria-hidden />
-            {category.badge}
-          </Badge>
-          {semesterWide ? (
-            <Badge variant="outline" className="border-primary/40 text-primary">
-              <Layers aria-hidden />
-              Semester-wide
+        <div className="flex items-start gap-3">
+          <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${FILE_TILE[kind]}`} aria-hidden="true">
+            <FileIcon className="size-5" />
+          </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Badge variant={doc.document_type === "pyq" ? "warning" : doc.document_type === "important_questions" ? "danger" : "secondary"}>
+              <CategoryIcon aria-hidden />
+              {category.badge}
             </Badge>
-          ) : null}
-          {mod ? <Badge variant="outline">Module {mod.number}</Badge> : null}
+            {semesterWide ? (
+              <Badge variant="new">
+                <Layers aria-hidden />
+                Semester-wide
+              </Badge>
+            ) : null}
+            {subjectName && !semesterWide ? <Badge variant="outline">{subjectName}</Badge> : null}
+            {mod ? <Badge variant="outline">Module {mod.number}</Badge> : null}
+          </div>
         </div>
 
         <div className="space-y-1">
-          <h3 className="leading-snug font-medium">{doc.title}</h3>
+          <h3 className="leading-snug font-medium">
+            <Highlight text={doc.title} query={highlight} />
+          </h3>
           <p className="text-muted-foreground text-sm">
             {semesterWide
               ? "Semester-wide resource"
@@ -139,7 +172,7 @@ export function StudentResourceCard({ doc, names }: { doc: StudentSafeDocument; 
             {pending === "download" ? "Downloading…" : "Download"}
           </Button>
         </div>
-        <p role="status" aria-live="polite" className="text-destructive min-h-0 text-xs">
+        <p role="status" aria-live="polite" className="text-danger-text min-h-0 text-xs">
           {error ?? (pending ? `${pending === "view" ? "Opening" : "Downloading"} ${doc.title}` : "")}
         </p>
       </CardContent>

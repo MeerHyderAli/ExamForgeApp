@@ -13,7 +13,7 @@ const LINKS = [
 export function RevisionLinks() {
   return (
     <section aria-labelledby="revision-heading" className="space-y-3">
-      <h2 id="revision-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="revision-heading" className="text-section-title">
         Revision
       </h2>
       <ul className="grid gap-3 sm:grid-cols-3">

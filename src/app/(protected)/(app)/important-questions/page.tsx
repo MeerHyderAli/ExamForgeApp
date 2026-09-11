@@ -40,10 +40,10 @@ export default async function ImportantQuestionsPage({ searchParams }: PageProps
   const { context } = academicContextFromParams(params, subjects.ok ? subjects.items : []);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-6">
       <header className="space-y-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Important Questions</h1>
+          <h1 className="text-page-title">Important Questions</h1>
           <p className="text-muted-foreground mt-1">Curated based on syllabus and previous question patterns</p>
         </div>
         {academic && (academic.scheme || academic.branch || academic.semester) ? (

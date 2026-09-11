@@ -12,7 +12,7 @@ export function StudyRecommendations({ recommendations }: { recommendations: rea
   const items = recommendations.slice(0, MAX_RECOMMENDATIONS);
   return (
     <section aria-labelledby="recommendations-heading" className="space-y-3">
-      <h2 id="recommendations-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="recommendations-heading" className="text-section-title">
         Recommended next steps
       </h2>
       {items.length === 0 ? (

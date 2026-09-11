@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import { PublicationStatusBadge } from "@/components/admin/document-status-badge";
 import { MarksBadge, PriorityBadge, SourceBadge } from "@/components/important-questions/question-badges";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   archiveImportantQuestionsAction,
   deleteDraftImportantQuestionsAction,
@@ -49,9 +50,13 @@ export function ImportantQuestionList({
     });
   const allSelected = questions.length > 0 && questions.every((q) => selected.has(q.id));
 
-  const run = (action: Action, ids: string[]) => {
+  const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
+  const run = (action: Action, ids: string[], confirmDelete = false) => {
     if (ids.length === 0) return;
-    if (action === "delete" && !window.confirm(`Permanently delete ${ids.length} draft question(s)? Published or archived questions are skipped.`)) return;
+    if (action === "delete" && !confirmDelete) {
+      setPendingDelete(ids);
+      return;
+    }
     setMessage(null);
     startTransition(async () => {
       const r =
@@ -198,6 +203,19 @@ export function ImportantQuestionList({
           onSaved={() => router.refresh()}
         />
       )}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(o) => !o && setPendingDelete(null)}
+        title={`Permanently delete ${pendingDelete?.length ?? 0} draft question${pendingDelete?.length === 1 ? "" : "s"}?`}
+        description="Published or archived questions are skipped. This cannot be undone."
+        confirmLabel="Delete"
+        pending={pending}
+        onConfirm={() => {
+          const ids = pendingDelete ?? [];
+          setPendingDelete(null);
+          run("delete", ids, true);
+        }}
+      />
     </div>
   );
 }

@@ -24,7 +24,7 @@ export default async function GenerationReviewPage({ params }: PageProps<"/admin
           </Link>{" "}
           / Generation review
         </p>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-page-title">
           {r.subject ? `${r.subject.code ? `${r.subject.code} · ` : ""}${r.subject.name}` : "Generated questions"}
         </h1>
       </header>

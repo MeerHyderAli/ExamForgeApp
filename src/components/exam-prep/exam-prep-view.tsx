@@ -89,7 +89,7 @@ export function ExamPrepView({
         >
           <h2
             id="exam-prep-quick-heading"
-            className="text-lg font-semibold tracking-tight"
+            className="text-section-title"
           >
             Or jump straight in
           </h2>

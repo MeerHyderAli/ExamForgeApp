@@ -46,7 +46,7 @@ export default async function AdminDocumentDetailPage({ params }: PageProps<"/ad
 
       <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0 space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight break-words">{d.title}</h1>
+          <h1 className="text-page-title break-words">{d.title}</h1>
           <p className="text-muted-foreground text-sm break-all">{d.original_filename}</p>
           <div className="flex flex-wrap gap-2">
             <PublicationStatusBadge status={d.publication_status} />

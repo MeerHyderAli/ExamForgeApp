@@ -39,13 +39,13 @@ export function PreparationPractice({
       <Card>
         <CardContent className="flex h-full flex-col gap-4 p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <span className="bg-success-soft text-success-text flex size-10 shrink-0 items-center justify-center rounded-lg">
               <ListChecks className="size-5" aria-hidden="true" />
             </span>
             <div className="space-y-1">
               <h2
                 id="exam-prep-practice-heading"
-                className="text-lg font-semibold tracking-tight"
+                className="text-section-title"
               >
                 Practice
               </h2>
@@ -81,11 +81,11 @@ export function PreparationPractice({
           }
         >
           <div className="flex items-start gap-3">
-            <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <span className="bg-warning-soft text-warning-text flex size-10 shrink-0 items-center justify-center rounded-lg">
               <Bookmark className="size-5" aria-hidden="true" />
             </span>
             <div className="space-y-1">
-              <h3 className="text-lg font-semibold tracking-tight">Revision</h3>
+              <h3 className="text-section-title">Revision</h3>
               {saved.count === 0 ? (
                 <p className="text-muted-foreground text-sm">
                   You haven&apos;t saved any answers yet. Save answers you want

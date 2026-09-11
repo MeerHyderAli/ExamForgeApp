@@ -50,7 +50,7 @@ export function ReadinessView({ readiness: r }: { readiness: ExamReadiness }) {
       <ReadinessSummary readiness={r} />
 
       <nav aria-labelledby="readiness-subject-heading" className="space-y-3">
-        <h2 id="readiness-subject-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="readiness-subject-heading" className="text-section-title">
           Subject
         </h2>
         <ul className="flex flex-wrap gap-2">
@@ -80,7 +80,7 @@ export function ReadinessView({ readiness: r }: { readiness: ExamReadiness }) {
       ) : null}
 
       <section aria-labelledby="readiness-cards-heading" className="space-y-4">
-        <h2 id="readiness-cards-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="readiness-cards-heading" className="text-section-title">
           {sel ? `${sel.subjectName} readiness` : "Readiness by subject"}
         </h2>
         <ul className="grid gap-4 lg:grid-cols-2">
@@ -122,7 +122,7 @@ function ReadinessSummary({ readiness: r }: { readiness: ExamReadiness }) {
   const cells: [ReadinessStatus, number][] = LEGEND_ORDER.map((s) => [s, c[s]]);
   return (
     <section aria-labelledby="readiness-summary-heading" className="space-y-3">
-      <h2 id="readiness-summary-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="readiness-summary-heading" className="text-section-title">
         Where you stand
       </h2>
       <p className="text-muted-foreground text-sm">
@@ -143,7 +143,7 @@ function ReadinessSummary({ readiness: r }: { readiness: ExamReadiness }) {
 function ReadinessLegend() {
   return (
     <section aria-labelledby="readiness-legend-heading" className="space-y-3">
-      <h2 id="readiness-legend-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="readiness-legend-heading" className="text-section-title">
         What the statuses mean
       </h2>
       <dl className="grid gap-3 sm:grid-cols-2">

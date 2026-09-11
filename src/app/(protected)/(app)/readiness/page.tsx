@@ -32,7 +32,7 @@ export default async function ReadinessPage({ searchParams }: PageProps<"/readin
   ]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-8">
       <ReadinessHeader academic={academic} />
       {result.ok ? (
         <ReadinessView readiness={result.readiness} />

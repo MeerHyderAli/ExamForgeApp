@@ -35,13 +35,13 @@ export function PreparationProgress({
       <Card>
         <CardContent className="space-y-4 p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="bg-violet-500/10 text-violet-600 dark:text-violet-400 flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <span className="bg-discovery-soft text-discovery flex size-10 shrink-0 items-center justify-center rounded-lg">
               <LineChart className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1 space-y-3">
               <h2
                 id="exam-prep-progress-heading"
-                className="text-lg font-semibold tracking-tight"
+                className="text-section-title"
               >
                 Your progress
               </h2>

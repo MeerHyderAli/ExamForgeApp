@@ -24,7 +24,7 @@ export function ProgressSection({ trend }: { trend: PerformanceTrend }) {
   return (
     <section aria-labelledby="progress-heading" className="space-y-4" data-trend-window={w}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="progress-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="progress-heading" className="text-section-title">
           Progress over time
         </h2>
         <TrendWindowSelector selected={w} />

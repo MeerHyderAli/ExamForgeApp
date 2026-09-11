@@ -21,7 +21,7 @@ export function RecentActivity({ days, window, truncated }: { days: readonly His
   return (
     <section aria-labelledby="activity-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="activity-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="activity-heading" className="text-section-title">
           Recent activity
         </h2>
         <nav aria-label="History range" className="flex gap-1">
@@ -56,7 +56,7 @@ export function RecentActivity({ days, window, truncated }: { days: readonly His
                       <Card data-activity-kind={it.kind}>
                         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                           <div className="flex min-w-0 items-start gap-3">
-                            <Icon className={cn("mt-0.5 size-5 shrink-0", it.kind === "study_task_completed" ? "text-emerald-600" : "text-primary")} aria-hidden />
+                            <Icon className={cn("mt-0.5 size-5 shrink-0", it.kind === "study_task_completed" ? "text-success-text" : "text-primary")} aria-hidden />
                             <div className="min-w-0">
                               <p className="font-medium">
                                 {it.title}

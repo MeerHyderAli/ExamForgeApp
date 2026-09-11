@@ -45,7 +45,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 export function StatusMessage({ kind, children }: { kind: "success" | "error"; children: ReactNode }) {
   return (
-    <p role="status" className={kind === "success" ? "text-sm text-emerald-700 dark:text-emerald-400" : "text-destructive text-sm"}>
+    <p role="status" className={kind === "success" ? "text-sm text-success-text" : "text-destructive text-sm"}>
       {kind === "success" ? "✓ " : "⚠ "}
       {children}
     </p>

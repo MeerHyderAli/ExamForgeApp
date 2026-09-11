@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 /** Route-level failure for Student Corner; the app shell stays up. */
 export default function StudentCornerError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-4">
       <Alert variant="destructive">
         <AlertCircle aria-hidden />
         <AlertTitle>Something went wrong</AlertTitle>

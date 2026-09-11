@@ -7,7 +7,7 @@ import type { PerformanceOverview } from "@/features/performance/types";
 export function PerformanceStats({ overview }: { overview: PerformanceOverview }) {
   return (
     <section aria-labelledby="stats-heading" className="space-y-3">
-      <h2 id="stats-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="stats-heading" className="text-section-title">
         Study statistics
       </h2>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">

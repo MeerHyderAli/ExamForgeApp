@@ -56,7 +56,7 @@ export function PublicationActions({
           type="button"
           variant="ghost"
           size="icon"
-          className="text-muted-foreground hover:text-emerald-700"
+          className="text-muted-foreground hover:text-success-text"
           aria-label={`Publish ${title}`}
           title={error ?? "Publish"}
           onClick={() => run("published")}

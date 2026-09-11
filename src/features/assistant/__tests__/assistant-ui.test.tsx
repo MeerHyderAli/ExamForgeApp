@@ -118,7 +118,7 @@ describe("AssistantMessage", () => {
       </ul>
     );
     assert.match(h, /data-assistant-actions/);
-    assert.match(h, new RegExp(`<a[^>]*data-action-kind="PRACTICE_MODULE"[^>]*href="/quiz\\?subject=${S}&amp;module=${U(102)}"[^>]*>Practice Module 2`));
+    assert.match(h, new RegExp(`<a[^>]*data-action-kind="PRACTICE_MODULE"[^>]*href="/quiz\\?subject=${S}&amp;module=${U(102)}"[^>]*>(<span[^>]*>)?Practice Module 2`));
     assert.match(text(h), /nothing happens automatically/);
     assert.match(text(h), /Based on your ExamForge data from Exam Readiness and Performance \./);
     assert.doesNotMatch(h, /<form|type="submit"/, "actions are navigation only");
@@ -129,13 +129,13 @@ describe("Header, scope, link card, nav", () => {
   it("header: h1 'AI Learning Assistant' + description + academic scope", () => {
     const h = html(<AssistantHeader academic={{ scheme: { name: "2022" }, branch: { name: "CSE" }, semester: { number: 3 } } as never} />);
     assert.match(h, /<h1[^>]*>AI Learning Assistant<\/h1>/);
-    assert.match(text(h), /2022.*CSE.*Semester 3/);
+    for (const re of [/2022/, /CSE/, /Semester 3/]) assert.match(text(h), re); // AcademicScopeLine: branch · semester · scheme
     assert.match(text(html(<AssistantHeader academic={null} />)), /academic details are unavailable/);
   });
 
   it("scope chips carry validated ids and mark the current selection", () => {
     const h = html(<AssistantScope subjects={subjects} selection={mod} />);
-    assert.match(h, new RegExp(`<a aria-current="true"[^>]*href="/assistant\\?subject=${S}&amp;module=${U(102)}">Module 2`));
+    assert.match(h, new RegExp(`<a[^>]*aria-current="true"[^>]*href="/assistant\\?subject=${S}&amp;module=${U(102)}">(<svg[^>]*>.*?</svg>)?Module 2`));
     assert.match(text(h), /Asking about Data Structures — Module 2: Stacks\./);
     assert.match(h, /href="\/assistant"/);
     assert.match(h, new RegExp(`href="/assistant\\?subject=${S}"`));

@@ -43,7 +43,7 @@ export default async function StudyPlanPage({ searchParams }: PageProps<"/study-
   const result = await getMyStudyPlanWithProgress({ db, user: { id: user.id }, profile }, context);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-8">
       <StudyPlanHeader academic={academic} />
       <StudyPlanScope subjects={subjects} subjectId={context.subjectId} moduleId={context.moduleId} />
       {result.ok ? (

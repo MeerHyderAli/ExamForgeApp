@@ -37,9 +37,9 @@ export default async function AskPage() {
   ]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Ask ExamForge AI</h1>
+        <h1 className="text-page-title">Ask ExamForge AI</h1>
         <p className="text-muted-foreground">Generate VTU-focused exam answers or learn concepts clearly.</p>
       </header>
 

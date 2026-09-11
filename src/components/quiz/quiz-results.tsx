@@ -68,7 +68,7 @@ export function QuizResults({
       </div>
 
       <section aria-labelledby="review-heading" className="space-y-4">
-        <h2 id="review-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="review-heading" className="text-section-title">
           Review answers
         </h2>
         <ol className="space-y-4">
@@ -76,7 +76,7 @@ export function QuizResults({
             const status = q.selected === null ? "skipped" : q.isCorrect ? "correct" : "incorrect";
             return (
               <li key={i}>
-                <Card className={cn(status === "correct" && "border-emerald-500/40", status === "incorrect" && "border-destructive/40")}>
+                <Card className={cn(status === "correct" && "border-success/40", status === "incorrect" && "border-destructive/40")}>
                   <CardHeader className="pb-3">
                     <div className="flex items-start justify-between gap-3">
                       <CardTitle className="text-base leading-snug">
@@ -96,14 +96,14 @@ export function QuizResults({
                             key={oi}
                             className={cn(
                               "flex items-start gap-2 rounded-md border px-3 py-2 leading-6",
-                              isCorrect && "border-emerald-500/50 bg-emerald-500/5",
+                              isCorrect && "border-success/50 bg-success-soft",
                               isSelected && !isCorrect && "border-destructive/50 bg-destructive/5"
                             )}
                           >
                             <span className="text-muted-foreground w-5 shrink-0 font-semibold">{LETTERS[oi]}.</span>
                             <span className="min-w-0 flex-1 break-words">{opt}</span>
                             {isCorrect && (
-                              <span className="flex shrink-0 items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                              <span className="flex shrink-0 items-center gap-1 text-success-text">
                                 <CheckCircle2 className="size-4" aria-hidden /> Correct answer
                               </span>
                             )}
@@ -145,7 +145,7 @@ export function QuizResults({
 function StatusBadge({ status }: { status: "correct" | "incorrect" | "skipped" }) {
   if (status === "correct")
     return (
-      <Badge className="shrink-0 gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
+      <Badge className="shrink-0 gap-1 bg-success text-success-foreground hover:bg-success">
         <CheckCircle2 className="size-3" aria-hidden /> Correct
       </Badge>
     );

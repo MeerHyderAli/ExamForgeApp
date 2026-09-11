@@ -9,6 +9,7 @@ import { PublicationStatusBadge } from "@/components/admin/document-status-badge
 import { MarksBadge, PriorityBadge } from "@/components/important-questions/question-badges";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   archiveImportantQuestionsAction,
   deleteDraftImportantQuestionsAction,
@@ -49,9 +50,13 @@ export function GenerationReview({
   const published = questions.filter((q) => q.publication_status === "published").length;
   const failed = generation.status === "failed";
 
-  const act = (kind: "publish" | "archive" | "delete", ids: string[]) => {
+  const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
+  const act = (kind: "publish" | "archive" | "delete", ids: string[], confirmDelete = false) => {
     if (ids.length === 0) return;
-    if (kind === "delete" && !window.confirm(`Remove ${ids.length} draft question(s) from this generation? This cannot be undone.`)) return;
+    if (kind === "delete" && !confirmDelete) {
+      setPendingDelete(ids);
+      return;
+    }
     setMessage(null);
     startTransition(async () => {
       const r = kind === "publish" ? await publishImportantQuestionsAction({ ids }) : kind === "archive" ? await archiveImportantQuestionsAction({ ids }) : await deleteDraftImportantQuestionsAction({ ids });
@@ -173,6 +178,19 @@ export function GenerationReview({
       ))}
 
       {editing && <ImportantQuestionEditor key={editing.id} question={editing} modules={modules} open onClose={() => setEditing(null)} onSaved={() => router.refresh()} />}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(o) => !o && setPendingDelete(null)}
+        title={`Remove ${pendingDelete?.length ?? 0} draft question${pendingDelete?.length === 1 ? "" : "s"}?`}
+        description="They will be removed from this generation. This cannot be undone."
+        confirmLabel="Remove"
+        pending={pending}
+        onConfirm={() => {
+          const ids = pendingDelete ?? [];
+          setPendingDelete(null);
+          act("delete", ids, true);
+        }}
+      />
     </div>
   );
 }

@@ -26,7 +26,7 @@ export default async function ExamPage({ params }: PageProps<"/quiz/exam/[attemp
   if (loaded.ok && "result" in loaded) redirect(`/quiz/result/${attemptId}`);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container max-w-3xl space-y-6">
       <h1 className="sr-only">Exam in progress</h1>
       {loaded.ok ? (
         <ExamRunner key={loaded.exam.attemptId} exam={loaded.exam} />

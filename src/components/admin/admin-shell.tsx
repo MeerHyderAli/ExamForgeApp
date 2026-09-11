@@ -42,9 +42,9 @@ function NavItems({ orientation }: { orientation: "vertical" | "horizontal" }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors",
+                "flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                 "hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
-                active ? "bg-accent text-accent-foreground" : "text-muted-foreground"
+                active ? "bg-primary/10 text-primary" : "text-muted-foreground"
               )}
             >
               <Icon className="size-4" aria-hidden="true" />
@@ -56,7 +56,7 @@ function NavItems({ orientation }: { orientation: "vertical" | "horizontal" }) {
       <li className="shrink-0">
         <Link
           href="/dashboard"
-          className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-[3px]"
+          className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-[3px]"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
           Back to Student App
@@ -77,10 +77,10 @@ export function AdminShell({
 }) {
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-40 border-b backdrop-blur">
+      <header className="bg-background/80 sticky top-0 z-40 border-b backdrop-blur-md">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/admin" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="bg-primary text-primary-foreground rounded-md px-1.5 py-0.5 text-xs font-bold uppercase">Admin</span>
+            <span className="bg-discovery text-discovery-foreground rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase">Admin</span>
             <span>{APP_NAME}</span>
           </Link>
           <UserMenu name={name} email={email} isAdmin />
@@ -90,8 +90,8 @@ export function AdminShell({
         </nav>
       </header>
       <div className="mx-auto flex w-full max-w-7xl flex-1 gap-8 px-4 py-6 sm:px-6">
-        <aside className="hidden w-52 shrink-0 md:block">
-          <nav aria-label="Admin" className="sticky top-20">
+        <aside className="hidden w-56 shrink-0 md:block">
+          <nav aria-label="Admin" className="bg-card sticky top-20 rounded-xl border p-2">
             <NavItems orientation="vertical" />
           </nav>
         </aside>

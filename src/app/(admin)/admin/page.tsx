@@ -23,7 +23,7 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Admin dashboard</h1>
+        <h1 className="text-page-title">Admin dashboard</h1>
         <p className="text-muted-foreground">Academic source documents: semester syllabi, question papers and important-questions material.</p>
       </header>
 

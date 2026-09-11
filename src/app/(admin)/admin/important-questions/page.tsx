@@ -38,7 +38,7 @@ export default async function AdminImportantQuestionsPage({ searchParams }: Page
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Important Questions</h1>
+          <h1 className="text-page-title">Important Questions</h1>
           <p className="text-muted-foreground">Curate module-wise important questions per subject. Students only see published questions in their own scheme, branch and semester.</p>
         </div>
         <div className="flex gap-2">
@@ -60,7 +60,7 @@ export default async function AdminImportantQuestionsPage({ searchParams }: Page
       </Suspense>
 
       <section aria-labelledby="iq-heading" className="space-y-4">
-        <h2 id="iq-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="iq-heading" className="text-section-title">
           All questions
         </h2>
         <ImportantQuestionFilters

@@ -6,7 +6,7 @@ import { SubjectPerformanceCard } from "./subject-performance-card";
 export function SubjectPerformanceList({ subjects }: { subjects: readonly SubjectPerformance[] }) {
   return (
     <section aria-labelledby="subjects-heading" className="space-y-3">
-      <h2 id="subjects-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="subjects-heading" className="text-section-title">
         Subject performance
       </h2>
       {subjects.length === 0 ? (

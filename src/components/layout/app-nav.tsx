@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 import { APP_NAV_LINKS, isActivePath, MOBILE_NAV_LINKS } from "./nav-links";
 
 /**
- * Desktop primary navigation (client: needs the pathname for the active
- * indicator). Hidden below `md`; the mobile tab bar shows `MOBILE_NAV_LINKS`.
+ * Compact horizontal navigation (used only where a sidebar is not present,
+ * e.g. legacy callers). Hidden below `md`.
  */
 export function AppNav() {
   const pathname = usePathname();
@@ -25,9 +25,9 @@ export function AppNav() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors",
+                  "flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                   "hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
-                  active ? "bg-accent text-accent-foreground" : "text-muted-foreground"
+                  active ? "bg-primary-soft text-primary" : "text-muted-foreground"
                 )}
               >
                 <Icon className="size-4" aria-hidden="true" />
@@ -41,16 +41,13 @@ export function AppNav() {
   );
 }
 
-/** Mobile bottom tab bar: same links, thumb-reachable. Shown below `md`. */
+/** Mobile bottom tab bar: six thumb-reachable tabs, floating with blur. Shown below `md`. */
 export function MobileTabBar() {
   const pathname = usePathname();
 
   return (
-    <nav
-      aria-label="Primary"
-      className="bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur md:hidden"
-    >
-      <ul className="grid" style={{ gridTemplateColumns: `repeat(${MOBILE_NAV_LINKS.length}, minmax(0, 1fr))` }}>
+    <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
+      <ul className="bg-card/90 elevation-3 supports-[backdrop-filter]:bg-card/75 grid rounded-2xl border backdrop-blur-lg" style={{ gridTemplateColumns: `repeat(${MOBILE_NAV_LINKS.length}, minmax(0, 1fr))` }}>
         {MOBILE_NAV_LINKS.map(({ href, label, shortLabel, icon: Icon }) => {
           const active = isActivePath(pathname, href);
           return (
@@ -58,14 +55,15 @@ export function MobileTabBar() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-1 px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[11px] font-medium outline-none",
-                  "focus-visible:bg-accent",
-                  active ? "text-primary" : "text-muted-foreground"
-                )}
+                className={cn("relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[11px] font-medium outline-none transition-colors", "focus-visible:bg-accent", active ? "text-primary" : "text-muted-foreground")}
               >
-                <Icon className={cn("size-5", active && "stroke-[2.25]")} aria-hidden="true" />
-                <span aria-hidden={shortLabel ? true : undefined}>{shortLabel ?? label}</span>
+                {active ? <span aria-hidden="true" className="bg-primary absolute top-1 h-1 w-6 rounded-full" /> : null}
+                <span className={cn("flex size-7 items-center justify-center rounded-lg transition-colors", active && "bg-primary-soft")}>
+                  <Icon className={cn("size-5", active && "stroke-[2.25]")} aria-hidden="true" />
+                </span>
+                <span aria-hidden={shortLabel ? true : undefined} className="max-w-full truncate">
+                  {shortLabel ?? label}
+                </span>
                 {shortLabel ? <span className="sr-only">{label}</span> : null}
               </Link>
             </li>

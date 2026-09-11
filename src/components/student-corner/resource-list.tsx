@@ -98,7 +98,7 @@ export function ResourceList({
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {visible.map((doc) => (
             <li key={doc.id}>
-              <StudentResourceCard doc={doc} names={names} />
+              <StudentResourceCard doc={doc} names={names} highlight={filters.q} />
             </li>
           ))}
         </ul>

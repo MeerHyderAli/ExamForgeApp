@@ -31,12 +31,12 @@ export function AnswerDetail({ answer, from }: { answer: AnswerDetailRow; from: 
         </Link>
       </Button>
 
-      <Card className={cn("overflow-hidden", isLearn && "border-emerald-500/30")}>
+      <Card className={cn("overflow-hidden", isLearn && "border-success/30")}>
         <CardHeader className="space-y-3 border-b bg-muted/30 pb-4">
           <div className="flex flex-wrap items-center gap-2">
             <Badge
               variant={isLearn ? "outline" : "default"}
-              className={cn("gap-1", isLearn && "border-emerald-500/40 text-emerald-700 dark:text-emerald-400")}
+              className={cn("gap-1", isLearn && "border-success/40 text-success-text")}
             >
               {isLearn ? <Lightbulb className="size-3" aria-hidden /> : <GraduationCap className="size-3" aria-hidden />}
               {isLearn ? "Learning Mode" : "Exam Mode"}

@@ -52,9 +52,9 @@ export default async function QuizPage({ searchParams }: PageProps<"/quiz">) {
     : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{mode === "exam" ? "Exam Simulation" : "Quiz Generator"}</h1>
+        <h1 className="text-page-title">{mode === "exam" ? "Exam Simulation" : "Quiz Generator"}</h1>
         <p className="text-muted-foreground">
           {mode === "exam"
             ? "A timed, exam-style test on one module. Your progress is saved on the server until you submit."

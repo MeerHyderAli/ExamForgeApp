@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** Skeleton mirroring header → category pills → filters → cards. No fake data. */
 export function StudentCornerSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10" aria-busy="true" aria-label="Loading Student Corner">
+    <div className="page-container space-y-6" aria-busy="true" aria-label="Loading Student Corner">
       <div className="space-y-3">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-4 w-72" />

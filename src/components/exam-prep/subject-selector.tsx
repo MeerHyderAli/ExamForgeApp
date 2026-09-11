@@ -19,7 +19,7 @@ export function SubjectSelector({
     <nav aria-labelledby="exam-prep-subject-heading" className="space-y-3">
       <h2
         id="exam-prep-subject-heading"
-        className="text-lg font-semibold tracking-tight"
+        className="text-section-title"
       >
         Choose a subject
       </h2>

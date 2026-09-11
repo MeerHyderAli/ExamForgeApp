@@ -27,9 +27,9 @@ export default async function ProfilePage() {
   const academicsFailed = withAcademics === null;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container max-w-3xl space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Profile</h1>
+        <h1 className="text-page-title">Profile</h1>
         <p className="text-muted-foreground">Manage your personal and academic information.</p>
       </header>
 

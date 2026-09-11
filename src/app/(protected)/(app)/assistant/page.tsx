@@ -31,10 +31,10 @@ export default async function AssistantPage({ searchParams }: PageProps<"/assist
   ]);
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container max-w-4xl space-y-6">
       <AssistantHeader academic={academic} />
       <AssistantScope subjects={model.subjects} selection={model.selection} />
-      <AssistantChat key={`${model.selection.subject?.id ?? "all"}:${model.selection.module?.id ?? "-"}`} selection={model.selection} starterPrompts={model.starterPrompts} initialUsage={model.usage} />
+      <AssistantChat key={`${model.selection.subject?.id ?? "all"}:${model.selection.module?.id ?? "-"}`} selection={model.selection} starterPrompts={model.starterPrompts} initialUsage={model.usage} initialDraft={typeof params.q === "string" ? params.q : ""} />
     </div>
   );
 }

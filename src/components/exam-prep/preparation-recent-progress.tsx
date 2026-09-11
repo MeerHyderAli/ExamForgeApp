@@ -13,11 +13,11 @@ export function PreparationRecentProgress({ summary, subjectName, now }: { summa
       <Card>
         <CardContent className="flex flex-col gap-4 p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="bg-slate-500/10 text-slate-600 dark:text-slate-400 flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg">
               <History className="size-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1 space-y-1">
-              <h2 id="exam-prep-progress-heading" className="text-lg font-semibold tracking-tight">
+              <h2 id="exam-prep-progress-heading" className="text-section-title">
                 Recent progress{subjectName ? ` in ${subjectName}` : ""}
               </h2>
               {summary.items.length === 0 ? (

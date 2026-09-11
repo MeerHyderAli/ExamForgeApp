@@ -1262,6 +1262,43 @@
   cross-semester subject id remains in the RSC payload as on other Phase 17 pages. No pre-existing backlog item was
   resolved; all earlier items unchanged.
 
+## Phase 21 — Modern UI/UX redesign (ExamForge design system) — UI only
+
+- **Scope discipline**: presentation layer only. No change to auth, RLS, schema, AI engine, planner, readiness,
+  analytics, quiz scoring, extraction, quota, routes or server actions. No new dependency, migration or global state.
+  Server components stayed server components; new client components are only those needing state
+  (sidebar collapse, theme toggle, header search, chips/toggles, confirm dialog).
+- **Design tokens** (`src/app/globals.css`): semantic palette light + dark (primary blue, `discovery` purple, `success`
+  emerald, `warning` amber, `danger` rose, `info` sky, slate neutrals; dark surfaces are slate, not pure black); each
+  status token has `*`, `*-foreground` and `*-soft`; `card`/`elevated` surfaces; one radius scale; three subtle
+  shadows (`--shadow-1/2/3`); typography utilities `text-hero`, `text-page-title`, `text-section-title`,
+  `text-card-title`, `text-caption`; motion utilities `hover-lift`, `press-scale`, `ef-fade-in`,
+  `ef-typing` — all wrapped in `prefers-reduced-motion` guards. Theme boot script in `src/app/layout.tsx` applies
+  the stored / system theme before paint (no flash); `ThemeToggle` persists to `localStorage`.
+- **Primitives** (`src/components/ui`): Button (default/secondary/outline/ghost/destructive/success/link, with `primary`/`danger` aliases; sizes incl.
+  icon-sm; `loading`, `fullWidth`), Card (default/elevated/soft/gradient/interactive), Input/Textarea (icons, helper,
+  error), Chip, Badge (`variant`: success/warning/danger/info/discovery/new/muted/secondary/outline; exported
+  `BadgeVariant`), Progress (bar/segmented/ring), EmptyState, ErrorCard (retry), Skeleton, CopyButton, PageHeader,
+  ConfirmDialog (native `<dialog>`), ThemeToggle, DropdownMenu, `ask/native-select` restyled.
+- **Shell**: collapsible desktop sidebar (`layout/app-sidebar.tsx`, state in `localStorage`, active pill, Profile /
+  theme / Logout at the bottom), sticky blurred header with breadcrumbs, search (client-side route filter),
+  notifications placeholder and profile menu; mobile keeps **exactly 6** bottom tabs (`MOBILE_NAV_LINKS`),
+  floating/blurred with an active indicator. Admin shell restyled (same primitives, separate chrome).
+- **Pages**: Dashboard (hero greeting + readiness badge, stat cards, Continue Studying, assistant widget, activity
+  timeline, quick actions, static motivation quote), Student Corner (search hero, sticky category chips, file-kind
+  icon tiles, `<mark>` match highlighting), Important Questions (study cards with priority/marks/module chips,
+  local-only bookmark filter — `localStorage`, no schema — "Explain" → `/assistant?q=` and "Practice" → quiz CTAs,
+  grid/list toggle, EmptyState), Quiz, Answers, Performance, Study Plan, Exam Prep, Readiness, Progress, Assistant
+  and Admin pages migrated to tokens/primitives and `PageHeader` + `AcademicScopeLine`; admin bulk-delete
+  `window.confirm` replaced by `ConfirmDialog`.
+- **Tests**: existing suites unchanged in intent; one assertion in `assistant-ui.test.tsx` made order-independent
+  (scope line now reads branch · semester · scheme). All 26 suites green; `tsc`, `eslint`, `next build` clean.
+- **Verification honesty**: SSR/HTML-level tests and static analysis only — **no browser, screen-reader, keyboard or
+  device-width verification was performed** in the sandbox (no Playwright/browser available).
+- **UI backlog**: no real notifications; bookmarks are per-device (`localStorage`); PDF export on answers is a
+  placeholder; charts are hand-rolled SVG (no tooltips); circular progress not used on every page; ultrawide layouts
+  cap at `max-w-7xl`; no visual regression tests.
+
 ## Sandbox-specific notes
 
 - `ui.shadcn.com` and `fonts.googleapis.com` are **blocked** in the dev

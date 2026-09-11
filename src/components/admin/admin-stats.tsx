@@ -8,7 +8,7 @@ export function AdminStats({ stats }: { stats: AdminDocumentStats | null }) {
   const v = (n: number | undefined) => (stats ? (n ?? 0) : "—");
   return (
     <section aria-labelledby="admin-stats-heading" className="space-y-3">
-      <h2 id="admin-stats-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="admin-stats-heading" className="text-section-title">
         Document overview
       </h2>
       {!stats && (
@@ -39,7 +39,7 @@ export function AdminStats({ stats }: { stats: AdminDocumentStats | null }) {
 export function AdminStatsSkeleton() {
   return (
     <section aria-busy="true" className="space-y-3">
-      <h2 className="text-lg font-semibold tracking-tight">Document overview</h2>
+      <h2 className="text-section-title">Document overview</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }).map((_, i) => (
           <StatCardSkeleton key={i} />

@@ -34,13 +34,13 @@ export function PreparationImportantQuestions({
       <Card>
         <CardContent className="space-y-4 p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="bg-rose-500/10 text-rose-600 dark:text-rose-400 flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <span className="bg-danger-soft text-danger-text flex size-10 shrink-0 items-center justify-center rounded-lg">
               <Star className="size-5" aria-hidden="true" />
             </span>
             <div className="space-y-1">
               <h2
                 id="exam-prep-iq-heading"
-                className="text-lg font-semibold tracking-tight"
+                className="text-section-title"
               >
                 Important questions
               </h2>

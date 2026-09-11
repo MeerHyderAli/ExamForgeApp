@@ -38,7 +38,7 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
   ]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-8">
       <PerformanceHeader academic={academic} />
       {result.ok ? (
         <PerformanceDashboard analytics={result.analytics} trend={result.trend} />

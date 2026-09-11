@@ -24,9 +24,9 @@ export default async function AnswersPage({ searchParams }: PageProps<"/answers"
   const view = await loadAnswerLibrary({ user, profile, db: supabase }, params);
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container max-w-4xl space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Answers</h1>
+        <h1 className="text-page-title">Answers</h1>
         <p className="text-muted-foreground">Review your generated answers and save important ones for later.</p>
       </header>
       <AnswerTabs applied={view.applied} />

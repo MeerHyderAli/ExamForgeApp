@@ -42,7 +42,7 @@ export function StudyPlanScope({
   );
   return (
     <nav aria-labelledby="study-plan-scope-heading" className="space-y-3" data-study-plan-scope={moduleId ? "module" : subjectId ? "subject" : "all"}>
-      <h2 id="study-plan-scope-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="study-plan-scope-heading" className="text-section-title">
         Plan scope
       </h2>
       <p className="text-muted-foreground text-sm">

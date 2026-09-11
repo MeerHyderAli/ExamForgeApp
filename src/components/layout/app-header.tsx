@@ -1,19 +1,24 @@
 import Link from "next/link";
-import { GraduationCap } from "lucide-react";
+import { Bell, GraduationCap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { logout } from "@/features/auth/actions";
 import { APP_NAME } from "@/lib/constants";
 
-import { AppNav, MobileTabBar } from "./app-nav";
+import { MobileTabBar } from "./app-nav";
+import { Breadcrumbs } from "./breadcrumbs";
+import { HeaderSearch } from "./header-search";
 import { UserMenu } from "./user-menu";
 
 /**
- * App shell header for authenticated routes.
+ * Sticky top header for authenticated routes.
  *
- * - `showNav` (default true): primary navigation + user menu. Pass `false`
- *   during onboarding, where the app isn't reachable yet — only a Sign out
- *   button is shown.
+ * - With `showNav` (default): breadcrumbs / page title (derived from the
+ *   pathname), quick search (jump to a page), notifications placeholder,
+ *   theme toggle and the profile menu. The primary navigation lives in the
+ *   desktop sidebar and the mobile tab bar.
+ * - `showNav={false}` (onboarding): brand + Sign out only.
  */
 export function AppHeader({
   email,
@@ -29,31 +34,34 @@ export function AppHeader({
 }) {
   return (
     <>
-      <header className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-40 border-b backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link
-            href={showNav ? "/dashboard" : "/"}
-            className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"
-          >
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <GraduationCap className="size-4" aria-hidden="true" />
-            </span>
-            <span className="hidden sm:inline">{APP_NAME}</span>
-          </Link>
+      <header className="bg-background/80 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 border-b backdrop-blur-lg">
+        <div className="flex h-16 w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link href={showNav ? "/dashboard" : "/"} className={showNav ? "flex shrink-0 items-center gap-2 font-semibold tracking-tight md:hidden" : "flex shrink-0 items-center gap-2 font-semibold tracking-tight"}>
+              <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg">
+                <GraduationCap className="size-4" aria-hidden="true" />
+              </span>
+              <span className={showNav ? "sr-only sm:not-sr-only" : ""}>{APP_NAME}</span>
+            </Link>
+            {showNav ? <Breadcrumbs className="hidden md:flex" /> : null}
+          </div>
 
-          {showNav ? <AppNav /> : null}
-
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {showNav ? (
-              <UserMenu name={name} email={email} isAdmin={isAdmin} />
+              <>
+                <HeaderSearch />
+                <Button variant="ghost" size="icon" aria-label="Notifications (coming soon)" title="Notifications (coming soon)" className="relative" disabled>
+                  <Bell aria-hidden="true" />
+                </Button>
+                <ThemeToggle className="md:hidden" />
+                <UserMenu name={name} email={email} isAdmin={isAdmin} />
+              </>
             ) : (
               <>
-                <span
-                  className="hidden max-w-52 truncate text-sm text-muted-foreground sm:block"
-                  title={email}
-                >
+                <span className="text-muted-foreground hidden max-w-52 truncate text-sm sm:block" title={email}>
                   {email}
                 </span>
+                <ThemeToggle />
                 <form action={logout}>
                   <Button variant="outline" size="sm">
                     Sign out

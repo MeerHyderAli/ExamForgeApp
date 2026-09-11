@@ -29,7 +29,7 @@ export function AnswerCard({ answer, variant = "history" }: { answer: AnswerSumm
   if (removed) return null;
 
   return (
-    <Card className={cn("overflow-hidden", isLearn && "border-emerald-500/20")}>
+    <Card className={cn("overflow-hidden", isLearn && "border-success/20")}>
       <CardContent className="space-y-3 p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <Link
@@ -54,7 +54,7 @@ export function AnswerCard({ answer, variant = "history" }: { answer: AnswerSumm
           {answer.marks !== null && <Badge variant="secondary">{answer.marks} Marks</Badge>}
           <Badge
             variant={isLearn ? "outline" : "default"}
-            className={cn("gap-1", isLearn && "border-emerald-500/40 text-emerald-700 dark:text-emerald-400")}
+            className={cn("gap-1", isLearn && "border-success/40 text-success-text")}
           >
             {isLearn ? <Lightbulb className="size-3" aria-hidden /> : <GraduationCap className="size-3" aria-hidden />}
             {isLearn ? "Learn Mode" : "Exam Mode"}

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { FolderOpen, SearchX } from "lucide-react";
 
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 /** Empty (not error) states — three distinct copies per brief §16. */
 export function StudentCornerEmptyState({
@@ -22,18 +22,5 @@ export function StudentCornerEmptyState({
       : variant === "no-match"
         ? "Try changing your search or filters."
         : "Try another category or clear the filters.";
-  return (
-    <Card>
-      <CardContent className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-        <span className="bg-muted flex size-12 items-center justify-center rounded-full">
-          <Icon className="text-muted-foreground size-6" aria-hidden="true" />
-        </span>
-        <div className="space-y-1">
-          <h2 className="font-medium">{title}</h2>
-          <p className="text-muted-foreground text-sm">{description}</p>
-        </div>
-        {action}
-      </CardContent>
-    </Card>
-  );
+  return <EmptyState icon={Icon} title={title} description={description} action={action} tone={variant === "none" ? "primary" : "muted"} />;
 }

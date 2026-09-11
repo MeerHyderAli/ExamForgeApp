@@ -25,7 +25,7 @@ export default async function AnswerDetailPage({ params, searchParams }: PagePro
   const answer = await loadAnswerDetail({ db: supabase }, id);
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container max-w-4xl">
       {answer ? (
         <AnswerDetail answer={answer} from={from} />
       ) : (

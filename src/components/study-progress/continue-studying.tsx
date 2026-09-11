@@ -8,7 +8,7 @@ import type { ContinueStudying } from "@/features/study-progress/types";
 export function ContinueStudyingCard({ item }: { item: ContinueStudying | null }) {
   return (
     <section aria-labelledby="continue-heading" className="space-y-3">
-      <h2 id="continue-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="continue-heading" className="text-section-title">
         Continue studying
       </h2>
       {item ? (

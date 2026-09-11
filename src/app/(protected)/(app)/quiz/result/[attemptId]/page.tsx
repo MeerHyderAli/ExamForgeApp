@@ -26,9 +26,9 @@ export default async function ExamResultPage({ params }: PageProps<"/quiz/result
   if (loaded.ok && "exam" in loaded) redirect(`/quiz/exam/${attemptId}`);
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container max-w-4xl space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Exam result</h1>
+        <h1 className="text-page-title">Exam result</h1>
       </header>
       {loaded.ok ? (
         <ExamResultView result={loaded.result} />

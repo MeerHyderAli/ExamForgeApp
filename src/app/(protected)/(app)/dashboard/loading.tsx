@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** Route-level skeleton shown while the dashboard's first byte is pending. */
 export default function DashboardLoading() {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10" aria-busy="true">
+    <div className="page-container space-y-8" aria-busy="true">
       <div className="space-y-3">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-4 w-80" />

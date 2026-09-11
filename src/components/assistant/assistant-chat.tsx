@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useTransition } from "react";
-import { AlertCircle, Loader2, SendHorizontal } from "lucide-react";
+import { AlertCircle, Bot, Loader2, SendHorizontal, Sparkles } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,13 +28,16 @@ export function AssistantChat({
   selection,
   starterPrompts,
   initialUsage,
+  initialDraft = "",
 }: {
   selection: AssistantSelection;
   starterPrompts: readonly string[];
   initialUsage: AiUsageStatus | null;
+  /** Prefilled from `?q=` (dashboard widget). Never sent automatically. */
+  initialDraft?: string;
 }) {
   const ids = { input: useId(), hint: useId(), status: useId(), log: useId() };
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialDraft.slice(0, ASSISTANT_MESSAGE_MAX));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [usage, setUsage] = useState<AiUsageStatus | null>(initialUsage);
   const [error, setError] = useState<{ message: string; retry: string } | null>(null);
@@ -82,21 +85,26 @@ export function AssistantChat({
   };
 
   return (
-    <Card>
-      <CardContent className="space-y-5 p-4 sm:p-6">
-        <section aria-labelledby={ids.log} className="space-y-4">
+    <Card className="overflow-hidden py-0" data-assistant-chat>
+      <CardContent className="flex flex-col p-0">
+        <section aria-labelledby={ids.log} className="min-h-[40vh] space-y-4 p-4 sm:p-6">
           <h2 id={ids.log} className="sr-only">
             Conversation
           </h2>
           {messages.length === 0 ? (
-            <div className="space-y-3" data-assistant-empty>
-              <p className="text-muted-foreground text-sm">Ask anything about your VTU subjects. Try one of these to start:</p>
-              <ul className="flex flex-wrap gap-2" aria-label="Starter prompts">
+            <div className="flex flex-col items-center py-6 text-center" data-assistant-empty>
+              <span className="bg-discovery-soft text-discovery mb-4 flex size-14 items-center justify-center rounded-2xl">
+                <Bot className="size-7" aria-hidden="true" />
+              </span>
+              <p className="font-semibold">How can I help you study today?</p>
+              <p className="text-muted-foreground mt-1 max-w-md text-sm">Ask anything about your VTU subjects — concepts, your progress, or what to revise next.</p>
+              <ul className="mt-5 grid w-full max-w-2xl gap-2 sm:grid-cols-3" aria-label="Starter prompts">
                 {starterPrompts.map((p) => (
                   <li key={p}>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => send(p)} disabled={pending || limitReached} data-starter-prompt>
+                    <button type="button" onClick={() => send(p)} disabled={pending || limitReached} data-starter-prompt className="bg-card hover:bg-accent hover:border-ring/40 focus-visible:ring-ring/50 h-full w-full rounded-xl border px-3.5 py-3 text-left text-sm transition-colors outline-none focus-visible:ring-[3px] disabled:opacity-50">
+                      <Sparkles className="text-discovery mb-1.5 size-4" aria-hidden="true" />
                       {p}
-                    </Button>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -108,11 +116,18 @@ export function AssistantChat({
               ))}
             </ul>
           )}
-          <p id={ids.status} role="status" aria-live="polite" className="text-muted-foreground flex min-h-5 items-center gap-2 text-sm">
+          <p id={ids.status} role="status" aria-live="polite" className="text-muted-foreground flex min-h-6 items-center gap-2 text-sm">
             {pending ? (
               <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Thinking…
+                <span className="bg-discovery-soft text-discovery flex size-8 items-center justify-center rounded-full" aria-hidden="true">
+                  <Bot className="size-4" />
+                </span>
+                <span className="bg-card inline-flex items-center gap-1 rounded-2xl rounded-tl-md border px-3 py-2" aria-hidden="true" data-typing-indicator>
+                  <span className="bg-muted-foreground size-1.5 rounded-full [animation:ef-typing_1.2s_ease-in-out_infinite]" />
+                  <span className="bg-muted-foreground size-1.5 rounded-full [animation:ef-typing_1.2s_ease-in-out_0.2s_infinite]" />
+                  <span className="bg-muted-foreground size-1.5 rounded-full [animation:ef-typing_1.2s_ease-in-out_0.4s_infinite]" />
+                </span>
+                <span className="sr-only">Thinking…</span>
               </>
             ) : null}
           </p>
@@ -132,7 +147,7 @@ export function AssistantChat({
           ) : null}
         </section>
 
-        <form onSubmit={onSubmit} className="space-y-3" aria-describedby={ids.hint}>
+        <form onSubmit={onSubmit} className="bg-muted/40 space-y-3 border-t p-4 sm:p-5" aria-describedby={ids.hint}>
           <div className="space-y-2">
             <Label htmlFor={ids.input}>Your message</Label>
             <Textarea
@@ -172,7 +187,7 @@ export function AssistantChat({
             </Button>
           </div>
         </form>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground border-t px-4 py-3 text-xs sm:px-5">
           The assistant explains and suggests; it never changes your quizzes, tasks, answers or profile. Numbers about your preparation come from ExamForge&apos;s own analytics, not from the model.
         </p>
       </CardContent>

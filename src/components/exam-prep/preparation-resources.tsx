@@ -44,7 +44,7 @@ export function PreparationResources({
         <div>
           <h2
             id="exam-prep-resources-heading"
-            className="text-lg font-semibold tracking-tight"
+            className="text-section-title"
           >
             Study materials
           </h2>

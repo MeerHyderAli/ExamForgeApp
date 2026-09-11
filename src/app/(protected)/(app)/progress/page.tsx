@@ -23,9 +23,9 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
   const result = await getMyStudyProgress({ db, user: { id: user.id }, profile }, range);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="page-container space-y-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Your progress</h1>
+        <h1 className="text-page-title">Your progress</h1>
         <p className="text-muted-foreground">What you&apos;ve completed and where to pick up. Completing a task records the activity — your performance still comes from quiz and exam results.</p>
       </header>
       {result.ok ? (

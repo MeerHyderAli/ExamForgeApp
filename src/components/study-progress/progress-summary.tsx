@@ -14,7 +14,7 @@ export function ProgressSummary({ totals }: { totals: ProgressTotals }) {
   ];
   return (
     <section aria-labelledby="summary-heading" className="space-y-3">
-      <h2 id="summary-heading" className="text-lg font-semibold tracking-tight">
+      <h2 id="summary-heading" className="text-section-title">
         Summary
       </h2>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">

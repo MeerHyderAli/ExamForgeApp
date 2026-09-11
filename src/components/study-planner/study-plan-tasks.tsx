@@ -95,7 +95,7 @@ export function StudyPlanTasks({
       </p>
 
       <section aria-labelledby="start-here-heading" className="space-y-3">
-        <h2 id="start-here-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="start-here-heading" className="text-section-title">
           Start here
         </h2>
         {startHere ? (
@@ -141,7 +141,7 @@ export function StudyPlanTasks({
 
       <section aria-labelledby="plan-heading" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="plan-heading" className="text-lg font-semibold tracking-tight">
+          <h2 id="plan-heading" className="text-section-title">
             Your study plan
           </h2>
           <p className="text-muted-foreground text-sm" data-progress>

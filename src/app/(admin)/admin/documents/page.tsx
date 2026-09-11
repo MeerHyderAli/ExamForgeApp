@@ -36,14 +36,14 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
   return (
     <div className="space-y-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Documents</h1>
+        <h1 className="text-page-title">Documents</h1>
         <p className="text-muted-foreground">Upload and manage semester syllabi, previous-year question papers and important-questions material.</p>
       </header>
 
       <StorageNotice status={storageStatus} />
 
       {deletedTitle && (
-        <p role="status" className={`rounded-lg border p-3 text-sm ${storageCleanupFailed ? "border-amber-500/40 bg-amber-500/10" : "border-emerald-500/40 bg-emerald-500/10"}`}>
+        <p role="status" className={`rounded-lg border p-3 text-sm ${storageCleanupFailed ? "border-warning/40 bg-warning-soft" : "border-success/40 bg-success-soft"}`}>
           Deleted “{deletedTitle.slice(0, 120)}”.
           {storageCleanupFailed && " Its stored file could not be removed and will be cleaned up separately."}
         </p>
@@ -54,7 +54,7 @@ export default async function AdminDocumentsPage({ searchParams }: PageProps<"/a
       </section>
 
       <section aria-labelledby="documents-heading" className="space-y-4">
-        <h2 id="documents-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="documents-heading" className="text-section-title">
           Uploaded documents
         </h2>
         <DocumentFilters

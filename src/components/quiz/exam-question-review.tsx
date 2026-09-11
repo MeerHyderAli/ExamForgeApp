@@ -15,7 +15,7 @@ export function ExamQuestionReview({ questions }: { questions: readonly ReviewQu
         return (
           <li key={i} className="rounded-lg border p-4">
             <div className="flex items-start gap-2">
-              <Icon className={cn("mt-0.5 size-5 shrink-0", state === "correct" && "text-emerald-600", state === "incorrect" && "text-destructive", state === "unanswered" && "text-muted-foreground")} aria-hidden />
+              <Icon className={cn("mt-0.5 size-5 shrink-0", state === "correct" && "text-success-text", state === "incorrect" && "text-destructive", state === "unanswered" && "text-muted-foreground")} aria-hidden />
               <div className="min-w-0 flex-1 space-y-2">
                 <p className="font-medium">
                   <span className="text-muted-foreground mr-1">{i + 1}.</span>
@@ -27,7 +27,7 @@ export function ExamQuestionReview({ questions }: { questions: readonly ReviewQu
                     const isCorrect = j === q.correctAnswer;
                     const isSelected = j === q.selected;
                     return (
-                      <li key={j} className={cn("rounded-md border px-3 py-1.5", isCorrect && "border-emerald-600/50 bg-emerald-50 dark:bg-emerald-950/30", isSelected && !isCorrect && "border-destructive/50 bg-destructive/5")}>
+                      <li key={j} className={cn("rounded-md border px-3 py-1.5", isCorrect && "border-success/50 bg-success-soft", isSelected && !isCorrect && "border-destructive/50 bg-destructive/5")}>
                         <span className="text-muted-foreground mr-1.5 font-medium">{LETTERS[j]}.</span>
                         {opt}
                         {isCorrect && <span className="ml-2 text-xs font-medium">(correct answer)</span>}

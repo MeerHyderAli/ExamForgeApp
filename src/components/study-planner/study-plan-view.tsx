@@ -74,7 +74,7 @@ export function StudyPlanView({
 function StudyPlanScopeEmpty({ scope }: { scope: AcademicContext }) {
   return (
     <section aria-labelledby="scope-empty-heading" className="space-y-3" data-scope-empty="true">
-      <h2 id="scope-empty-heading" className="text-lg font-semibold tracking-tight">Start here</h2>
+      <h2 id="scope-empty-heading" className="text-section-title">Start here</h2>
       <div className="rounded-xl border border-dashed p-6">
         <p className="font-medium">No tasks for this {scope.moduleId ? "module" : "subject"} in today&apos;s plan.</p>
         <p className="text-muted-foreground mt-1 text-sm">The planner only lists what your recent activity suggests. Widen the scope, or prepare from the exam prep workspace.</p>

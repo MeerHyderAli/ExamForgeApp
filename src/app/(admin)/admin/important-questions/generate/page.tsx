@@ -17,7 +17,7 @@ export default async function GenerateImportantQuestionsPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Generate important questions</h1>
+        <h1 className="text-page-title">Generate important questions</h1>
         <p className="text-muted-foreground">AI analyses the semester syllabus and previous-year question papers you select, then proposes module-wise questions for your review. Nothing is published automatically.</p>
       </header>
       <ImportantQuestionGenerator aiConfigured={aiConfigured} />

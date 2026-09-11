@@ -5,7 +5,7 @@ export function PerformanceHeader({ academic }: { academic: AcademicProfile | nu
   return (
     <header className="space-y-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Performance</h1>
+        <h1 className="text-page-title">Performance</h1>
         <p className="text-muted-foreground mt-1">Track your quiz performance, identify weak areas and focus your study time.</p>
       </div>
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">

@@ -103,7 +103,7 @@ export function ImportantQuestionGenerator({ aiConfigured }: { aiConfigured: boo
           </CardHeader>
           <CardContent className="space-y-6">
             {sources.activeGeneration && (
-              <p role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              <p role="status" className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 A generation for this subject is currently {GENERATION_STATUS_LABELS[sources.activeGeneration.status].toLowerCase()}. Wait for it to finish before starting another.
               </p>
