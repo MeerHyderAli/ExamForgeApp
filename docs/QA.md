@@ -7,7 +7,7 @@ device or production infrastructure that the sandbox does not have — they are 
 ## How to run everything
 
 ```bash
-npm test                     # 28 suites: DB/RLS (PGlite), engines, actions, UI (SSR), QA layers
+npm test                     # 28 suites (29 files): DB/RLS (PGlite), engines, actions, UI (SSR), QA layers
 npx tsc --noEmit
 npm run lint
 npm run build
@@ -68,7 +68,9 @@ node scripts/qa-smoke.mjs                    # 134 checks; exit 1 on any failure
 | **Screen reader** | browser+AT | **BLOCKED** | Not performed |
 | **Reduced motion** | source | PASS (static) | All motion utilities wrapped in `prefers-reduced-motion`; no functionality depends on animation. Visual check BLOCKED |
 | **Dark mode / contrast** | browser | **BLOCKED** | Tokens defined; visual contrast not measured |
-| **Concurrency** | integration | PASS (partial) | Duplicate submit idempotent; simultaneous task completion unique per day; quota race = known backlog |
+| **Concurrency** | integration | PASS (partial) | 5 parallel task completions → exactly 1 row; 4 parallel exam submissions → identical server score, one completed row (`study-progress.test.ts`); two-browser-tab UX BLOCKED; quota race = known backlog |
+| **Server-action input contracts** | unit (Phase 22) | PASS | `schemas.test.ts`: 14 schemas × 12 junk values; forged/non-UUID ids; extra/injected fields (`role`, `userId`, `readiness`) stripped; bounds on arrays/history/passwords |
+| **Flaky-test audit** | review | PASS | No `Math.random` in assertions (one used for unique fixture text); wall-clock reads are only "row completed now" fixtures; trend/date tests use a fixed UTC clock; the one real timing wait is the exam ≥2 s heuristic (`setTimeout(2100)`, deterministic, ×3 runs ≈ 6 s); suites are order-independent (each spawns its own mock DB) |
 
 ## Manual QA checklist (pending — requires a browser)
 

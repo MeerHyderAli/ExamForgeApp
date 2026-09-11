@@ -1318,7 +1318,14 @@
 - **New suites**: `qa:test` (`src/features/qa/__tests__/{security,edge-cases}.test.ts` — open redirect, canonical-URL
   hardening, proxy-vs-routes coverage, env exposure, scorer/trend/readiness edge cases) and `qa-ui:test`
   (`xss-ui.test.tsx` — hostile payloads through Markdown, assistant turns, resource-card highlight, IQ list; streak
-  helper). `db:test` gained a cross-user mutation matrix. Total now **28 suites / 742 assertions** + 134 smoke checks.
+  helper), `schemas.test.ts` (server-action input contracts: 14 schemas × junk matrix, forged ids, injected fields
+  stripped). `db:test` gained a cross-user mutation matrix; `study-progress:test` gained a concurrency case (parallel
+  task completions → one row; parallel exam submissions → one identical result). Total now **28 suites / 761
+  assertions** + 134 smoke checks.
+- **Flaky-test audit**: no randomness in assertions; wall-clock reads only create "completed now" fixture rows; pure
+  date/trend tests use a fixed UTC clock; the only real timing dependency is the exam ≥2 s heuristic wait (kept —
+  deterministic, not a timeout hiding a failure). Suites are order-independent (own mock DB per suite; `npm test` must
+  not run while a manual mock on :54321 is up).
 - **Findings & fixes (QA scope only)**:
   1. *Open redirect hardening* — `safeRedirectPath` accepted `/\evil.example`, which browsers normalise to the
      protocol-relative `//evil.example`. Backslashes are now rejected. Regression: `security.test.ts`.

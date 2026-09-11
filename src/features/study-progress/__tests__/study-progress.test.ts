@@ -282,5 +282,29 @@ describe("Study progress (Phase 16)", () => {
         assert.equal(data?.length ?? 0, 0);
       }
     });
+    it("Phase 22 concurrency: parallel task completions → one row; parallel exam submissions → one identical result", async () => {
+      const plan = await getMyStudyPlanWithProgress(ctx(alice));
+      assert.ok(plan.ok && plan.value.plan.tasks.length >= 1);
+      const task = plan.value.plan.tasks[0];
+      await uncompleteStudyTaskForUser(ctx(alice), task.id);
+      const results = await Promise.all(Array.from({ length: 5 }, () => completeStudyTaskForUser(ctx(alice), task.id)));
+      assert.ok(results.every((r) => r.ok && r.done), "every duplicate resolves ok (idempotent)");
+      const { count } = await alice.db.from("study_progress").select("id", { count: "exact", head: true }).eq("task_key", task.id).eq("completed_on", new Date().toISOString().slice(0, 10));
+      assert.equal(count, 1, "exactly one persisted completion");
+      await uncompleteStudyTaskForUser(ctx(alice), task.id);
+
+      const e = await startExamForUser(ctx(alice), cfg);
+      assert.ok(e.ok);
+      await new Promise((r) => setTimeout(r, 2100));
+      const ekeys = await keysOf(alice, e.exam.id);
+      const answers = [ekeys[0], ekeys[1], null, null, null];
+      const subs = await Promise.all(Array.from({ length: 4 }, () => submitExamForUser(ctx(alice), { attemptId: e.exam.attemptId, answers })));
+      assert.ok(subs.every((r) => r.ok), "duplicate submissions never error");
+      const scores = new Set(subs.map((r) => (r.ok ? r.result.score : -1)));
+      assert.deepEqual([...scores], [2], "all concurrent submissions report the same server score");
+      const { data: rows } = await alice.db.from("quiz_attempts").select("id, score, completed_at").eq("id", e.exam.attemptId);
+      assert.equal(rows?.length, 1);
+      assert.equal(rows![0].score, 2);
+    });
   });
 });
