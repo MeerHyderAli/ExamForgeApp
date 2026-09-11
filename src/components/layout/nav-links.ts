@@ -18,17 +18,17 @@ export interface AppNavLink {
 
 export const APP_NAV_LINKS: readonly AppNavLink[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/ask", label: "Ask AI", icon: Sparkles },
-  { href: "/assistant", label: "Assistant", icon: Bot, mobile: false },
-  { href: "/quiz", label: "Quiz", icon: ListChecks },
-  { href: "/answers", label: "Answers", icon: Library },
   { href: "/student-corner", label: "Student Corner", shortLabel: "Resources", icon: GraduationCap },
   { href: "/important-questions", label: "Important Questions", shortLabel: "Important", icon: Star },
-  { href: "/performance", label: "Performance", icon: LineChart, mobile: false },
-  { href: "/study-plan", label: "Study Plan", icon: ClipboardList, mobile: false },
+  { href: "/quiz", label: "Quiz", icon: ListChecks },
   { href: "/exam-prep", label: "Exam Prep", icon: BookOpenCheck, mobile: false },
-  { href: "/readiness", label: "Readiness", icon: Gauge, mobile: false },
+  { href: "/study-plan", label: "Study Plan", icon: ClipboardList, mobile: false },
+  { href: "/performance", label: "Performance", icon: LineChart, mobile: false },
   { href: "/progress", label: "Progress", icon: History, mobile: false },
+  { href: "/readiness", label: "Readiness", icon: Gauge, mobile: false },
+  { href: "/assistant", label: "AI Assistant", icon: Bot, mobile: false },
+  { href: "/answers", label: "Answers", icon: Library },
+  { href: "/ask", label: "Ask AI", icon: Sparkles },
   { href: "/profile", label: "Profile", icon: UserRound, mobile: false },
 ];
 

@@ -1291,8 +1291,15 @@
   grid/list toggle, EmptyState), Quiz, Answers, Performance, Study Plan, Exam Prep, Readiness, Progress, Assistant
   and Admin pages migrated to tokens/primitives and `PageHeader` + `AcademicScopeLine`; admin bulk-delete
   `window.confirm` replaced by `ConfirmDialog`.
-- **Tests**: existing suites unchanged in intent; one assertion in `assistant-ui.test.tsx` made order-independent
-  (scope line now reads branch · semester · scheme). All 26 suites green; `tsc`, `eslint`, `next build` clean.
+- **Follow-up pass (same phase)**: sidebar order now matches the spec (Dashboard → … → AI Assistant → Answers; Ask AI
+  kept after Answers; mobile tab set unchanged at 6); quiz mode is a segmented control; quiz results show a score ring
+  + segmented correct/incorrect/unanswered breakdown with celebration only at ≥ 80 %; Performance hero uses an accuracy
+  ring; Readiness has a hero gauge ("Ready for the exam?" gradient banner only when every subject is READY); study-plan
+  task cards carry a priority ribbon and an animated done check; Progress shows a **study-streak preview** derived
+  from the already-loaded activity days (not persisted, labelled as preview); Exam Prep resources scroll as a
+  snap carousel below `xl`.
+- **Tests**: existing suites unchanged in intent; two assertions in `assistant-ui.test.tsx` updated (scope-line order
+  independence; nav label "Assistant" → "AI Assistant"). All 26 suites green; `tsc`, `eslint`, `next build` clean.
 - **Verification honesty**: SSR/HTML-level tests and static analysis only — **no browser, screen-reader, keyboard or
   device-width verification was performed** in the sandbox (no Playwright/browser available).
 - **UI backlog**: no real notifications; bookmarks are per-device (`localStorage`); PDF export on answers is a

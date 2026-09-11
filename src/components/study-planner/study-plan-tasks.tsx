@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { AlertCircle, ArrowRight, Check, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,10 @@ import type { StudyPlanTask } from "@/features/study-planner/types";
 import { completeStudyTaskAction, uncompleteStudyTaskAction } from "@/features/study-progress/actions";
 import { cn } from "@/lib/utils";
 
+import type { StudyPriority } from "@/features/study-planner/types";
 import { PriorityBadge } from "./priority-badge";
+
+const PRIORITY_RIBBON: Record<StudyPriority, string> = { P1: "bg-danger", P2: "bg-warning", P3: "bg-info", P4: "bg-muted-foreground/40" };
 
 const EFFORT_LABEL = { quick: "Quick", medium: "Medium", deep: "Deep" } as const;
 const TYPE_LABEL: Record<StudyPlanTask["type"], string> = {
@@ -160,8 +163,9 @@ export function StudyPlanTasks({
             const isBusy = busy === t.id;
             return (
               <li key={t.id}>
-                <Card className={cn(isDone && "opacity-70")} data-task-id={t.id} data-task-done={isDone || undefined}>
-                  <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-start md:justify-between">
+                <Card className={cn("relative overflow-hidden transition-[opacity,transform] duration-300 motion-reduce:transition-none", isDone && "opacity-70")} data-task-id={t.id} data-task-done={isDone || undefined}>
+                  <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-1", PRIORITY_RIBBON[t.priority])} />
+                  <CardContent className="flex flex-col gap-4 p-5 pl-6 md:flex-row md:items-start md:justify-between">
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="text-muted-foreground tabular-nums">{i + 1}.</span>
@@ -177,7 +181,10 @@ export function StudyPlanTasks({
                           {t.moduleName ? ` — ${t.moduleName}` : ""}
                         </p>
                       ) : null}
-                      <h3 className={cn("font-medium", isDone && "line-through")}>{t.title}</h3>
+                      <h3 className={cn("flex items-center gap-2 font-medium", isDone && "text-muted-foreground line-through")}>
+                        {isDone ? <CheckCircle2 className="text-success ef-fade-in size-4 shrink-0" aria-hidden="true" /> : null}
+                        {t.title}
+                      </h3>
                       <p className="text-muted-foreground text-sm">{t.reason}</p>
                     </div>
                     <div className="flex shrink-0 flex-col gap-2 sm:flex-row md:flex-col">

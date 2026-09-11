@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ProgressRing, SegmentedProgress } from "@/components/ui/progress";
 import { READINESS_DEFINITION, READINESS_LABEL, READINESS_STATUSES, type ReadinessStatus } from "@/features/readiness/constants";
 import { moduleLabel } from "@/features/readiness/core";
 import type { ExamReadiness } from "@/features/readiness/types";
@@ -120,14 +121,35 @@ function ScopeLink({ href, active, label, hint }: { href: string; active: boolea
 function ReadinessSummary({ readiness: r }: { readiness: ExamReadiness }) {
   const c = r.overview.counts;
   const cells: [ReadinessStatus, number][] = LEGEND_ORDER.map((s) => [s, c[s]]);
+  const total = r.overview.subjectCount;
+  const ready = c.READY;
+  const nearlyReady = ready + c.ALMOST_READY;
+  const pct = total > 0 ? Math.round((ready / total) * 100) : 0;
+  const allReady = total > 0 && ready === total;
   return (
-    <section aria-labelledby="readiness-summary-heading" className="space-y-3">
+    <section aria-labelledby="readiness-summary-heading" className="space-y-4">
       <h2 id="readiness-summary-heading" className="text-section-title">
         Where you stand
       </h2>
-      <p className="text-muted-foreground text-sm">
-        {r.overview.subjectCount} {r.overview.subjectCount === 1 ? "subject" : "subjects"} in your current semester, judged from completed quizzes only. This is a preparation indicator, not a prediction of exam results.
-      </p>
+      <Card variant={allReady ? "gradient" : "default"} data-readiness-banner={allReady ? "ready" : "not-ready"}>
+        <CardContent className="flex flex-col items-center gap-5 p-6 text-center sm:flex-row sm:text-left">
+          <ProgressRing value={pct} size={120} stroke={10} tone={allReady ? "success" : nearlyReady > 0 ? "warning" : "muted"} label={`${ready} of ${total} subjects ready`}>
+            <span className="text-2xl font-semibold tabular-nums">
+              {ready}<span className="text-muted-foreground text-base">/{total}</span>
+            </span>
+            <span className="text-caption">ready</span>
+          </ProgressRing>
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="text-card-title">{allReady ? "Ready for the exam?" : ready > 0 ? `${ready} of ${total} subjects look ready.` : "Not ready yet — and that's fine."}</p>
+            <p className="text-muted-foreground text-sm">
+              {allReady
+                ? "Every subject meets the readiness bar. Keep it warm with a quick revision before the exam."
+                : `${total} ${total === 1 ? "subject" : "subjects"} in your current semester, judged from completed quizzes only. This is a preparation indicator, not a prediction of exam results.`}
+            </p>
+            <SegmentedProgress value={ready} total={total} tone="success" label="Subjects ready" className="max-w-sm" />
+          </div>
+        </CardContent>
+      </Card>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-readiness-summary>
         {cells.map(([status, n]) => (
           <div key={status} className="bg-card rounded-xl border p-3" data-summary-status={status}>

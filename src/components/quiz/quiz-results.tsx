@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { CheckCircle2, LayoutDashboard, RotateCcw, Settings2, XCircle, MinusCircle } from "lucide-react";
+import { CheckCircle2, LayoutDashboard, PartyPopper, RotateCcw, Settings2, XCircle, MinusCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ProgressRing, SegmentedProgress } from "@/components/ui/progress";
 import type { QuizResult } from "@/features/quiz/actions";
 import { capitalize } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,10 @@ export function performanceMessage(percentage: number): string {
   if (percentage >= 80) return "Excellent work!";
   if (percentage >= 50) return "Good understanding. Review the missed concepts.";
   return "Keep practicing. Try reviewing this module again.";
+}
+
+function ringTone(pct: number): "success" | "warning" | "danger" {
+  return pct >= 80 ? "success" : pct >= 50 ? "warning" : "danger";
 }
 
 export function QuizResults({
@@ -38,18 +43,30 @@ export function QuizResults({
             </span>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-col items-center gap-2 py-8 text-center" role="status">
-          <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Your score</p>
-          <p className="text-5xl font-semibold tabular-nums tracking-tight">
-            {result.score} <span className="text-muted-foreground text-3xl">/ {result.total}</span>
-          </p>
-          <p className="text-2xl font-medium tabular-nums">{result.percentage}%</p>
-          <p className="text-muted-foreground mt-1">{performanceMessage(result.percentage)}</p>
-          {result.answered < result.total && (
-            <p className="text-muted-foreground text-xs">
-              {result.total - result.answered} unanswered
-            </p>
-          )}
+        <CardContent className="flex flex-col items-center gap-5 py-8 text-center sm:flex-row sm:items-center sm:gap-8 sm:text-left" role="status">
+          <ProgressRing value={result.percentage} size={128} stroke={10} tone={ringTone(result.percentage)} label={`Score ${result.percentage} percent`} className="ef-fade-in">
+            <span className="text-3xl font-semibold tabular-nums tracking-tight">{result.percentage}%</span>
+            <span className="text-caption">
+              {result.score} / {result.total}
+            </span>
+          </ProgressRing>
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <p className="text-caption uppercase tracking-wide">Your score</p>
+              <p className="text-card-title mt-0.5 flex items-center justify-center gap-2 sm:justify-start">
+                {result.percentage >= 80 ? <PartyPopper className="text-warning size-5" aria-hidden /> : null}
+                {performanceMessage(result.percentage)}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <SegmentedProgress value={result.score} total={result.total} tone={ringTone(result.percentage)} label={`${result.score} of ${result.total} correct`} />
+              <ul className="text-muted-foreground flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs sm:justify-start" aria-label="Breakdown">
+                <li className="flex items-center gap-1"><CheckCircle2 className="text-success size-3.5" aria-hidden /> {result.score} correct</li>
+                <li className="flex items-center gap-1"><XCircle className="text-danger size-3.5" aria-hidden /> {result.answered - result.score} incorrect</li>
+                {result.answered < result.total ? <li className="flex items-center gap-1"><MinusCircle className="size-3.5" aria-hidden /> {result.total - result.answered} unanswered</li> : null}
+              </ul>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

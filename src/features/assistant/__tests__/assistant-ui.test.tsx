@@ -148,7 +148,7 @@ describe("Header, scope, link card, nav", () => {
   });
 
   it("navigation: desktop link present, mobile bottom nav unchanged at 6", () => {
-    assert.ok(APP_NAV_LINKS.some((l) => l.href === "/assistant" && l.label === "Assistant"));
+    assert.ok(APP_NAV_LINKS.some((l) => l.href === "/assistant" && l.label === "AI Assistant"));
     assert.equal(MOBILE_NAV_LINKS.length, 6);
     assert.ok(!MOBILE_NAV_LINKS.some((l) => l.href === "/assistant"));
   });

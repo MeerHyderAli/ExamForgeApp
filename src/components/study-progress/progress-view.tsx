@@ -21,7 +21,7 @@ export function ProgressView({ overview }: { overview: StudyProgressOverview }) 
         </Alert>
       ) : null}
       <ContinueStudyingCard item={overview.continueStudying} />
-      <ProgressSummary totals={overview.totals} />
+      <ProgressSummary totals={overview.totals} activeDates={overview.days.map((d) => d.date)} />
       <RecentActivity days={overview.days} window={overview.window} truncated={overview.truncated} />
       <SubjectProgressList subjects={overview.subjects} now={now} />
       <RevisionLinks />

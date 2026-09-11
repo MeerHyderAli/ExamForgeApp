@@ -138,14 +138,14 @@ function Group({
     <div className="space-y-2" data-resource-group={title}>
       <h3 className="text-sm font-medium">{title}</h3>
       {docs.length === 0 ? (
-        <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+        <p className="text-muted-foreground bg-muted/40 rounded-xl border border-dashed p-4 text-sm">
           {emptyText}
         </p>
       ) : (
         <>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] xl:mx-0 xl:grid xl:grid-cols-3 xl:overflow-visible xl:px-0 xl:pb-0" aria-label={`${title} resources`}>
             {shown.map((d) => (
-              <li key={d.id}>
+              <li key={d.id} className="w-[min(85vw,20rem)] shrink-0 snap-start xl:w-auto">
                 <StudentResourceCard doc={d} names={names} />
               </li>
             ))}

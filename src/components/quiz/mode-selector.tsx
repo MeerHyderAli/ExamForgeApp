@@ -24,32 +24,32 @@ export function ModeSelector({ mode, extraParams }: { mode: QuizMode; extraParam
     return qs ? `/quiz?${qs}` : "/quiz";
   };
   return (
-    <nav aria-label="Quiz mode" className="grid gap-2 sm:grid-cols-2">
-      {(Object.keys(QUIZ_MODE_COPY) as QuizMode[]).map((m) => {
-        const selected = m === mode;
-        const Icon = m === "exam" ? Timer : ClipboardCheck;
-        return (
-          <Link
-            key={m}
-            href={href(m)}
-            aria-current={selected ? "page" : undefined}
-            className={cn(
-              "flex items-start gap-3 rounded-lg border px-4 py-3 transition-colors",
-              "hover:bg-accent/60 focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
-              selected && "border-primary bg-primary/5"
-            )}
-          >
-            <Icon className="text-primary mt-0.5 size-5 shrink-0" aria-hidden />
-            <span className="flex flex-col">
-              <span className="text-sm font-medium">
-                {QUIZ_MODE_COPY[m].label}
-                {selected && <span className="sr-only"> (selected)</span>}
-              </span>
-              <span className="text-muted-foreground text-xs">{QUIZ_MODE_COPY[m].description}</span>
-            </span>
-          </Link>
-        );
-      })}
+    <nav aria-label="Quiz mode" className="space-y-2">
+      <div className="bg-muted inline-grid w-full grid-cols-2 gap-1 rounded-xl p-1 sm:w-auto sm:min-w-[22rem]">
+        {(Object.keys(QUIZ_MODE_COPY) as QuizMode[]).map((m) => {
+          const selected = m === mode;
+          const Icon = m === "exam" ? Timer : ClipboardCheck;
+          return (
+            <Link
+              key={m}
+              href={href(m)}
+              aria-current={selected ? "page" : undefined}
+              className={cn(
+                "flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-[background-color,box-shadow,color]",
+                "focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
+                selected ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Icon className={cn("size-4 shrink-0", selected && "text-primary")} aria-hidden />
+              {QUIZ_MODE_COPY[m].label}
+              {selected && <span className="sr-only"> (selected)</span>}
+            </Link>
+          );
+        })}
+      </div>
+      <p className="text-muted-foreground text-sm" aria-live="polite">
+        {QUIZ_MODE_COPY[mode].description}
+      </p>
     </nav>
   );
 }
