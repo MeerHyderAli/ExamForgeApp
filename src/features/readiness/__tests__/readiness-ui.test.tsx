@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 
+import { MOBILE_NAV_LINKS } from "@/components/layout/nav-links";
 import { ReadinessLinkCard } from "@/components/readiness/readiness-link-card";
 import { ReadinessStatusBadge } from "@/components/readiness/readiness-status-badge";
 import { ReadinessEmptyState, ReadinessView } from "@/components/readiness/readiness-view";
@@ -203,7 +204,9 @@ describe("Exam readiness UI (Phase 19)", () => {
     assert.match(await read("../../../components/study-planner/study-plan-view.tsx"), /ReadinessLinkCard cta="Check exam readiness" subjectId=\{scope\.subjectId\} moduleId=\{scope\.moduleId\}/);
     const nav = await read("../../../components/layout/nav-links.ts");
     assert.match(nav, /href: "\/readiness", label: "Readiness", icon: Gauge, mobile: false/);
-    assert.equal((nav.match(/mobile: false/g) ?? []).length, 6, "mobile tab bar still six items");
+    // Assert the real invariant (not a count of `mobile: false` literals, which grows with every desktop-only link).
+    assert.equal(MOBILE_NAV_LINKS.length, 6, "mobile tab bar still six items");
+    assert.ok(!MOBILE_NAV_LINKS.some((l) => l.href === "/readiness"));
     assert.match(await read("../../../components/layout/user-menu.tsx"), /href="\/readiness"/);
     assert.match(await read("../../../components/dashboard/quick-actions.tsx"), /href: "\/readiness"/);
     assert.match(await read("../../../proxy.ts"), /"\/readiness"/);

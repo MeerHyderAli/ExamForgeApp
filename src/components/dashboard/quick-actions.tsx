@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, ClipboardList, Gauge, GraduationCap, Library, LineChart, ListChecks, Sparkles, Star, History } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Bot, ClipboardList, Gauge, GraduationCap, Library, LineChart, ListChecks, Sparkles, Star, History } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -10,6 +10,13 @@ const ACTIONS = [
     description: "Get exam-ready answers or learn concepts.",
     icon: Sparkles,
     accent: "bg-primary/10 text-primary",
+  },
+  {
+    href: "/assistant",
+    title: "AI Learning Assistant",
+    description: "Explain concepts and make sense of your preparation.",
+    icon: Bot,
+    accent: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
   },
   {
     href: "/quiz",

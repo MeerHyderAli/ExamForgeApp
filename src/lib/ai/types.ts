@@ -1,6 +1,7 @@
 import type { AnswerMarks, AnswerMode, QuizDifficulty } from "@/types";
 
 import type { ExamAnswerResponse, LearnAnswerResponse } from "./schemas/answer";
+import type { AssistantResponse } from "./schemas/assistant";
 import type { ImportantQuestionsResponse } from "./schemas/important-questions";
 import type { QuizResponse } from "./schemas/quiz";
 
@@ -16,7 +17,7 @@ export const REAL_AI_PROVIDERS = ["gemini", "groq", "openrouter"] as const;
 export type RealAiProviderName = (typeof REAL_AI_PROVIDERS)[number];
 export type AiProviderName = RealAiProviderName | "mock";
 
-export type AiOperation = "answer" | "quiz" | "important_questions" | "health";
+export type AiOperation = "answer" | "quiz" | "important_questions" | "assistant" | "health";
 
 /** Academic context shared by every operation. */
 export interface AcademicContext {
@@ -58,8 +59,22 @@ export interface ImportantQuestionsRequest {
   papers: SourceDocumentText[];
 }
 
+/** Phase 20 — one prior conversation turn (client-held, bounded, untrusted data). */
+export interface AssistantHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AssistantRequest {
+  /** The student's new message (untrusted data). */
+  message: string;
+  history: AssistantHistoryMessage[];
+  /** Server-built trusted context block (plain text). Never user-supplied. */
+  context: string;
+}
+
 export type AnswerResponse = ExamAnswerResponse | LearnAnswerResponse;
-export type { ExamAnswerResponse, ImportantQuestionsResponse, LearnAnswerResponse, QuizResponse };
+export type { AssistantResponse, ExamAnswerResponse, ImportantQuestionsResponse, LearnAnswerResponse, QuizResponse };
 
 /** Server-side diagnostics attached to every successful generation. */
 export interface AiExecutionMeta {

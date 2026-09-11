@@ -11,6 +11,8 @@ import { readinessHref } from "@/lib/navigation/academic-context";
 import { cn } from "@/lib/utils";
 
 import { MODULE_STATE_LABEL } from "./readiness-format";
+import { AssistantLinkCard } from "@/components/assistant/assistant-link-card";
+
 import { ReadinessStatusBadge } from "./readiness-status-badge";
 import { SubjectReadinessCard } from "./subject-readiness-card";
 
@@ -90,6 +92,7 @@ export function ReadinessView({ readiness: r }: { readiness: ExamReadiness }) {
         </ul>
       </section>
 
+      {r.hasEvidence ? <AssistantLinkCard title="Not sure what to improve?" description="Ask the assistant to explain your readiness status and turn it into a revision plan." cta="Ask what to improve" subjectId={r.selection.subject?.subjectId ?? null} moduleId={r.selection.module?.moduleId ?? null} /> : null}
       <ReadinessLegend />
     </div>
   );

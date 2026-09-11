@@ -115,6 +115,7 @@ supabase/
 └── tests/run.mjs           # Offline migration + RLS tests (npm run db:test)
 app/api/ai/test/route.ts    # Dev-only, authenticated AI smoke-test endpoint
 components/ask/             # Ask AI UI: form, answer view, safe Markdown renderer
+components/assistant/       # AI Learning Assistant UI (chat, scope chips, link card)
 ```
 
 ## Architecture notes
@@ -181,4 +182,5 @@ components/ask/             # Ask AI UI: form, answer view, safe Markdown render
 - [x] **Phase 14** — Exam preparation workspace (`/exam-prep?subject=&module=`: validated URL selection, study materials incl. semester-wide, important questions, answers/saved, quiz, performance & trend, deterministic next step reusing the planner; orchestration only, no migration)
 - [x] **Phase 13** — Performance trends & academic progress (`/performance` “Progress over time”: 7/30-day windows via `?trend=`, current vs previous period, weighted accuracy, improving/declining/stable/insufficient classification, accessible SVG chart, subject/module trends, activity comparison; no AI, no migration)
 - [x] **Phase 12C** — Study Planner & Revision Workflow (`/study-plan`: deterministic P1–P4 module priorities from Phase 12A statuses, ordered task list with session-only completion, Start Here, Quick Revision; no AI, no migration)
+- [x] **Phase 20** — AI Learning Assistant (`/assistant`, `?subject=&module=`: conversational explanation layer over performance, readiness, study plan, published important questions and Student Corner; server-built trusted context, closed action enum with server-generated links, safe Markdown, shared AI quota; same provider chain as Ask; non-persistent v1; no migration, no dependency)
 - [ ] **Phase 12** — Deployment

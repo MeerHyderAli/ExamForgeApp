@@ -29,6 +29,21 @@ export function createMockProvider(opts: MockOptions = {}): AIProvider {
       const subject = field("Subject") ?? "the subject";
       const moduleName = field("Module") ?? "the module";
 
+      if (/^=== STUDENT MESSAGE/m.test(messages.user)) {
+        // Phase 20 assistant: echo the question and any readiness status found in the trusted context.
+        const msg = (/^=== STUDENT MESSAGE[^\n]*\n([\s\S]*?)\n=== END OF STUDENT MESSAGE/m.exec(messages.user)?.[1] ?? "").trim();
+        const status = /^Readiness status: (.+)$/m.exec(messages.user)?.[1]?.trim();
+        const subjectLine = /^Subject: (.+)$/m.exec(messages.user)?.[1]?.trim();
+        const message =
+          `**Mock assistant reply** (AI_PROVIDER=mock, no external model was called).\n\n` +
+          `You asked: ${msg.slice(0, 200)}\n\n` +
+          (subjectLine ? `Context subject: ${subjectLine.replace(/\.$/, "")}.\n\n` : "") +
+          (status ? `According to ExamForge your readiness status is **${status}**.\n\n` : "") +
+          `- Point one\n- Point two`;
+        const actions = subjectLine ? [{ kind: "PRACTICE_SUBJECT", moduleNumber: null }, { kind: "VIEW_READINESS", moduleNumber: null }] : [{ kind: "VIEW_PERFORMANCE", moduleNumber: null }];
+        return { text: JSON.stringify({ message, actions }), model: MOCK_MODEL };
+      }
+
       if (/^MODULE STRUCTURE/m.test(messages.user)) {
         // Phase 11C important questions: one small set per listed module.
         const numbers = [...messages.user.matchAll(/^Module (\d+): (.+)$/gm)].map((m) => ({ n: Number(m[1]), title: m[2] }));

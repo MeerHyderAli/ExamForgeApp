@@ -19,6 +19,7 @@ const PROTECTED_PREFIXES = [
   "/dashboard",
   "/onboarding",
   "/ask",
+  "/assistant",
   "/quiz",
   "/saved",
   "/performance",

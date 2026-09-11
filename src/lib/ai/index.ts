@@ -6,6 +6,7 @@ import { ANSWER_MARKS, ANSWER_MODES, QUIZ_DIFFICULTIES } from "@/types";
 
 import { AIConfigurationError, AIError } from "./errors";
 import { getAiRuntime, type AiRuntime } from "./factory";
+import { buildAssistantPrompt } from "./prompts/assistant";
 import { buildExamPrompt } from "./prompts/exam";
 import { buildLearnPrompt } from "./prompts/learn";
 import { buildImportantQuestionsPrompt } from "./prompts/important-questions";
@@ -16,10 +17,13 @@ import {
   examAnswerResponseSchema,
   learnAnswerResponseSchema,
 } from "./schemas/answer";
+import { ASSISTANT_CONTEXT_MAX, ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_HISTORY_MESSAGE_MAX, ASSISTANT_INPUT_MESSAGE_MAX, ASSISTANT_JSON_SCHEMA, assistantResponseSchema } from "./schemas/assistant";
 import { IMPORTANT_QUESTIONS_JSON_SCHEMA, importantQuestionsResponseSchema } from "./schemas/important-questions";
 import { QUIZ_JSON_SCHEMA, quizResponseSchemaFor } from "./schemas/quiz";
 import type {
   AnswerRequest,
+  AssistantRequest,
+  AssistantResponse,
   AiResult,
   ExamAnswerResponse,
   ImportantQuestionsRequest,
@@ -39,6 +43,7 @@ export type * from "./types";
 export { getAiConfig, describeAiConfig } from "./config";
 export { checkAiUsage, recordAiUsage, type AiUsageStatus } from "./usage";
 export { IMPORTANT_QUESTIONS_PROMPT_VERSION } from "./prompts/important-questions";
+export { ASSISTANT_ACTION_KINDS, type AssistantActionKind } from "./schemas/assistant";
 
 const contextSchema = z.object({
   scheme: z.string().trim().max(50).optional(),
@@ -164,6 +169,32 @@ export function generateImportantQuestions(
     schema: importantQuestionsResponseSchema,
     jsonSchema: IMPORTANT_QUESTIONS_JSON_SCHEMA,
     maxOutputTokens: 8192,
+  });
+}
+
+/** Phase 20 — bounded, layered assistant turn (server-built context only). */
+export { ASSISTANT_CONTEXT_MAX, ASSISTANT_HISTORY_MAX_MESSAGES, ASSISTANT_HISTORY_MESSAGE_MAX, ASSISTANT_INPUT_MESSAGE_MAX };
+
+export const assistantRequestSchema = z.object({
+  message: z.string().trim().min(1, "Message is empty").max(ASSISTANT_INPUT_MESSAGE_MAX, "Message is too long"),
+  history: z
+    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(ASSISTANT_HISTORY_MESSAGE_MAX) }))
+    .max(ASSISTANT_HISTORY_MAX_MESSAGES)
+    .default([]),
+  context: z.string().max(ASSISTANT_CONTEXT_MAX).default(""),
+});
+
+export function generateAssistantReply(
+  input: AssistantRequest,
+  runtime: AiRuntime = getAiRuntime()
+): Promise<AiResult<AssistantResponse>> {
+  const req = validate(assistantRequestSchema, input);
+  return runtime.execute({
+    operation: "assistant",
+    messages: buildAssistantPrompt(req),
+    schema: assistantResponseSchema,
+    jsonSchema: ASSISTANT_JSON_SCHEMA,
+    maxOutputTokens: 2048,
   });
 }
 

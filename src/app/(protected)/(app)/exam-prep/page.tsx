@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { ExamPrepHeader } from "@/components/exam-prep/exam-prep-header";
 import { ExamPrepView } from "@/components/exam-prep/exam-prep-view";
 import { PreparationRecentProgress } from "@/components/exam-prep/preparation-recent-progress";
+import { AssistantLinkCard } from "@/components/assistant/assistant-link-card";
 import { ReadinessLinkCard } from "@/components/readiness/readiness-link-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getExamPrepWorkspace } from "@/features/exam-prep/core";
@@ -54,6 +55,9 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
               subjectId={selectedSubject?.id ?? null}
               moduleId={result.workspace.selection.module?.id ?? null}
             />
+          ) : null}
+          {result.workspace.subjects.length > 0 ? (
+            <AssistantLinkCard subjectId={selectedSubject?.id ?? null} moduleId={result.workspace.selection.module?.id ?? null} />
           ) : null}
         </>
       ) : (
