@@ -1354,6 +1354,52 @@
   RAG, cross-semester analytics, caching, progress pagination, streak persistence, quiz all-modules/randomisation,
   ABANDONED cleanup, session revocation after password change, monetisation, observability, CSP.
 
+## Phase 23 — Production infrastructure, hosting & deployment readiness
+
+Full detail in `docs/DEPLOYMENT.md`. Summary of what changed in the repo:
+
+- **CSP (nonce-based)** in `src/proxy.ts`: per-request nonce set on the
+  request (`x-nonce` + `content-security-policy`, which Next reads to stamp
+  every framework/bundle script) and on the response; also on proxy redirects
+  and the "Supabase unconfigured" path. Root layout stamps the theme boot
+  script (the only hand-written inline script). `script-src 'self' 'nonce'
+  'strict-dynamic'`, `object-src 'none'`, `base-uri 'self'`, `form-action
+  'self'`, `frame-ancestors 'none'`, `connect-src 'self' <Supabase origin>`.
+  `style-src 'unsafe-inline'` kept (inline style attributes). Dev-only
+  `'unsafe-eval'`/`ws:`. Consequence: every route is dynamically rendered
+  (nonce requirement); `/` and `/auth/*` lost static prerender — negligible.
+- **HSTS** (`max-age=63072000; includeSubDomains`, no preload) added to the
+  static header list in `next.config.ts`.
+- **`/api/health`** liveness route (`{ok:true}`, `no-store`), excluded from the
+  proxy matcher so it never touches Supabase.
+- **CI**: `.github/workflows/ci.yml` — `npm ci` → `typecheck` → `lint` →
+  `test` → `build`, placeholder public vars only, no secrets.
+- **Runtime pin**: `.nvmrc` = 22, `engines.node ">=20.9 <23"`; new script
+  `npm run typecheck` (`next typegen && tsc --noEmit`).
+- **Smoke**: +4 checks (138 total): CSP/nonce coverage & uniqueness, CSP on
+  redirects/auth pages, HSTS, health. Fixed a latent flake: the "foreign
+  subject" lookup used an unordered `limit 1` over semesters that may have no
+  subjects and then scanned the whole HTML (Next echoes the request URL in
+  the RSC router state) — now deterministic and scans rendered `href`s only.
+- **`qa:test`** +5 source-invariant tests (nonce plumbing, layout stamp,
+  header config, health route purity, no shared caching in `src/app`).
+- Docs: `docs/DEPLOYMENT.md` (new), `docs/SETUP.md` §6 pointer, README, QA.
+
+Decisions: Vercel as target (not created — MANUAL); no `vercel.json`; no
+`NEXT_PUBLIC_SITE_URL` (origin derived per request); no new indexes (all hot
+paths already covered); no service-role usage; no app-level rate limiter
+(documented gap → Phase 27); CORS not needed on R2 (top-level navigations).
+
+BLOCKED / not performed here: Vercel project, DNS/TLS, Supabase production
+project + `db push`, Auth URL config, SMTP, R2 buckets/tokens, provider keys
+and spend caps, branch protection, real-deployment smoke, browser CSP
+zero-violation check, screen-reader/responsive checks (Phase 22 checklist).
+
+Phase 27 owns observability (see DEPLOYMENT.md §18). Backlog unchanged plus
+the Phase 23 additions in DEPLOYMENT.md §17.
+
+Test totals after Phase 23: 28 suites / 766 assertions + 138 smoke checks.
+
 ## Sandbox-specific notes
 
 - `ui.shadcn.com` and `fonts.googleapis.com` are **blocked** in the dev

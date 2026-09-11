@@ -104,6 +104,62 @@ describe("route protection: proxy prefixes cover every (protected) route group",
   });
 });
 
+describe("Phase 23: CSP / headers / health / caching invariants (source-level)", () => {
+  it("proxy mints a per-request nonce, forwards it on the request, and forbids unsafe script sources in production", async () => {
+    const proxy = await readFile(new URL("../../../proxy.ts", import.meta.url), "utf8");
+    assert.match(proxy, /crypto\.randomUUID\(\)/);
+    assert.match(proxy, /request\.headers\.set\("x-nonce", nonce\)/);
+    assert.match(proxy, /request\.headers\.set\("content-security-policy", csp\)/);
+    assert.match(proxy, /frame-ancestors 'none'/);
+    assert.match(proxy, /object-src 'none'/);
+    // unsafe-eval only behind the dev flag; never unsafe-inline for scripts.
+    assert.match(proxy, /\$\{dev \? " 'unsafe-eval'" : ""\}/);
+    assert.doesNotMatch(proxy, /script-src[^\n]*unsafe-inline/);
+    // Redirects and the "Supabase not configured" path still carry the header.
+    assert.equal((proxy.match(/headers\.set\("Content-Security-Policy", csp\)/g) ?? []).length, 3);
+    // /api/health bypasses the proxy (no Supabase round-trip for the liveness probe).
+    assert.match(proxy, /api\/health/);
+  });
+  it("root layout stamps the nonce on the only hand-written inline script", async () => {
+    const layout = await readFile(new URL("../../../app/layout.tsx", import.meta.url), "utf8");
+    assert.match(layout, /headers\(\)\)\.get\("x-nonce"\)/);
+    assert.match(layout, /<script nonce=\{nonce\} dangerouslySetInnerHTML/);
+    assert.equal((layout.match(/dangerouslySetInnerHTML/g) ?? []).length, 1);
+  });
+  it("next.config sets HSTS + nosniff + referrer + permissions policies and disables X-Powered-By", async () => {
+    const cfg = await readFile(new URL("../../../../next.config.ts", import.meta.url), "utf8");
+    assert.match(cfg, /Strict-Transport-Security[^\n]*max-age=63072000; includeSubDomains/);
+    assert.doesNotMatch(cfg, /includeSubDomains; preload/);
+    assert.match(cfg, /poweredByHeader: false/);
+    for (const k of ["X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy"]) assert.ok(cfg.includes(k), k);
+  });
+  it("/api/health contains no dependency calls and no env reads", async () => {
+    const src = await readFile(new URL("../../../app/api/health/route.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /process\.env|supabase|createClient|fetch\(|R2|@\/lib/);
+    assert.match(src, /no-store/);
+  });
+  it("every personalised route group is force-dynamic (never shared-cache rendered)", async () => {
+    for (const f of ["(protected)/layout.tsx", "(protected)/(app)/layout.tsx", "(admin)/layout.tsx"]) {
+      const src = await readFile(new URL(`../../../app/${f}`, import.meta.url), "utf8");
+      assert.match(src, /export const dynamic = "force-dynamic"/, f);
+    }
+    // No route opts into shared caching of user data.
+    const root = new URL("../../../app/", import.meta.url);
+    const stack = [root];
+    while (stack.length) {
+      const d = stack.pop()!;
+      for (const e of await readdir(d, { withFileTypes: true })) {
+        const u = new URL(`${e.name}${e.isDirectory() ? "/" : ""}`, d);
+        if (e.isDirectory()) stack.push(u);
+        else if (/\.tsx?$/.test(e.name)) {
+          const src = await readFile(u, "utf8");
+          assert.doesNotMatch(src, /export const revalidate\s*=\s*\d|unstable_cache|"use cache"/, e.name);
+        }
+      }
+    }
+  });
+});
+
 describe("environment exposure", () => {
   it("no secret is referenced through a NEXT_PUBLIC_ name and the service-role client is never imported by app code", async () => {
     const root = new URL("../../../", import.meta.url);

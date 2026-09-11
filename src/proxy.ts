@@ -34,6 +34,47 @@ const PROTECTED_PREFIXES = [
   "/admin",
 ] as const;
 
+/**
+ * Content-Security-Policy (Phase 23). Per-request nonce: Next.js reads the
+ * `'nonce-…'` token from the request's CSP header and stamps it on every
+ * framework/bundle/inline script it emits; the root layout stamps the same
+ * nonce on the theme boot script. `'strict-dynamic'` lets nonce'd scripts
+ * load their own chunks without allow-listing hosts.
+ *
+ * - script-src: nonce + strict-dynamic (dev additionally needs unsafe-eval
+ *   for React's error-stack reconstruction — never in production).
+ * - style-src 'unsafe-inline': React/Radix emit `style=""` attributes in
+ *   SSR HTML (progress bars, popover positioning). A style nonce does not
+ *   cover attributes, and style injection is not a script-execution vector.
+ * - connect-src: self + the Supabase origin (browser client on the
+ *   password-reset page; @supabase/ssr in the browser). Dev adds ws: for HMR.
+ * - R2 signed URLs are top-level navigations (window.open / <a download>),
+ *   not fetches, so they need no CSP allowance.
+ * - No frames, objects, or remote images/fonts (Geist is self-hosted).
+ */
+function buildCsp(nonce: string, supabaseUrl: string | undefined): string {
+  const dev = process.env.NODE_ENV === "development";
+  const supabaseOrigin = (() => {
+    try {
+      return supabaseUrl ? new URL(supabaseUrl).origin : "";
+    } catch {
+      return "";
+    }
+  })();
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' blob: data:",
+    "font-src 'self'",
+    `connect-src 'self' ${supabaseOrigin}${dev ? " ws: wss:" : ""}`.trim(),
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
 function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -44,14 +85,24 @@ export async function proxy(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+  // CSP nonce: must reach the renderer via the *request* headers (Next reads
+  // it from there) and the browser via the response headers.
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = buildCsp(nonce, supabaseUrl);
+  request.headers.set("x-nonce", nonce);
+  request.headers.set("content-security-policy", csp);
+
   // Supabase not configured yet — skip auth handling. Auth-dependent pages
   // surface a clear "configuration required" state via the app error
   // boundary instead of failing every request here.
   if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.next();
+    const bare = NextResponse.next({ request });
+    bare.headers.set("Content-Security-Policy", csp);
+    return bare;
   }
 
   const response = NextResponse.next({ request });
+  response.headers.set("Content-Security-Policy", csp);
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
@@ -83,15 +134,18 @@ export async function proxy(request: NextRequest) {
     redirectUrl.pathname = "/auth/login";
     redirectUrl.search = "";
     redirectUrl.searchParams.set("next", request.nextUrl.pathname);
-    return NextResponse.redirect(redirectUrl);
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    redirectResponse.headers.set("Content-Security-Policy", csp);
+    return redirectResponse;
   }
 
   return response;
 }
 
 export const config = {
-  // Run on all routes except static assets.
+  // Run on all routes except static assets and the dependency-free health
+  // check (which must not touch Supabase).
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|woff2?)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.svg|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|woff2?)$).*)",
   ],
 };

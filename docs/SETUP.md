@@ -416,8 +416,8 @@ npm run study-planner-ui:test # 9 passed (offline; /study-plan components render
 
 ---
 
-## 6. Later: production (Phase 12)
+## 6. Production
 
-Handled in Phase 12 — Vercel project, the same env vars in Vercel → Settings
-→ Environment Variables, and adding the Vercel URL to Supabase Redirect
-URLs / Site URL. Nothing to do now.
+See `docs/DEPLOYMENT.md` (Phase 23): hosting, environment inventory,
+Supabase/R2/AI production configuration, CI/CD, domain/DNS, smoke tests,
+rollback and the launch checklist.

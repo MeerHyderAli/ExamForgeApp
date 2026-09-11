@@ -2,6 +2,9 @@
   "name": "vtu-prep-ai",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=20.9 <23"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -35,7 +38,8 @@
     "assistant:test": "tsx --test --conditions=react-server \"src/features/assistant/__tests__/*.test.ts\"",
     "assistant-ui:test": "tsx --require ./supabase/tests/server-only-stub.cjs --test \"src/features/assistant/__tests__/*.test.tsx\"",
     "qa:test": "tsx --test --conditions=react-server \"src/features/qa/__tests__/*.test.ts\"",
-    "qa-ui:test": "tsx --require ./supabase/tests/server-only-stub.cjs --test \"src/features/qa/__tests__/*.test.tsx\""
+    "qa-ui:test": "tsx --require ./supabase/tests/server-only-stub.cjs --test \"src/features/qa/__tests__/*.test.tsx\"",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1127.0",

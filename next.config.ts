@@ -3,14 +3,16 @@ import type { NextConfig } from "next";
 import { serverActionBodySizeLimit } from "./src/lib/storage/upload-limit";
 
 /**
- * Baseline security headers (Phase 22 audit). Deliberately conservative:
- * no Content-Security-Policy yet — a CSP needs the real production origins
- * (Supabase URL, R2 signed-URL host) and nonce plumbing for the inline theme
- * boot script, which is Phase 23 deployment hardening. Nothing here can
- * break the app: framing is not used, and the Permissions-Policy only
- * disables features ExamForge never requests.
+ * Static security headers (Phase 22 baseline + Phase 23 HSTS). The
+ * Content-Security-Policy is NOT here: it carries a per-request nonce and is
+ * set by src/proxy.ts. Framing is not used (X-Frame-Options kept for legacy
+ * agents; CSP frame-ancestors is authoritative), and the Permissions-Policy
+ * only disables features ExamForge never requests. HSTS is harmless over
+ * plain-HTTP local runs (browsers ignore it there) and required in
+ * production; `preload` is deliberately omitted (irreversible list).
  */
 const SECURITY_HEADERS = [
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

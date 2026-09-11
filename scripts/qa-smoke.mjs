@@ -64,8 +64,9 @@ const sem = await onboard(alice.id);
 await onboard(bob.id);
 const [subject] = await sql("select id from subjects where semester_id=$1 and is_active limit 1", [sem.id]);
 const [mod] = await sql("select id from modules where subject_id=$1 order by number limit 1", [subject.id]);
-const [otherSem] = await sql("select id from semesters where id <> $1 limit 1", [sem.id]);
-const [foreignSubject] = await sql("select id from subjects where semester_id=$1 limit 1", [otherSem.id]).catch(() => [null]);
+// Deterministic foreign scope: a subject from another semester that actually has subjects
+// (the seed has several semester rows without subjects; an unordered `limit 1` made this flaky — Phase 23).
+const [foreignSubject] = await sql("select s.id from subjects s where s.semester_id <> $1 order by s.id limit 1", [sem.id]).catch(() => [null]);
 const BAD_UUID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 
 console.log("\nAuthentication / route protection");
@@ -151,7 +152,11 @@ for (const p of CTX_PAGES) {
       eq(r.status, 200);
       const h = await r.text();
       ok(!/Application error/.test(h), "no error boundary");
-      if (foreignSubject && qs.includes(foreignSubject.id)) ok(!h.includes(`subject=${foreignSubject.id}`) || p === "/assistant" || p === "/quiz", "foreign subject id must not become the selected scope");
+      // Next echoes the raw request URL in the RSC router-state payload, so scan rendered links only.
+      if (foreignSubject && qs.includes(foreignSubject.id)) {
+        const links = [...h.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+        ok(!links.some((x) => x.includes(`subject=${foreignSubject.id}`)) || p === "/assistant" || p === "/quiz", "foreign subject id must not become the selected scope");
+      }
     });
   }
 }
@@ -192,6 +197,37 @@ await check("x-content-type-options / referrer-policy / x-frame-options present 
   ok(r.headers.get("referrer-policy"), "referrer-policy");
   ok(r.headers.get("x-frame-options") || /frame-ancestors/.test(r.headers.get("content-security-policy") ?? ""), "frame protection");
   ok(r.headers.get("permissions-policy"), "permissions-policy");
+});
+await check("Phase 23: CSP with per-request nonce; every <script> carries it; no unsafe-inline/eval in script-src", async () => {
+  const r = await get("/auth/login");
+  const csp = r.headers.get("content-security-policy") ?? "";
+  const m = csp.match(/'nonce-([^']+)'/);
+  ok(m, "nonce in CSP header");
+  ok(/frame-ancestors 'none'/.test(csp) && /object-src 'none'/.test(csp) && /base-uri 'self'/.test(csp) && /form-action 'self'/.test(csp), "hardening directives");
+  const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
+  ok(!/unsafe-inline|unsafe-eval/.test(scriptSrc), "script-src must not allow unsafe-inline/eval in production");
+  ok(new RegExp(`connect-src [^;]*${SB.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(csp), "connect-src allows the Supabase origin");
+  const h = await r.text();
+  const scripts = [...h.matchAll(/<script\b[^>]*>/g)].map((x) => x[0]);
+  ok(scripts.length > 0, "page has scripts");
+  const bad = scripts.filter((t) => !t.includes(`nonce="${m[1]}"`));
+  ok(bad.length === 0, `scripts without the request nonce: ${bad.length}`);
+  const r2 = await get("/auth/login");
+  ok((r2.headers.get("content-security-policy") ?? "").match(/'nonce-([^']+)'/)?.[1] !== m[1], "nonce must differ per request");
+});
+await check("Phase 23: CSP also present on proxy redirects and authenticated pages", async () => {
+  ok(/frame-ancestors/.test((await get("/dashboard")).headers.get("content-security-policy") ?? ""), "redirect");
+  ok(/nonce-/.test((await get("/dashboard", alice.cookie)).headers.get("content-security-policy") ?? ""), "authenticated");
+});
+await check("Phase 23: Strict-Transport-Security present", async () => {
+  ok(/max-age=\d{7,}/.test((await get("/")).headers.get("strict-transport-security") ?? ""), "hsts");
+});
+await check("Phase 23: /api/health is cheap, uncached and leaks nothing", async () => {
+  const r = await get("/api/health");
+  eq(r.status, 200);
+  eq(r.headers.get("cache-control"), "no-store");
+  const j = await r.json();
+  eq(JSON.stringify(j), JSON.stringify({ ok: true }), "body");
 });
 await check("x-powered-by is not advertised", async () => {
   const r = await get("/auth/login");
