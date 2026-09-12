@@ -145,82 +145,9 @@ export function AskForm({
       )}
 
       <form onSubmit={submit} noValidate className={cn("grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]", result && "lg:opacity-100")}>
-        {/* ---------------- primary column ---------------- */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <Label htmlFor={ids.question} className="text-base">
-                  What do you want to ask?
-                </Label>
-              </CardTitle>
-              <CardDescription>
-                Ask a syllabus question from the selected module. Be specific — include the term, law, algorithm or
-                concept you need.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Textarea
-                id={ids.question}
-                ref={questionRef}
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                onBlur={() => setTouched(true)}
-                placeholder="Explain the working principle of a semiconductor diode."
-                rows={6}
-                maxLength={QUESTION_MAX + 200}
-                disabled={pending}
-                aria-invalid={!!questionErr}
-                aria-describedby={cn(ids.questionHelp, questionErr && ids.questionError)}
-                className="min-h-36 resize-y text-base sm:text-sm"
-              />
-              <div className="flex items-start justify-between gap-3 text-xs">
-                <p id={ids.questionError} className={cn("text-destructive min-h-4", !questionErr && "sr-only")} aria-live="polite">
-                  {questionErr}
-                </p>
-                <p id={ids.questionHelp} className={cn("text-muted-foreground shrink-0 tabular-nums", question.length > QUESTION_MAX && "text-destructive")}>
-                  {question.length.toLocaleString()} / {QUESTION_MAX.toLocaleString()}
-                </p>
-              </div>
-
-              {error && !error.fieldErrors && (
-                <Alert variant="destructive">
-                  <AlertCircle aria-hidden />
-                  <AlertTitle>Couldn&apos;t generate an answer</AlertTitle>
-                  <AlertDescription>{error.message}</AlertDescription>
-                </Alert>
-              )}
-              {error?.fieldErrors && (
-                <Alert variant="destructive">
-                  <AlertCircle aria-hidden />
-                  <AlertTitle>Please check your inputs</AlertTitle>
-                  <AlertDescription>
-                    {Object.values(error.fieldErrors).join(" ") || error.message}
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                <Button type="submit" size="lg" disabled={!canSubmit} className="w-full sm:w-auto" aria-describedby={ids.status}>
-                  {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
-                  {pending ? "Generating answer..." : "Generate Answer"}
-                </Button>
-                <p id={ids.status} className="text-muted-foreground text-xs" aria-live="polite">
-                  {limitReached
-                    ? "You've reached today's answer limit. Please try again tomorrow."
-                    : usage
-                      ? `${usage.remaining} of ${usage.limit} answers left today`
-                      : null}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          {pending && <GeneratingState />}
-        </div>
-
+        {/* Context comes first in the mobile reading and focus order. The desktop grid keeps the question column on the left. */}
         {/* ---------------- secondary column ---------------- */}
-        <div className="space-y-6">
+        <div className="order-1 space-y-6 lg:order-2">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Academic context</CardTitle>
@@ -343,6 +270,80 @@ export function AskForm({
               </fieldset>
             </CardContent>
           </Card>
+        </div>
+
+        {/* ---------------- primary column ---------------- */}
+        <div className="order-2 space-y-6 lg:order-1">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <Label htmlFor={ids.question} className="text-base">
+                  What do you want to ask?
+                </Label>
+              </CardTitle>
+              <CardDescription>
+                Ask a syllabus question from the selected module. Be specific — include the term, law, algorithm or
+                concept you need.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Textarea
+                id={ids.question}
+                ref={questionRef}
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onBlur={() => setTouched(true)}
+                placeholder="Explain the working principle of a semiconductor diode."
+                rows={6}
+                maxLength={QUESTION_MAX + 200}
+                disabled={pending}
+                aria-invalid={!!questionErr}
+                aria-describedby={cn(ids.questionHelp, questionErr && ids.questionError)}
+                className="min-h-36 resize-y text-base sm:text-sm"
+              />
+              <div className="flex items-start justify-between gap-3 text-xs">
+                <p id={ids.questionError} className={cn("text-destructive min-h-4", !questionErr && "sr-only")} aria-live="polite">
+                  {questionErr}
+                </p>
+                <p id={ids.questionHelp} className={cn("text-muted-foreground shrink-0 tabular-nums", question.length > QUESTION_MAX && "text-destructive")}>
+                  {question.length.toLocaleString()} / {QUESTION_MAX.toLocaleString()}
+                </p>
+              </div>
+
+              {error && !error.fieldErrors && (
+                <Alert variant="destructive">
+                  <AlertCircle aria-hidden />
+                  <AlertTitle>Couldn&apos;t generate an answer</AlertTitle>
+                  <AlertDescription>{error.message}</AlertDescription>
+                </Alert>
+              )}
+              {error?.fieldErrors && (
+                <Alert variant="destructive">
+                  <AlertCircle aria-hidden />
+                  <AlertTitle>Please check your inputs</AlertTitle>
+                  <AlertDescription>
+                    {Object.values(error.fieldErrors).join(" ") || error.message}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                <Button type="submit" size="lg" disabled={!canSubmit} className="w-full sm:w-auto" aria-describedby={ids.status}>
+                  {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
+                  {pending ? "Generating answer..." : "Generate Answer"}
+                </Button>
+                <p id={ids.status} className="text-muted-foreground text-xs" aria-live="polite">
+                  {limitReached
+                    ? "You've reached today's answer limit. Please try again tomorrow."
+                    : usage
+                      ? `${usage.remaining} of ${usage.limit} answers left today`
+                      : null}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {pending && <GeneratingState />}
         </div>
       </form>
     </div>
