@@ -147,7 +147,7 @@ requests/day (1,000/day after a one-time $10 credit purchase). Set
 AI_MAX_ANSWERS_PER_DAY=50
 AI_MAX_QUIZZES_PER_DAY=20
 # optional:
-# GEMINI_MODEL=gemini-2.5-flash
+# GEMINI_MODEL=gemini-3.6-flash
 # GROQ_MODEL=llama-3.3-70b-versatile
 # OPENROUTER_MODEL=openrouter/free
 # OPENROUTER_FREE_ONLY=true

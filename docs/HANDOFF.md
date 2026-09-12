@@ -1400,6 +1400,22 @@ the Phase 23 additions in DEPLOYMENT.md §17.
 
 Test totals after Phase 23: 28 suites / 766 assertions + 138 smoke checks.
 
+### Deployment status (manually confirmed after Phase 23)
+
+- Production is live from `main` at `https://examforge.vercel.app`.
+- `examforge-prod` has all 12 migrations applied; its Site URL and Redirect
+  URLs point at the `vercel.app` deployment. The built-in mailer was manually
+  confirmed with test users (2 emails/hr).
+- The private `examforge-prod` R2 bucket uses a scoped token. Gemini is live
+  with `GEMINI_MODEL=gemini-3.6-flash`; `gemini-2.5-flash` was retired for new
+  API projects and produced a confirmed production 404.
+- The real-deployment CSP check passed manually (browser console clean; CSP
+  and HSTS present). CI has had its first green GitHub run.
+- Preview deployments currently share production Supabase. This is acceptable
+  only while the owner is the sole user; a separate staging Supabase project
+  is a launch prerequisite. Custom domain, Resend SMTP, Vercel Pro, branch
+  protection and a backup plan remain deferred to launch.
+
 ## Sandbox-specific notes
 
 - `ui.shadcn.com` and `fonts.googleapis.com` are **blocked** in the dev

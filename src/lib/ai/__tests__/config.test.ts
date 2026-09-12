@@ -38,7 +38,9 @@ describe("getAiConfig", () => {
     );
   });
 
-  it("applies default models and env overrides", () => {
+  it("applies the current Gemini default model and env overrides", () => {
+    assert.equal(DEFAULT_MODELS.gemini, "gemini-3.6-flash");
+
     const c = getAiConfig({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "a", GROQ_API_KEY: "b", GROQ_MODEL: "custom-groq" });
     assert.equal(c.chain[0].model, DEFAULT_MODELS.gemini);
     assert.equal(c.chain[1].model, "custom-groq");
