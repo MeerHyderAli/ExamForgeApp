@@ -4,13 +4,15 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border px-4 py-3 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
+  "relative w-full rounded-xl border px-4 py-3.5 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
   {
     variants: {
       variant: {
-        default: "bg-background text-foreground",
-        destructive:
-          "text-destructive bg-card [&>svg]:text-current *:data-[slot=alert-description]:text-destructive/90",
+        default: "bg-card text-foreground",
+        destructive: "text-danger-text bg-danger-soft border-danger/30 [&>svg]:text-current *:data-[slot=alert-description]:text-danger-text/90",
+        success: "text-success-text bg-success-soft border-success/30 [&>svg]:text-current *:data-[slot=alert-description]:text-success-text/90",
+        warning: "text-warning-text bg-warning-soft border-warning/40 [&>svg]:text-current *:data-[slot=alert-description]:text-warning-text/90",
+        info: "text-info-text bg-info-soft border-info/30 [&>svg]:text-current *:data-[slot=alert-description]:text-info-text/90",
       },
     },
     defaultVariants: {

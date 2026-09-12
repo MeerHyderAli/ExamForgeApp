@@ -1,0 +1,26 @@
+# Supabase CLI project config (https://supabase.com/docs/guides/cli/config).
+#
+# Only the settings the migrations depend on are declared here; everything
+# else uses CLI defaults. Link to your hosted project with:
+#
+#   npx supabase login
+#   npx supabase link --project-ref <your-project-ref>
+#   npx supabase db push          # applies supabase/migrations/*.sql
+#
+project_id = "examforge-ai"
+
+[db]
+major_version = 17
+
+[db.migrations]
+enabled = true
+schema_paths = []
+
+[db.seed]
+# Academic seed data is a regular migration (…_seed_academic_data.sql) so it
+# is applied identically in every environment. No separate seed.sql.
+enabled = false
+
+[auth]
+enable_signup = true
+enable_confirmations = true

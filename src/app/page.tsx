@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
   APP_DESCRIPTION,
@@ -9,11 +11,11 @@ import {
 } from "@/lib/constants";
 
 /**
- * Temporary home page for the Phase 1 foundation.
+ * Home page.
  *
- * The full marketing landing page (hero, features, how it works, CTAs)
- * arrives in a later phase. This page only confirms the base app —
- * framework, design system, and folder architecture — is in place.
+ * The full marketing landing page (hero, features, how it works) arrives in
+ * a later phase; this page keeps the product identity and gives visitors a
+ * direct path into authentication.
  */
 export default function HomePage() {
   return (
@@ -32,6 +34,15 @@ export default function HomePage() {
           <p className="text-lg text-muted-foreground">{APP_TAGLINE}</p>
         </div>
 
+        <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Button asChild size="lg" className="w-full sm:w-auto">
+            <Link href="/auth/signup">Start Studying Free</Link>
+          </Button>
+          <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+            <Link href="/auth/login">Log in</Link>
+          </Button>
+        </div>
+
         <Separator />
 
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -40,7 +51,7 @@ export default function HomePage() {
 
         <div className="flex justify-center">
           <Badge variant="secondary">
-            Phase 1 complete — project foundation ready
+            Phase 2 complete — authentication ready
           </Badge>
         </div>
       </div>

@@ -1,0 +1,40 @@
+import type { LucideIcon } from "lucide-react";
+import { BookOpenCheck, Bot, ClipboardList, Gauge, GraduationCap, History, LayoutDashboard, Library, LineChart, ListChecks, Sparkles, Star, UserRound } from "lucide-react";
+
+/** Primary navigation for the authenticated app. Single source of truth. */
+export interface AppNavLink {
+  href: "/dashboard" | "/ask" | "/assistant" | "/quiz" | "/answers" | "/student-corner" | "/important-questions" | "/performance" | "/study-plan" | "/exam-prep" | "/readiness" | "/progress" | "/profile";
+  label: string;
+  icon: LucideIcon;
+  /** Short label for the mobile tab bar (falls back to `label`). */
+  shortLabel?: string;
+  /**
+   * Hidden from the mobile bottom bar to keep it at six thumb-sized tabs.
+   * Profile and Performance stay reachable from the account menu (top right)
+   * and, for Performance, the dashboard quick actions.
+   */
+  mobile?: false;
+}
+
+export const APP_NAV_LINKS: readonly AppNavLink[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/student-corner", label: "Student Corner", shortLabel: "Resources", icon: GraduationCap },
+  { href: "/important-questions", label: "Important Questions", shortLabel: "Important", icon: Star },
+  { href: "/quiz", label: "Quiz", icon: ListChecks },
+  { href: "/exam-prep", label: "Exam Prep", icon: BookOpenCheck, mobile: false },
+  { href: "/study-plan", label: "Study Plan", icon: ClipboardList, mobile: false },
+  { href: "/performance", label: "Performance", icon: LineChart, mobile: false },
+  { href: "/progress", label: "Progress", icon: History, mobile: false },
+  { href: "/readiness", label: "Readiness", icon: Gauge, mobile: false },
+  { href: "/assistant", label: "AI Assistant", icon: Bot, mobile: false },
+  { href: "/answers", label: "Answers", icon: Library },
+  { href: "/ask", label: "Ask AI", icon: Sparkles },
+  { href: "/profile", label: "Profile", icon: UserRound, mobile: false },
+];
+
+/** Links shown in the mobile bottom tab bar. */
+export const MOBILE_NAV_LINKS: readonly AppNavLink[] = APP_NAV_LINKS.filter((l) => l.mobile !== false);
+
+export function isActivePath(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
