@@ -25,7 +25,7 @@ export type { AiProviderName };
 
 /** Default models. Override per provider with *_MODEL env vars. */
 export const DEFAULT_MODELS: Record<RealAiProviderName, string> = {
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.6-flash",
   groq: "llama-3.3-70b-versatile",
   openrouter: "openrouter/free",
 };
