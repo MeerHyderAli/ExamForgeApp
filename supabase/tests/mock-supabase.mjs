@@ -89,10 +89,12 @@ async function rest(req, res, body, u, user) {
     // PostgREST upsert: Prefer resolution=merge-duplicates + ?on_conflict=col
     const onConflict = u.searchParams.get("on_conflict");
     const upsert = /merge-duplicates/.test(prefer) && onConflict ? ` on conflict ("${onConflict.replace(/[^a-z0-9_,]/g, "")}") do update set ${keys.filter((k) => k !== onConflict).map((k) => `"${k}" = excluded."${k}"`).join(",")}` : "";
-    sql = `insert into "${table}" (${keys.map((k) => `"${k}"`).join(",")}) values ${rows.map((r) => `(${keys.map((k) => P(typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k])).join(",")})`).join(",")}${upsert} returning *`;
+    // PostgREST only returns the explicitly requested representation. Honour
+    // that projection so column-level privacy tests match hosted Supabase.
+    sql = `insert into "${table}" (${keys.map((k) => `"${k}"`).join(",")}) values ${rows.map((r) => `(${keys.map((k) => P(typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k])).join(",")})`).join(",")}${upsert} returning ${plain}`;
   } else if (req.method === "PATCH") {
     const keys = Object.keys(body);
-    sql = `update "${table}" set ${keys.map((k) => `"${k}" = ${P(typeof body[k] === "object" && body[k] !== null ? JSON.stringify(body[k]) : body[k])}`).join(",")}${w} returning *`;
+    sql = `update "${table}" set ${keys.map((k) => `"${k}" = ${P(typeof body[k] === "object" && body[k] !== null ? JSON.stringify(body[k]) : body[k])}`).join(",")}${w} returning ${plain}`;
   } else if (req.method === "DELETE") sql = `delete from "${table}"${w} returning *`;
 
   const send = (s, o, h = {}) => { res.writeHead(s, { "content-type": "application/json", ...h }); res.end(JSON.stringify(o)); };

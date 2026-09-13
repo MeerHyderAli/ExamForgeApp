@@ -2,11 +2,11 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 24 — VTU Academic Utilities)
+## Session state (Phase 25 — Help, Support & Resource Requests)
 
 - **Branch:** `arena/01a0958f-examforgeapp` (Arena working branch).
-- Phase 24 adds a focused private academic-utilities foundation. The authoritative rule and scope boundary are in [`docs/ACADEMIC-UTILITIES.md`](./ACADEMIC-UTILITIES.md).
-- The feature is intentionally independent of AI, preparation analytics, quiz attempts, readiness, and study progress. It does not scrape/import VTU results or collect a USN.
+- Phase 25 adds a private, authenticated in-app support workflow. The security model, request/lifecycle vocabulary, admin process, and explicit non-goals are in [`SUPPORT.md`](./SUPPORT.md).
+- The workflow is intentionally separate from AI, preparation analytics, quiz attempts, readiness, manual academic results, and Student Corner publication. It has no chat, attachments, email delivery, automatic fulfillment, VTU scraping, or monetization.
 
 ## Phase status
 
@@ -40,6 +40,7 @@
 | 19 — Exam readiness system (`/readiness`, derived NOT_STARTED/INSUFFICIENT_DATA/NEEDS_REVISION/BUILDING/ALMOST_READY/READY per subject, next-action guidance) | ✅ Done (same branch) |
 | 20 — AI Learning Assistant (`/assistant`, grounded conversational layer over performance/readiness/planner/IQ/Student Corner) | ✅ Done (same branch) |
 | 24 — VTU Academic Utilities (`/results`, private manual result facts; public `/calculators/*`) | ✅ Done (this branch; rule/scope details in `docs/ACADEMIC-UTILITIES.md`) |
+| 25 — Help, Support & Resource Requests (`/support`, `/admin/support`) | ✅ Done (this branch; security/workflow details in `docs/SUPPORT.md`) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -1507,3 +1508,15 @@ future-provider requirements are in [`ACADEMIC-UTILITIES.md`](./ACADEMIC-UTILITI
   verification remain **BLOCKED** in this sandbox. The smoke used local mock
   data only; it did not contact VTU, import a real result, or validate a real
   grade card.
+
+## Phase 25 — Help, Support & Resource Requests
+
+The full product/security guide is [`SUPPORT.md`](./SUPPORT.md).
+
+- **Scope and routes:** authenticated/onboarded students use `/support`, request-specific screens (`/contact`, `/bug-report`, `/feature-request`, `/resource-request`), `/support/requests`, and owner-safe `/support/requests/[requestId]`. Help is available in the account menu only; it is not a permanent mobile tab or dashboard expansion. The FAQ is restricted to existing AI-limit, Exam Mode, Study Plan, Readiness, Saved Answers, manual VTU Results/SGPA/CGPA, resource-request, and bug-report functionality.
+- **Model:** `20260913000001_support_requests.sql` creates `support_requests` with closed type/status/priority vocabularies, timestamped lifecycle, staff-only internal note, student-visible response, bug/feature detail fields, and structured resource fields. The resource request service records the submitting profile's scheme/branch/semester; optional subject/module IDs are resolved against its currently authorized Phase 17 subject tree. FKs and validation reject foreign subject/module combinations. Scope references stay on the request if the profile later changes.
+- **Authorization:** RLS plus narrow column privileges permit a student to insert only their own initial request and to read only the `student_support_requests` safe view. That view omits `user_id`/`internal_note`; direct base-column access cannot read request bodies or staff notes. `admin_support_requests` is explicitly security-definer + `public.is_admin()` restricted and is the only admin read source. Every write action derives identity server-side; no service-role client or bypass exists. The database insert/lifecycle triggers enforce defaults, role-gated updates, legal transitions, and server-derived `resolved_at`/`closed_at`.
+- **Admin:** `/admin/support` uses the existing admin shell and bounded filterable list (100 rows) with fixed parallel status counts; `/admin/support/[requestId]` displays student facts/context and has a separate student-visible response plus private note. Both pages call `requireAdmin()`; every mutation calls `requireAdminActor()`.
+- **Verification:** `npm test` passed with **96/0** migration/RLS cases plus **710/0** Node-test cases across **31** runners (**806 total automated cases**); the new `support:test` has **5/0** and `support-ui:test` **4/0**. `npm run typecheck`, `npm run lint`, `npm run build`, and `npm audit --audit-level=high` all passed (0 audit vulnerabilities). The production-build mock-Supabase HTTP smoke passed **147/0** checks, including support owner/admin boundaries; processes were stopped afterward. See `docs/QA.md`.
+- **Manual verification still required:** student form submission for every request type; filters at mobile/desktop widths; student cross-account detail denial; admin role assignment + response/status transitions; text selection/keyboard focus/error announcements; screen-reader labels; live Supabase migration/policies; and the real document workflow after an admin decides to fulfill a request.
+- **New Phase 25 deferred items only:** student replies/threading while `WAITING_FOR_STUDENT`; attachment upload/virus scanning; email or in-app notifications; audited staff assignment/history; pagination/search beyond the 100-row administrative cap; resource-request fulfillment linking to a published Student Corner document. These require product/retention/notification/storage decisions and are not silently included here.

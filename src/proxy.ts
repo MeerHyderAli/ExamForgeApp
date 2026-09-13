@@ -32,6 +32,7 @@ const PROTECTED_PREFIXES = [
   "/progress",
   "/results",
   "/profile",
+  "/support",
   "/admin",
 ] as const;
 

@@ -1062,6 +1062,104 @@ await ok("deleting an owned result cascades only its private subject facts", asy
   assert((await q("select id from public.academic_result_subjects where result_id=$1", [academicResultId])).length === 0);
 });
 
+console.log("\nHelp, support & resource requests (Phase 25)");
+let supportRequestId;
+let resourceRequestId;
+await ok("students can submit only owned, default-open requests through the narrow insert contract", async () => {
+  await asCommit(alice.id, async () => {
+    const [created] = await q(
+      "insert into public.support_requests (user_id, request_type, title, description) values ($1,'GENERAL_HELP','Need help with Study Plan','Where can I review my plan?') returning id",
+      [alice.id]
+    );
+    supportRequestId = created.id;
+    const [safe] = await q("select request_type, status, priority, title, student_visible_response from public.student_support_requests where id=$1", [created.id]);
+    assert(safe.request_type === "GENERAL_HELP" && safe.status === "OPEN" && safe.priority === "NORMAL", JSON.stringify(safe));
+    assert(safe.student_visible_response === null, "no forged staff response");
+
+    const [resource] = await q(
+      `insert into public.support_requests
+        (user_id, request_type, title, description, resource_type, scheme_id, branch_id, semester_id, subject_id, module_id, requested_session, requested_year)
+       values ($1,'RESOURCE_REQUEST','Need Python notes','Please add concise notes for revision.','NOTES',$2,$3,$4,$5,$6,'dec',2025)
+       returning id`,
+      [alice.id, scheme_id, branch_id, semester_id, python.id, pyMod1.id]
+    );
+    resourceRequestId = resource.id;
+  });
+});
+await ok("student view is owner-only and never exposes internal notes or requester identity", async () => {
+  await as(alice.id, async () => {
+    const rows = await q("select id, resource_type, scheme_name, subject_name from public.student_support_requests where id in ($1,$2) order by id", [supportRequestId, resourceRequestId]);
+    assert(rows.length === 2 && rows.some((r) => r.resource_type === "NOTES" && r.subject_name), JSON.stringify(rows));
+  });
+  // Each expected error gets its own transaction because Postgres aborts the
+  // transaction after a privilege failure.
+  await as(alice.id, () => rejects("select internal_note from public.support_requests where id=$1", /permission denied/, [supportRequestId]));
+  await as(alice.id, () => rejects("select internal_note from public.student_support_requests where id=$1", /column .*internal_note.* does not exist/, [supportRequestId]));
+  await as(alice.id, () => rejects("select title from public.support_requests where id=$1", /permission denied/, [supportRequestId]));
+  await as(bob.id, async () => {
+    assert((await q("select id from public.student_support_requests where id=$1", [supportRequestId])).length === 0, "cross-user request hidden");
+  });
+  await as(null, () => rejects("select * from public.student_support_requests", /permission denied/));
+});
+await ok("students cannot forge status, priority, resolution, ownership, or a foreign resource hierarchy", async () => {
+  await as(alice.id, () => rejects(
+    "insert into public.support_requests (user_id, request_type, title, description, status) values ($1,'GENERAL_HELP','forged','x','CLOSED')",
+    /permission denied|staff fields/,
+    [alice.id]
+  ));
+  await as(bob.id, () => rejects(
+    "insert into public.support_requests (user_id, request_type, title, description) values ($1,'GENERAL_HELP','forged owner','x')",
+    /row-level security|ownership/,
+    [alice.id]
+  ));
+  await as(alice.id, async () => assert((await q("update public.support_requests set priority='HIGH', status='RESOLVED' where id=$1 returning id", [supportRequestId])).length === 0, "student update is a safe no-op"));
+  await as(alice.id, () => rejects(
+    `insert into public.support_requests
+      (user_id, request_type, title, description, resource_type, scheme_id, branch_id, semester_id, subject_id, module_id)
+     values ($1,'RESOURCE_REQUEST','Bad module','x','NOTES',$2,$3,$4,$5,$6)`,
+    /support_requests_module_matches_subject/,
+    [alice.id, scheme_id, branch_id, semester_id, python.id, osMod1.id]
+  ));
+});
+await ok("database-backed admins alone can read staff data and follow the explicit lifecycle", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  await as(bob.id, async () => {
+    const [before] = await q("select internal_note, requester_email, status from public.admin_support_requests where id=$1", [supportRequestId]);
+    assert(before.status === "OPEN" && before.requester_email === "alice@example.com", JSON.stringify(before));
+  });
+  await asCommit(bob.id, async () => {
+    const [updated] = await q(
+      "update public.support_requests set status='IN_PROGRESS', priority='HIGH', student_visible_response='We are checking this.', internal_note='Private triage detail' where id=$1 and status='OPEN' returning id",
+      [supportRequestId]
+    );
+    assert(updated.id === supportRequestId);
+    const [resolved] = await q(
+      "update public.support_requests set status='RESOLVED', student_visible_response='The study plan is available from the navigation.' where id=$1 and status='IN_PROGRESS' returning id",
+      [supportRequestId]
+    );
+    assert(resolved.id === supportRequestId);
+    const [state] = await q("select status, resolved_at, closed_at from public.admin_support_requests where id=$1", [supportRequestId]);
+    assert(state.status === "RESOLVED" && state.resolved_at && state.closed_at === null, JSON.stringify(state));
+    const [closed] = await q("update public.support_requests set status='CLOSED' where id=$1 returning id", [supportRequestId]);
+    assert(closed.id === supportRequestId);
+    const [closedState] = await q("select closed_at, resolved_at from public.admin_support_requests where id=$1", [supportRequestId]);
+    assert(closedState.closed_at && closedState.resolved_at, JSON.stringify(closedState));
+  });
+  await as(bob.id, () => rejects("update public.support_requests set status='OPEN' where id=$1", /invalid support request status transition/, [supportRequestId]));
+  await as(alice.id, async () => {
+    const [safe] = await q("select status, student_visible_response from public.student_support_requests where id=$1", [supportRequestId]);
+    assert(safe.status === "CLOSED" && safe.student_visible_response.includes("study plan"), JSON.stringify(safe));
+  });
+});
+await ok("resource context remains pinned after a later profile change", async () => {
+  await q("update public.profiles set scheme_id=(select scheme_id from public.semesters where id=$1), branch_id=(select branch_id from public.semesters where id=$1), semester_id=$1 where id=$2", [other_semester_id, alice.id]);
+  await as(alice.id, async () => {
+    const [pinned] = await q("select scheme_name, branch_name, semester_number, subject_name, module_name from public.student_support_requests where id=$1", [resourceRequestId]);
+    assert(pinned.scheme_name === "2022 Scheme" && pinned.branch_name === "Computer Science and Engineering" && pinned.semester_number === 3 && pinned.subject_name && pinned.module_name, JSON.stringify(pinned));
+  });
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
 console.log("\nPhase 22 QA — cross-user mutation matrix");
 await ok("bob cannot update/delete alice's quiz attempt, answer or bookmark (0 rows, no error leak); anon sees nothing", async () => {
   const attemptId = await asCommit(alice.id, async () => {

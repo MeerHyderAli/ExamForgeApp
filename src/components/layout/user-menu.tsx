@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpenCheck, ClipboardList, Gauge, History, LineChart, LogOut, ShieldCheck, UserRound, Bot } from "lucide-react";
+import { BookOpenCheck, ClipboardList, Gauge, History, LifeBuoy, LineChart, LogOut, ShieldCheck, UserRound, Bot } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -90,6 +90,12 @@ export function UserMenu({ name, email, isAdmin = false }: { name: string | null
           <Link href="/progress">
             <History />
             Progress
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/support">
+            <LifeBuoy />
+            Help &amp; Support
           </Link>
         </DropdownMenuItem>
         {isAdmin && (

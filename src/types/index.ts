@@ -5,3 +5,4 @@ export type { Database, Json, Tables, TablesInsert, TablesUpdate } from "./datab
 export * from "./quiz";
 export * from "./user";
 export * from "./important-question";
+export * from "./support";

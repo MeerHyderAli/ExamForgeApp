@@ -446,6 +446,94 @@ export type Database = {
           },
         ];
       };
+      support_requests: {
+        Row: {
+          id: string;
+          user_id: string;
+          request_type: string;
+          title: string;
+          description: string;
+          status: string;
+          priority: string;
+          student_visible_response: string | null;
+          internal_note: string | null;
+          bug_expected_behavior: string | null;
+          bug_reproduction_details: string | null;
+          feature_why_useful: string | null;
+          resource_type: string | null;
+          scheme_id: string | null;
+          branch_id: string | null;
+          semester_id: string | null;
+          subject_id: string | null;
+          module_id: string | null;
+          requested_session: string | null;
+          requested_year: number | null;
+          resolved_at: string | null;
+          closed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          request_type: string;
+          title: string;
+          description: string;
+          status?: string;
+          priority?: string;
+          student_visible_response?: string | null;
+          internal_note?: string | null;
+          bug_expected_behavior?: string | null;
+          bug_reproduction_details?: string | null;
+          feature_why_useful?: string | null;
+          resource_type?: string | null;
+          scheme_id?: string | null;
+          branch_id?: string | null;
+          semester_id?: string | null;
+          subject_id?: string | null;
+          module_id?: string | null;
+          requested_session?: string | null;
+          requested_year?: number | null;
+          resolved_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          request_type?: string;
+          title?: string;
+          description?: string;
+          status?: string;
+          priority?: string;
+          student_visible_response?: string | null;
+          internal_note?: string | null;
+          bug_expected_behavior?: string | null;
+          bug_reproduction_details?: string | null;
+          feature_why_useful?: string | null;
+          resource_type?: string | null;
+          scheme_id?: string | null;
+          branch_id?: string | null;
+          semester_id?: string | null;
+          subject_id?: string | null;
+          module_id?: string | null;
+          requested_session?: string | null;
+          requested_year?: number | null;
+          resolved_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "support_requests_user_id_fkey"; columns: ["user_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_scheme_id_fkey"; columns: ["scheme_id"]; isOneToOne: false; referencedRelation: "schemes"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_branch_id_fkey"; columns: ["branch_id"]; isOneToOne: false; referencedRelation: "branches"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_semester_id_fkey"; columns: ["semester_id"]; isOneToOne: false; referencedRelation: "semesters"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_subject_id_fkey"; columns: ["subject_id"]; isOneToOne: false; referencedRelation: "subjects"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_module_id_fkey"; columns: ["module_id"]; isOneToOne: false; referencedRelation: "modules"; referencedColumns: ["id"]; },
+        ];
+      };
       generated_answers: {
         Row: {
           id: string;
@@ -993,6 +1081,32 @@ export type Database = {
       };
     };
     Views: {
+      /** Phase 25 — safe projection for the request owner; no internal notes. */
+      student_support_requests: {
+        Row: {
+          id: string; request_type: string; title: string; description: string; status: string; priority: string;
+          student_visible_response: string | null; bug_expected_behavior: string | null; bug_reproduction_details: string | null;
+          feature_why_useful: string | null; resource_type: string | null; requested_session: string | null; requested_year: number | null;
+          resolved_at: string | null; closed_at: string | null; created_at: string; updated_at: string;
+          scheme_name: string | null; branch_name: string | null; semester_number: number | null;
+          subject_name: string | null; subject_code: string | null; module_name: string | null; module_number: number | null;
+        };
+        Relationships: [];
+      };
+      /** Phase 25 — admin-only projection, including internal working notes. */
+      admin_support_requests: {
+        Row: {
+          id: string; user_id: string; request_type: string; title: string; description: string; status: string; priority: string;
+          student_visible_response: string | null; internal_note: string | null; bug_expected_behavior: string | null;
+          bug_reproduction_details: string | null; feature_why_useful: string | null; resource_type: string | null;
+          scheme_id: string | null; branch_id: string | null; semester_id: string | null; subject_id: string | null; module_id: string | null;
+          requested_session: string | null; requested_year: number | null; resolved_at: string | null; closed_at: string | null;
+          created_at: string; updated_at: string; requester_name: string | null; requester_email: string | null;
+          scheme_name: string | null; branch_name: string | null; semester_number: number | null;
+          subject_name: string | null; subject_code: string | null; module_name: string | null; module_number: number | null;
+        };
+        Relationships: [];
+      };
       /** Phase 11A.1 — student-safe, self-authorizing projection of document_sources. */
       student_documents: {
         Row: {

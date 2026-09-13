@@ -16,4 +16,5 @@ export * from "./documents";
 export * from "./profiles";
 export * from "./quizzes";
 export * from "./saved-answers";
+export * from "./support-requests";
 export * from "./types";
