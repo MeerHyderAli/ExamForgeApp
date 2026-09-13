@@ -133,11 +133,11 @@ describe("dashboard and Ask AI layout regressions", () => {
     for (const label of ["Ask AI", "Generate Quiz", "Student Corner", "Important Questions", "Study Plan", "Progress"]) {
       assert.match(primary, new RegExp(`>${label}<`), `${label} is a primary action`);
     }
-    for (const label of ["AI Learning Assistant", "Answers", "Performance", "Exam Prep", "Exam Readiness"]) {
+    for (const label of ["AI Learning Assistant", "Answers", "Results", "Performance", "Exam Prep", "Exam Readiness"]) {
       assert.doesNotMatch(primary, new RegExp(`>${label}<`), `${label} is not in the initial action grid`);
       assert.match(more, new RegExp(`>${label}<`), `${label} remains available in More tools`);
     }
-    assert.match(more, /<summary[^>]*>.*More tools.*5 more/, "the disclosure names its purpose and count");
+    assert.match(more, /<summary[^>]*>.*More tools.*6 more/, "the disclosure names its purpose and count");
 
     const askForm = await readFile("src/components/ask/ask-form.tsx", "utf8");
     assert.ok(

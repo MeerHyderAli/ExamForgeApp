@@ -963,6 +963,105 @@ await ok("users can delete (undo) only their own study_progress rows", async () 
 });
 
 
+console.log("\nAcademic results (Phase 24)");
+const resultSubjects = JSON.stringify([
+  { course_code: "BCS301", course_name: "Mathematics", credits: 4, grade: "A" },
+  { course_code: "BCS302", course_name: "Audit course", credits: 1, grade: "AU" },
+  { course_code: "BCS303", course_name: "Data Structures", credits: 3, grade: "F" },
+]);
+let academicResultId;
+let academicResultVersion;
+await ok("manual academic result functions atomically write owned facts with source/status/version defaults", async () => {
+  await asCommit(alice.id, async () => {
+    const [result] = await q(
+      "select * from public.create_academic_result($1, 1, $2::jsonb)",
+      [scheme_id, resultSubjects]
+    );
+    assert(result.user_id === alice.id && result.scheme_id === scheme_id, "owner/scheme stored");
+    assert(result.semester_number === 1 && result.source === "MANUAL" && result.status === "RECORDED" && result.version === 1, JSON.stringify(result));
+    academicResultId = result.id;
+    academicResultVersion = result.version;
+    const subjects = await q("select position, course_code, course_name, credits, grade from public.academic_result_subjects where result_id=$1 order by position", [result.id]);
+    assert(subjects.length === 3 && subjects[0].position === 1 && subjects[2].grade === "F", JSON.stringify(subjects));
+  });
+});
+await ok("academic result RLS is private; anon has no access", async () => {
+  await as(alice.id, async () => {
+    assert((await q("select id from public.academic_results where id=$1", [academicResultId])).length === 1);
+    assert((await q("select id from public.academic_result_subjects where result_id=$1", [academicResultId])).length === 3);
+  });
+  await as(bob.id, async () => {
+    assert((await q("select id from public.academic_results where id=$1", [academicResultId])).length === 0);
+    assert((await q("select id from public.academic_result_subjects where result_id=$1", [academicResultId])).length === 0);
+  });
+  await as(null, () => rejects("select * from public.academic_results", /permission denied/));
+  await as(null, () => rejects("select * from public.academic_result_subjects", /permission denied/));
+  await as(null, () => rejects("select * from public.create_academic_result($1,2,$2::jsonb)", /permission denied/, [scheme_id, resultSubjects]));
+});
+await ok("academic result constraints and policies reject forged ownership, derived-state edits, invalid grade shapes, and duplicate recorded terms", async () => {
+  await as(bob.id, () => rejects(
+    "insert into public.academic_results (user_id, scheme_id, semester_number) values ($1,$2,2)",
+    /row-level security/,
+    [alice.id, scheme_id]
+  ));
+  await as(bob.id, () => rejects(
+    "insert into public.academic_result_subjects (result_id, position, course_name, credits, grade) values ($1,1,'Forged',3,'A')",
+    /row-level security/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "update public.academic_results set source='PROVIDER' where id=$1",
+    /permission denied/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "insert into public.academic_result_subjects (result_id, position, course_name, credits, grade) values ($1,9,'Bad non-credit',1,'PP')",
+    /academic_result_subjects_credit_grade_shape_valid/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "insert into public.academic_result_subjects (result_id, position, course_name, credits, grade) values ($1,9,'Bad grade',3,'E')",
+    /academic_result_subjects_grade_valid/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "select public.create_academic_result($1, 1, $2::jsonb)",
+    /academic_results_one_recorded_term_per_user_idx/,
+    [scheme_id, resultSubjects]
+  ));
+});
+await ok("atomic result edit replaces facts, increments the expected version, and stale/cross-user edits are safe no-ops", async () => {
+  const edited = JSON.stringify([
+    { course_code: "BCS301", course_name: "Mathematics", credits: 4, grade: "O" },
+    { course_code: "BCS303", course_name: "Data Structures", credits: 3, grade: "A+" },
+  ]);
+  await asCommit(alice.id, async () => {
+    const [result] = await q(
+      "select * from public.update_academic_result($1,$2,$3,1,$4::jsonb)",
+      [academicResultId, academicResultVersion, scheme_id, edited]
+    );
+    assert(result.id === academicResultId && result.version === 2, JSON.stringify(result));
+    academicResultVersion = result.version;
+    const subjects = await q("select course_code, grade from public.academic_result_subjects where result_id=$1 order by position", [academicResultId]);
+    assert(JSON.stringify(subjects.map((s) => [s.course_code, s.grade])) === JSON.stringify([["BCS301", "O"], ["BCS303", "A+"]]), JSON.stringify(subjects));
+  });
+  await as(alice.id, async () => {
+    const stale = await q("select public.update_academic_result($1,1,$2,1,$3::jsonb) as result", [academicResultId, scheme_id, edited]);
+    assert(stale[0].result === null, "stale version is no-op");
+  });
+  await as(bob.id, async () => {
+    const result = await q("select public.update_academic_result($1,$2,$3,1,$4::jsonb) as result", [academicResultId, academicResultVersion, scheme_id, edited]);
+    assert(result[0].result === null, "other user's id is indistinguishable from absent");
+    assert((await q("delete from public.academic_results where id=$1 returning id", [academicResultId])).length === 0);
+  });
+});
+await ok("deleting an owned result cascades only its private subject facts", async () => {
+  await asCommit(alice.id, async () => {
+    assert((await q("delete from public.academic_results where id=$1 returning id", [academicResultId])).length === 1);
+  });
+  assert((await q("select id from public.academic_result_subjects where result_id=$1", [academicResultId])).length === 0);
+});
+
 console.log("\nPhase 22 QA — cross-user mutation matrix");
 await ok("bob cannot update/delete alice's quiz attempt, answer or bookmark (0 rows, no error leak); anon sees nothing", async () => {
   const attemptId = await asCommit(alice.id, async () => {

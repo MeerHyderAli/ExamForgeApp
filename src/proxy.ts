@@ -30,6 +30,7 @@ const PROTECTED_PREFIXES = [
   "/study-plan",
   "/readiness",
   "/progress",
+  "/results",
   "/profile",
   "/admin",
 ] as const;

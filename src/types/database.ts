@@ -351,6 +351,101 @@ export type Database = {
           },
         ];
       };
+      academic_results: {
+        Row: {
+          id: string;
+          user_id: string;
+          scheme_id: string;
+          semester_number: number;
+          source: string;
+          status: string;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          scheme_id: string;
+          semester_number: number;
+          source?: string;
+          status?: string;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          scheme_id?: string;
+          semester_number?: number;
+          source?: string;
+          status?: string;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "academic_results_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "academic_results_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "schemes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      academic_result_subjects: {
+        Row: {
+          id: string;
+          result_id: string;
+          position: number;
+          course_code: string | null;
+          course_name: string;
+          credits: number;
+          grade: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          result_id: string;
+          position: number;
+          course_code?: string | null;
+          course_name: string;
+          credits: number;
+          grade: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          result_id?: string;
+          position?: number;
+          course_code?: string | null;
+          course_name?: string;
+          credits?: number;
+          grade?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "academic_result_subjects_result_id_fkey";
+            columns: ["result_id"];
+            isOneToOne: false;
+            referencedRelation: "academic_results";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       generated_answers: {
         Row: {
           id: string;
@@ -977,6 +1072,14 @@ export type Database = {
       get_student_document_key: {
         Args: { doc_id: string };
         Returns: string | null;
+      };
+      create_academic_result: {
+        Args: { p_scheme_id: string; p_semester_number: number; p_subjects: Json };
+        Returns: Database["public"]["Tables"]["academic_results"]["Row"];
+      };
+      update_academic_result: {
+        Args: { p_result_id: string; p_expected_version: number; p_scheme_id: string; p_semester_number: number; p_subjects: Json };
+        Returns: Database["public"]["Tables"]["academic_results"]["Row"] | null;
       };
     };
     Enums: Record<string, never>;

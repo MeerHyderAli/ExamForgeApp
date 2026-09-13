@@ -9,6 +9,7 @@
  * these modules instead.
  */
 export * from "./academic";
+export * from "./academic-results";
 export * from "./answers";
 export * from "./dashboard";
 export * from "./documents";

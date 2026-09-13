@@ -2,11 +2,11 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (as of Phase 7 completion)
+## Session state (Phase 24 — VTU Academic Utilities)
 
-- **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2–5
-  as separate commits). Phase 1 is merged in `main` (PR #1).
-- All work is pushed to GitHub — no local-only patches.
+- **Branch:** `arena/01a0958f-examforgeapp` (Arena working branch).
+- Phase 24 adds a focused private academic-utilities foundation. The authoritative rule and scope boundary are in [`docs/ACADEMIC-UTILITIES.md`](./ACADEMIC-UTILITIES.md).
+- The feature is intentionally independent of AI, preparation analytics, quiz attempts, readiness, and study progress. It does not scrape/import VTU results or collect a USN.
 
 ## Phase status
 
@@ -39,6 +39,7 @@
 | 18 — Long-term performance history (`/performance?trend=90`, weekly buckets, sample-size hints, subject → module progression, date-bounded history) | ✅ Done (same branch) |
 | 19 — Exam readiness system (`/readiness`, derived NOT_STARTED/INSUFFICIENT_DATA/NEEDS_REVISION/BUILDING/ALMOST_READY/READY per subject, next-action guidance) | ✅ Done (same branch) |
 | 20 — AI Learning Assistant (`/assistant`, grounded conversational layer over performance/readiness/planner/IQ/Student Corner) | ✅ Done (same branch) |
+| 24 — VTU Academic Utilities (`/results`, private manual result facts; public `/calculators/*`) | ✅ Done (this branch; rule/scope details in `docs/ACADEMIC-UTILITIES.md`) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -1448,3 +1449,61 @@ the phase instructions.
   `features/{auth,answers,quiz,profile}`, `lib/{supabase,ai}`, `hooks/`.
 - Academic data (schemes/branches/semesters/subjects/modules) comes from
   the database — never hardcoded in components.
+
+## Phase 24 — VTU Academic Utilities
+
+The complete authority, non-goals, supported/unsupported scheme boundary, and
+future-provider requirements are in [`ACADEMIC-UTILITIES.md`](./ACADEMIC-UTILITIES.md).
+
+- **Private facts and RLS:** migration `20260911000001_academic_results.sql`
+  adds `academic_results` plus `academic_result_subjects`, owner-only RLS,
+  schema constraints, and atomic SECURITY INVOKER create/update functions.
+  They derive the owner from `auth.uid()` and use optimistic `version`s; no
+  service-role key, marks, USN, grade-card file, or computed GPA is stored.
+- **Rule engine:** `src/features/results/{schemes,core}.ts` is a pure,
+  explicit registry. Only the exact seeded B.E./B.Tech. `2022 Scheme` row is
+  calculated. It maps official grade points, excludes audit/non-credit cases,
+  uses credit-weighted—not unweighted—CGPA, returns typed unavailable errors
+  for unsupported/unresolved rules, rounds displayed GPA to two decimals,
+  supports the clause 22OB 6.7 `CGPA × 10` conversion with its caveat, and
+  includes an unreachable-aware target planner.
+- **Data/actions/UI:** the injected RLS data layer is
+  `src/lib/data/academic-results.ts`; strict Zod and framework-free mutation
+  service are in `src/features/results/`; server actions independently require
+  `requireOnboardedUser()`. `/results` provides a minimal private history,
+  detail, edit, and delete flow. `/calculators/{sgpa,cgpa,cgpa-target}` are
+  public local calculators that do not save or fetch data. Results is desktop
+  navigation/"More tools" only, not a mobile tab or dashboard performance
+  section.
+- **Test adapter:** `supabase/tests/mock-supabase.mjs` now commits successful
+  RPC calls (matching PostgREST) and expands composite function returns once,
+  so transactional academic-result server-service tests are real rather than
+  mocked-out writes.
+
+### Phase 24 verification
+
+- `npm test` — **passed** (the full repository suite, including the Phase 24
+  database, calculation/service, UI, existing dashboard regression, and QA
+  suites). No manually started mock Supabase process was running for this run.
+- `npm run db:test` — **91 passed, 0 failed** (real migrations/PGlite; includes
+  atomic write/edit/delete, constraints, owner-only RLS, anonymous function and
+  table denial, stale, and cross-user cases).
+- `npm run results:test` — **16 tests passed** (pure calculation/validation and
+  real-migration mock-Supabase service tests, including zero-credit target
+  validation and active-scheme write lookup).
+- `npm run results-ui:test` — **4 tests passed** (labels, local-only calculator
+  boundaries, desktop-only nav, static history/summary, escaping, and preview
+  input contract).
+- `npm run typecheck`, `npm run lint`, and `npm run build` — **passed**. The
+  production build lists `/results`, `/results/[id]`, `/results/[id]/edit`,
+  `/results/new`, and all three `/calculators/*` routes.
+- `npm audit --audit-level=high` — **0 vulnerabilities**.
+- Production-build smoke against the local mock Supabase — **passed**:
+  anonymous `/results` redirected to login (307); each public calculator route
+  returned 200 with its 2022-scheme boundary and CSP; existing
+  `scripts/qa-smoke.mjs` completed **138 passed, 0 failed**. The mock and
+  production server were stopped afterward.
+- Browser, responsive/device-width, keyboard, screen-reader, and live-VTU
+  verification remain **BLOCKED** in this sandbox. The smoke used local mock
+  data only; it did not contact VTU, import a real result, or validate a real
+  grade card.

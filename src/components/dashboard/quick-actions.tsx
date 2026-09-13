@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, Bot, ChevronDown, ClipboardList, Gauge, GraduationCap, History, Library, LineChart, ListChecks, Sparkles, Star } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Bot, Calculator, ChevronDown, ClipboardList, Gauge, GraduationCap, History, Library, LineChart, ListChecks, Sparkles, Star } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 
@@ -62,6 +62,14 @@ const ACTIONS: readonly QuickAction[] = [
     primary: true,
   },
   {
+    href: "/results",
+    title: "Results",
+    description: "Save private semester grades and calculate your academic GPA.",
+    icon: Calculator,
+    accent: "bg-info-soft text-info-text",
+    primary: false,
+  },
+  {
     href: "/performance",
     title: "Performance",
     description: "Track your strengths and improve weak areas.",
@@ -72,7 +80,7 @@ const ACTIONS: readonly QuickAction[] = [
   {
     href: "/study-plan",
     title: "Study Plan",
-    description: "An ordered list of what to study next, built from your results.",
+    description: "An ordered list of what to study next, built from your preparation activity.",
     icon: ClipboardList,
     accent: "bg-success-soft text-success-text",
     primary: true,
