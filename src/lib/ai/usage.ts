@@ -1,31 +1,29 @@
 import "server-only";
 
+import type { EntitlementLimit } from "@/types/entitlements";
+import { isUnlimited, UNLIMITED } from "@/types/entitlements";
+import { getEntitlementLimit, getMyEntitlements } from "@/lib/entitlements";
 import type { DbClient } from "@/lib/data/types";
-import { DataError } from "@/lib/data/types";
 
 import { getAiConfig, type AiConfig } from "./config";
+import { DataError } from "@/lib/data/types";
 
 /**
- * Per-user daily usage limits, backed by the append-only `ai_usage` table.
- *
- * "Daily" is a rolling 24-hour window (timezone-neutral, no midnight
- * bursts). The regular RLS-scoped server client is used — a user can only
- * ever count or insert their own rows; no service role involved.
- *
- * Intended call pattern (Phase 7/8 server actions):
- *   const status = await checkAiUsage(db, userId, "answer");
- *   if (!status.allowed) return { error: "limit" };
- *   await recordAiUsage(db, userId, "answer");   // before calling the AI
- *   const result = await generateAnswer(...);
+ * Per-user rolling-24-hour usage tracking, backed only by the append-only
+ * `ai_usage` table. Plan resolution selects a limit but never creates a
+ * second usage counter; the Assistant continues to share the answer bucket
+ * and Exam Simulation continues to share the quiz bucket.
  */
 
 export type AiUsageOperation = "answer" | "quiz";
+/** Which entitlement supplies the limit; tracker rows remain answer|quiz only. */
+export type AiUsageEntitlement = "answer" | "assistant" | "quiz" | "exam";
 
 export interface AiUsageStatus {
   operation: AiUsageOperation;
   used: number;
-  limit: number;
-  remaining: number;
+  limit: EntitlementLimit;
+  remaining: EntitlementLimit;
   allowed: boolean;
   /** Start of the rolling window that was counted. */
   windowStart: string;
@@ -33,15 +31,36 @@ export interface AiUsageStatus {
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/** Existing free-plan defaults, retained for safe fallback and unit callers. */
 export function usageLimitFor(operation: AiUsageOperation, config: AiConfig = getAiConfig()): number {
   return operation === "answer" ? config.maxAnswersPerDay : config.maxQuizzesPerDay;
 }
 
+function quotaFor(entitlement: AiUsageEntitlement, snapshot: Awaited<ReturnType<typeof getMyEntitlements>>): EntitlementLimit {
+  switch (entitlement) {
+    case "assistant":
+      return getEntitlementLimit(snapshot, "AI_ASSISTANT_LIMIT");
+    case "exam":
+      return getEntitlementLimit(snapshot, "EXAM_SIMULATION_LIMIT");
+    case "quiz":
+      return getEntitlementLimit(snapshot, "AI_QUIZ_LIMIT");
+    default:
+      return getEntitlementLimit(snapshot, "AI_ANSWER_LIMIT");
+  }
+}
+
+/**
+ * Counts the established `ai_usage` rows then obtains its allowed limit from
+ * the server entitlement resolver. Resolver faults fail closed to the Free
+ * values inside getMyEntitlements(), so a bad client plan can never increase
+ * access. The usage query itself still fails visibly when unavailable.
+ */
 export async function checkAiUsage(
   db: DbClient,
   userId: string,
   operation: AiUsageOperation,
-  config: AiConfig = getAiConfig()
+  config: AiConfig = getAiConfig(),
+  entitlement: AiUsageEntitlement = operation
 ): Promise<AiUsageStatus> {
   const windowStart = new Date(Date.now() - WINDOW_MS).toISOString();
   const { count, error } = await db
@@ -53,11 +72,20 @@ export async function checkAiUsage(
   if (error) throw new DataError(error.message, error.code);
 
   const used = count ?? 0;
-  const limit = usageLimitFor(operation, config);
-  return { operation, used, limit, remaining: Math.max(0, limit - used), allowed: used < limit, windowStart };
+  const limit = quotaFor(entitlement, await getMyEntitlements(db, config));
+  return isUnlimited(limit)
+    ? { operation, used, limit: UNLIMITED, remaining: UNLIMITED, allowed: true, windowStart }
+    : { operation, used, limit, remaining: Math.max(0, limit - used), allowed: used < limit, windowStart };
 }
 
-/** Record one attempt. Call BEFORE invoking the provider so failures count too. */
+/** Builds the post-success status without duplicating quota/counter logic in features. */
+export function recordAiUsageStatus(usage: AiUsageStatus): AiUsageStatus {
+  const used = usage.used + 1;
+  if (isUnlimited(usage.limit)) return { ...usage, used, remaining: UNLIMITED, allowed: true };
+  return { ...usage, used, remaining: Math.max(0, usage.limit - used), allowed: used < usage.limit };
+}
+
+/** Record one successful generation in the sole established tracker. */
 export async function recordAiUsage(db: DbClient, userId: string, operation: AiUsageOperation): Promise<void> {
   const { error } = await db.from("ai_usage").insert({ user_id: userId, operation });
   if (error) throw new DataError(error.message, error.code);

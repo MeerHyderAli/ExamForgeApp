@@ -2,11 +2,68 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (as of Phase 7 completion)
+## Session state (Phase 30 — Production stabilization, frontend performance & SEO)
 
-- **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2–5
-  as separate commits). Phase 1 is merged in `main` (PR #1).
-- All work is pushed to GitHub — no local-only patches.
+- **Branch:** `arena/01a09f82-examforgeapp`.
+- Phase 30 is a **stabilization phase — no new product features**. Full findings,
+  measurements and the deployment checklist: [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md).
+- **Removed the obsolete Phase 2 "authentication ready" badge** from the landing page
+  (JSX, text and now-unused `Badge`/`Separator` imports), and rebuilt `/` as a real
+  product page. It stays a **server component with zero page-level client JS** and no
+  images — measured as the lightest route in the app (8.9 KB gzip HTML, 186 KB gzip JS,
+  which is the React/Next framework baseline).
+- **New SEO module `src/lib/seo.ts`.** The root layout now defaults to
+  `robots: { index: false, follow: false }` and public pages opt back in via
+  `publicMetadata()`. **This fail-closed direction is deliberate** — most routes are
+  authenticated and carry academic data, so a new route must be indexed by choice, never
+  by default. Verified over HTTP: public pages `index, follow`; `/dashboard`, `/results`,
+  `/performance` `noindex, nofollow`.
+- `sitemap.xml` and `robots.txt` are generated from the hand-maintained `PUBLIC_ROUTES`
+  allowlist in `src/lib/seo.ts` — **never a filesystem crawl**, so a route cannot become
+  indexable by accident. Add a public route there *and* nowhere else.
+- `NEXT_PUBLIC_SITE_URL` is new and **required in production**; without it canonicals and
+  the sitemap resolve to `http://localhost:3000`.
+- JSON-LD on `/` carries only truthful `WebSite` + `SoftwareApplication` nodes and **must**
+  keep its CSP `nonce` — the strict `script-src` has no `unsafe-inline`, so an un-nonced
+  inline script is silently blocked in production.
+- **Audited and deliberately left alone** (already correct): Razorpay Checkout is lazy
+  (verified 0 refs in anonymous `/plans` HTML), ads are entitlement-gated and lazy, Geist
+  fonts are self-hosted, `requireUser()`/`loadProfile()` are React-`cache()` memoised, and
+  there are no images to optimise. Duplicate `auth/user` + `profiles` reads per request
+  are the proxy + layout guard — architecturally required, not a defect.
+- **Verification:** 777/777 Node·SSR (39 runners), 104/104 DB·RLS, smoke **155/155**,
+  typecheck/lint/build/audit clean.
+- **BLOCKED (no tooling/credentials in this sandbox):** all browser, Lighthouse, a11y,
+  responsive, Supabase, R2, Razorpay, AI and ad-provider validation. SSR assertions are
+  **not** browser verification and are not recorded as such.
+
+### Previous session state (Phase 29 — VTU academic ranking & data-source investigation)
+
+- **Branch:** `arena/01a09f82-examforgeapp` (Arena working branch; Phase 28 branch
+  `arena/01a0958f-examforgeapp` was fast-forwarded into it and deleted — old tip
+  preserved as tag `backup/arena-01a0958f`).
+- Phase 29 is **investigation-only and produced no code**. Decision: **NO-GO** for any
+  VTU rank (official, class, college, branch, or "estimated"); **CONDITIONAL GO
+  (deferred, prerequisites unmet)** for an opt-in anonymous ExamForge peer percentile.
+  Full findings, sources, and terminology policy: [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md).
+- Three independent blockers, each sufficient on its own: (1) `results.vtu.ac.in/robots.txt`
+  is `User-agent: * / Disallow: /` — automated access explicitly refused by the data owner;
+  (2) no official VTU API/bulk source exists, access is USN + CAPTCHA per student;
+  (3) ExamForge holds **no college, USN, marks, or cohort key**, so class rank is
+  *inexpressible*, not merely unpopulated.
+- **Standing architectural invariant (reaffirmed):** no USN, no marks, no college. Guarded
+  by `results-ui.test.tsx` (`assert.doesNotMatch(source, /USN|marks|password|CAPTCHA/i)`).
+  Do not add these fields without a documented authority/privacy review.
+- **Do not** implement ranking, leaderboards, portal automation, or CAPTCHA handling.
+  The only route to a genuine class rank is an institutional data partnership (BD/legal
+  track, not engineering).
+
+### Previous session state (Phase 28 — Advertising architecture & integration boundary)
+
+- **Branch:** `arena/01a0958f-examforgeapp` (superseded — see above).
+- Phase 28 reuses Phase 26's provider-neutral `ADS_ENABLED` entitlement and Phase 27's unchanged lifecycle. The advertising provider is never an authorization source and has no billing/payment coupling.
+- Implemented: server-only render decision, controlled placement vocabulary, `<AdSlot>`, no-network development preview, consent-gated/non-personalized AdSense adapter, lazy duplicate-safe script loading, narrow conditional CSP sources, and four limited study-surface integrations.
+- **Manual ad-provider/browser work remains NOT TESTED/BLOCKED:** provider account/policy approval, reviewed consent manager, real Free/Plus rendering/no-request guarantee, real no-fill/script/network/ad-blocker failure, deployed CSP, responsive/a11y/light/dark verification. No ad impressions, clicks, profiles, or academic targeting data are stored.
 
 ## Phase status
 
@@ -39,7 +96,14 @@
 | 18 — Long-term performance history (`/performance?trend=90`, weekly buckets, sample-size hints, subject → module progression, date-bounded history) | ✅ Done (same branch) |
 | 19 — Exam readiness system (`/readiness`, derived NOT_STARTED/INSUFFICIENT_DATA/NEEDS_REVISION/BUILDING/ALMOST_READY/READY per subject, next-action guidance) | ✅ Done (same branch) |
 | 20 — AI Learning Assistant (`/assistant`, grounded conversational layer over performance/readiness/planner/IQ/Student Corner) | ✅ Done (same branch) |
+| 24 — VTU Academic Utilities (`/results`, private manual result facts; public `/calculators/*`) | ✅ Done (this branch; rule/scope details in `docs/ACADEMIC-UTILITIES.md`) |
+| 25 — Help, Support & Resource Requests (`/support`, `/admin/support`) | ✅ Done (this branch; security/workflow details in `docs/SUPPORT.md`) |
+| 26 — Monetization & Entitlement Architecture (`/plans`, profile plan status) | ✅ Done (this branch; authorization details in `docs/MONETIZATION.md`) |
+| 27 — Razorpay Test Mode Payments & Subscription Lifecycle (`/plans`, `/profile`, `/admin/billing`, webhook) | ✅ Implemented — automated verification; Dashboard/browser/provider/manual steps remain NOT TESTED (see `docs/PAYMENTS.md`) |
+| 28 — Advertising Architecture & Integration (`ADS_ENABLED`-gated slots) | ✅ Implemented — automated boundary/testing; real provider/CMP/browser work remains NOT TESTED (see `docs/ADVERTISING.md`) |
+| 29 — Academic Ranking / VTU Data Investigation | ✅ Done — investigation only, **NO-GO** for VTU rank; opt-in percentile CONDITIONAL/deferred. No code. See [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
+| 30 — Production stabilization, frontend performance, SEO | ✅ Done — Phase 2 landing cleanup, SEO/sitemap/robots/canonical/JSON-LD, fail-closed noindex. Browser + real-infrastructure validation **BLOCKED**. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -1388,17 +1452,33 @@ Full detail in `docs/DEPLOYMENT.md`. Summary of what changed in the repo:
 Decisions: Vercel as target (not created — MANUAL); no `vercel.json`; no
 `NEXT_PUBLIC_SITE_URL` (origin derived per request); no new indexes (all hot
 paths already covered); no service-role usage; no app-level rate limiter
-(documented gap → Phase 27); CORS not needed on R2 (top-level navigations).
+(documented future operations gap); CORS not needed on R2 (top-level navigations).
 
 BLOCKED / not performed here: Vercel project, DNS/TLS, Supabase production
 project + `db push`, Auth URL config, SMTP, R2 buckets/tokens, provider keys
 and spend caps, branch protection, real-deployment smoke, browser CSP
 zero-violation check, screen-reader/responsive checks (Phase 22 checklist).
 
-Phase 27 owns observability (see DEPLOYMENT.md §18). Backlog unchanged plus
-the Phase 23 additions in DEPLOYMENT.md §17.
+Observability, alerting and rate-limiting remain post-Phase-27 operations
+backlog (see DEPLOYMENT.md §18), alongside the Phase 23 additions in §17.
 
 Test totals after Phase 23: 28 suites / 766 assertions + 138 smoke checks.
+
+### Deployment status (manually confirmed after Phase 23)
+
+- Production is live from `main` at `https://examforge.vercel.app`.
+- `examforge-prod` has all 12 migrations applied; its Site URL and Redirect
+  URLs point at the `vercel.app` deployment. The built-in mailer was manually
+  confirmed with test users (2 emails/hr).
+- The private `examforge-prod` R2 bucket uses a scoped token. Gemini is live
+  with `GEMINI_MODEL=gemini-3.6-flash`; `gemini-2.5-flash` was retired for new
+  API projects and produced a confirmed production 404.
+- The real-deployment CSP check passed manually (browser console clean; CSP
+  and HSTS present). CI has had its first green GitHub run.
+- Preview deployments currently share production Supabase. This is acceptable
+  only while the owner is the sole user; a separate staging Supabase project
+  is a launch prerequisite. Custom domain, Resend SMTP, Vercel Pro, branch
+  protection and a backup plan remain deferred to launch.
 
 ## Sandbox-specific notes
 
@@ -1432,3 +1512,273 @@ the phase instructions.
   `features/{auth,answers,quiz,profile}`, `lib/{supabase,ai}`, `hooks/`.
 - Academic data (schemes/branches/semesters/subjects/modules) comes from
   the database — never hardcoded in components.
+
+## Phase 24 — VTU Academic Utilities
+
+The complete authority, non-goals, supported/unsupported scheme boundary, and
+future-provider requirements are in [`ACADEMIC-UTILITIES.md`](./ACADEMIC-UTILITIES.md).
+
+- **Private facts and RLS:** migration `20260911000001_academic_results.sql`
+  adds `academic_results` plus `academic_result_subjects`, owner-only RLS,
+  schema constraints, and atomic SECURITY INVOKER create/update functions.
+  They derive the owner from `auth.uid()` and use optimistic `version`s; no
+  service-role key, marks, USN, grade-card file, or computed GPA is stored.
+- **Rule engine:** `src/features/results/{schemes,core}.ts` is a pure,
+  explicit registry. Only the exact seeded B.E./B.Tech. `2022 Scheme` row is
+  calculated. It maps official grade points, excludes audit/non-credit cases,
+  uses credit-weighted—not unweighted—CGPA, returns typed unavailable errors
+  for unsupported/unresolved rules, rounds displayed GPA to two decimals,
+  supports the clause 22OB 6.7 `CGPA × 10` conversion with its caveat, and
+  includes an unreachable-aware target planner.
+- **Data/actions/UI:** the injected RLS data layer is
+  `src/lib/data/academic-results.ts`; strict Zod and framework-free mutation
+  service are in `src/features/results/`; server actions independently require
+  `requireOnboardedUser()`. `/results` provides a minimal private history,
+  detail, edit, and delete flow. `/calculators/{sgpa,cgpa,cgpa-target}` are
+  public local calculators that do not save or fetch data. Results is desktop
+  navigation/"More tools" only, not a mobile tab or dashboard performance
+  section.
+- **Test adapter:** `supabase/tests/mock-supabase.mjs` now commits successful
+  RPC calls (matching PostgREST) and expands composite function returns once,
+  so transactional academic-result server-service tests are real rather than
+  mocked-out writes.
+
+### Phase 24 verification
+
+- `npm test` — **passed** (the full repository suite, including the Phase 24
+  database, calculation/service, UI, existing dashboard regression, and QA
+  suites). No manually started mock Supabase process was running for this run.
+- `npm run db:test` — **91 passed, 0 failed** (real migrations/PGlite; includes
+  atomic write/edit/delete, constraints, owner-only RLS, anonymous function and
+  table denial, stale, and cross-user cases).
+- `npm run results:test` — **16 tests passed** (pure calculation/validation and
+  real-migration mock-Supabase service tests, including zero-credit target
+  validation and active-scheme write lookup).
+- `npm run results-ui:test` — **4 tests passed** (labels, local-only calculator
+  boundaries, desktop-only nav, static history/summary, escaping, and preview
+  input contract).
+- `npm run typecheck`, `npm run lint`, and `npm run build` — **passed**. The
+  production build lists `/results`, `/results/[id]`, `/results/[id]/edit`,
+  `/results/new`, and all three `/calculators/*` routes.
+- `npm audit --audit-level=high` — **0 vulnerabilities**.
+- Production-build smoke against the local mock Supabase — **passed**:
+  anonymous `/results` redirected to login (307); each public calculator route
+  returned 200 with its 2022-scheme boundary and CSP; existing
+  `scripts/qa-smoke.mjs` completed **138 passed, 0 failed**. The mock and
+  production server were stopped afterward.
+- Browser, responsive/device-width, keyboard, screen-reader, and live-VTU
+  verification remain **BLOCKED** in this sandbox. The smoke used local mock
+  data only; it did not contact VTU, import a real result, or validate a real
+  grade card.
+
+## Phase 25 — Help, Support & Resource Requests
+
+The full product/security guide is [`SUPPORT.md`](./SUPPORT.md).
+
+- **Scope and routes:** authenticated/onboarded students use `/support`, request-specific screens (`/contact`, `/bug-report`, `/feature-request`, `/resource-request`), `/support/requests`, and owner-safe `/support/requests/[requestId]`. Help is available in the account menu only; it is not a permanent mobile tab or dashboard expansion. The FAQ is restricted to existing AI-limit, Exam Mode, Study Plan, Readiness, Saved Answers, manual VTU Results/SGPA/CGPA, resource-request, and bug-report functionality.
+- **Model:** `20260913000001_support_requests.sql` creates `support_requests` with closed type/status/priority vocabularies, timestamped lifecycle, staff-only internal note, student-visible response, bug/feature detail fields, and structured resource fields. The resource request service records the submitting profile's scheme/branch/semester; optional subject/module IDs are resolved against its currently authorized Phase 17 subject tree. FKs and validation reject foreign subject/module combinations. Scope references stay on the request if the profile later changes.
+- **Authorization:** RLS plus narrow column privileges permit a student to insert only their own initial request and to read only the `student_support_requests` safe view. That view omits `user_id`/`internal_note`; direct base-column access cannot read request bodies or staff notes. `admin_support_requests` is explicitly security-definer + `public.is_admin()` restricted and is the only admin read source. Every write action derives identity server-side; no service-role client or bypass exists. The database insert/lifecycle triggers enforce defaults, role-gated updates, legal transitions, and server-derived `resolved_at`/`closed_at`.
+- **Admin:** `/admin/support` uses the existing admin shell and bounded filterable list (100 rows) with fixed parallel status counts; `/admin/support/[requestId]` displays student facts/context and has a separate student-visible response plus private note. Both pages call `requireAdmin()`; every mutation calls `requireAdminActor()`.
+- **Verification:** `npm test` passed with **96/0** migration/RLS cases plus **710/0** Node-test cases across **31** runners (**806 total automated cases**); the new `support:test` has **5/0** and `support-ui:test` **4/0**. `npm run typecheck`, `npm run lint`, `npm run build`, and `npm audit --audit-level=high` all passed (0 audit vulnerabilities). The production-build mock-Supabase HTTP smoke passed **147/0** checks, including support owner/admin boundaries; processes were stopped afterward. See `docs/QA.md`.
+- **Manual verification still required:** student form submission for every request type; filters at mobile/desktop widths; student cross-account detail denial; admin role assignment + response/status transitions; text selection/keyboard focus/error announcements; screen-reader labels; live Supabase migration/policies; and the real document workflow after an admin decides to fulfill a request.
+- **New Phase 25 deferred items only:** student replies/threading while `WAITING_FOR_STUDENT`; attachment upload/virus scanning; email or in-app notifications; audited staff assignment/history; pagination/search beyond the 100-row administrative cap; resource-request fulfillment linking to a published Student Corner document. These require product/retention/notification/storage decisions and are not silently included here.
+
+## Phase 26 — Monetization & Entitlement Architecture
+
+Full security and product boundary: [`MONETIZATION.md`](./MONETIZATION.md).
+
+- **Scope:** provider-neutral `FREE` / `PLUS` authorization only. No payment provider, checkout, payment collection, webhook, subscription lifecycle worker, fake active subscription, Razorpay dependency, provider credential, ad network/script, or billing implementation was added.
+- **Source chain:** a future verified payment event may write a subscription; `public.subscriptions` is then the provider-neutral lifecycle source; `get_my_entitlement_state()` derives identity from `auth.uid()` and feeds `getMyEntitlements()`; all feature code consumes the resulting stable entitlement snapshot rather than raw provider/payment information. Any unavailable, unknown, malformed, expired, future-dated or non-entitling state resolves to `FREE`.
+- **Schema/RLS:** `20260914000001_monetization_entitlements.sql` adds `subscriptions` (`user_id`, plan/status/provider/provider subscription ID, current start/end/cancel fields, timestamps, constraints/indexes). RLS is enabled and anon/authenticated receive no base table privilege, so a student cannot read, insert, update, cancel, or forge a status. `my_subscription_status` is a limited owner-only account view without provider identifiers. No entitlement override table/bypass was added; a secure auditable override design is explicitly deferred.
+- **Entitlements:** `src/types/entitlements.ts` centralises `ADS_ENABLED`, `PREMIUM_RESOURCES`, `RESOURCE_ON_DEMAND`, `PRIORITY_RESOURCE_REQUESTS`, `PRIORITY_SUPPORT`, `ADVANCED_ANALYTICS`, `AI_ANSWER_LIMIT`, `AI_QUIZ_LIMIT`, `AI_ASSISTANT_LIMIT`, and `EXAM_SIMULATION_LIMIT`. `UNLIMITED` is an explicit literal, never a numeric sentinel. `shouldShowAds()` is policy-only and renders nothing. `supportEntitlementBoundary()` preserves Phase 25 Free behavior—there is no SLA/rerouting/fulfillment change.
+- **AI:** `ai_usage` remains the only tracker. The resolver supplies its limit: Ask uses answer, Assistant uses assistant while retaining the answer bucket, Quiz uses quiz, and Exam Simulation uses exam while retaining the quiz bucket. Free defaults remain `AI_MAX_ANSWERS_PER_DAY`/`AI_MAX_QUIZZES_PER_DAY`; Plus is unlimited. No second counter or usage table was introduced.
+- **Resources:** `document_sources.resource_access` is `CORE | PREMIUM`, with all pre-existing rows defaulted to `CORE`. The existing admin upload form has a small access selector for new records. Both `student_documents` and `get_student_document_key()` use the fail-closed database Plus predicate, preventing a Free user from listing premium metadata or obtaining a signed-key path. Student Corner only shows its Plus CTA based on server-resolved access; UI hiding is not relied upon for authorization.
+- **UI:** `/plans` is an informational comparison only; Profile gets a truthful plan/status card; `LockedFeatureCta` links only to `/plans`. Optional centralized, display-only INR price variables are `EXAMFORGE_PLUS_MONTHLY_PRICE_INR`, `EXAMFORGE_PLUS_SEMESTER_PRICE_INR`, and `EXAMFORGE_PLUS_ANNUAL_PRICE_INR`; all billing intervals map to Plus but cannot affect access.
+- **Tests:** Phase 26's `monetization:test` (**6/0**) and `monetization-ui:test` (**4/0**) remain covered alongside Phase 27's `payments:test` (**13/0 server + 3/0 SSR**), which covers Test-only config, signatures, server checkout/cancellation ownership, raw webhook behavior and pricing states. Final Phase 27 `npm test` passed **104/0** real-migration/RLS cases plus **737/0** Node/SSR cases across **35** Node/SSR runners (**841 total**); `typecheck`, `lint`, `build`, and `npm audit --audit-level=high` passed (0 vulnerabilities). Production-build mock-Supabase smoke passed **150/0**, including `/plans`, admin billing authorization/read-only diagnostics, and the truthful Free account status; mock processes were stopped afterward. See [`QA.md`](./QA.md).
+- **Phase 27 update:** Razorpay Test Mode now supplies server-selected checkout, signature/webhook/lifecycle/cancellation around the same entitlement resolver; see the Phase 27 entry below. Live mode, refunds, ads, overrides and operational launch work remain deferred.
+
+## Phase 27 — Razorpay Test Mode Payments & Subscription Lifecycle
+
+Full operator/security guide: [`PAYMENTS.md`](./PAYMENTS.md).
+
+- **Boundary:** `src/lib/payments/razorpay.ts` is server-only and the only Razorpay REST/HMAC/config module. The browser gets a Test public key only after complete server/database preflight. `subscriptions` remains the Phase 26 provider-neutral entitlement source; Razorpay plan/price/callbacks never directly authorize a feature.
+- **Schema/RLS:** `20260914000002_razorpay_test_billing.sql` adds offer/lifecycle fields to `subscriptions`, private checkout claims and webhook idempotency tables, an internal no-client-grant lifecycle writer capability, safe account/admin read views, and narrow `auth.uid()`-scoped checkout/cancellation RPCs. The sole lifecycle writer validates the capability, plan/notes/period/event order and writes `ACTIVE` only from verified state. No `SUPABASE_SERVICE_ROLE_KEY` or env-var admin override was introduced.
+- **UI/API:** `/plans` is informational with incomplete configuration, otherwise offers server-controlled Razorpay Test Checkout; Profile reports truthful state/period/interval and cancellation; `/admin/billing` is read-only. `/api/webhooks/razorpay` obtains exact raw body before HMAC validation and handles duplicates/unknowns quickly without leaking provider secrets.
+- **Lifecycle policy:** active current periods only entitle; created/authenticated/pending/halted/unknown fail closed to `PAST_DUE`; paused/cancelled/completed/expired never entitle. Scheduled end-of-period cancellation preserves access only while Razorpay continues to verify an active paid period. Renewal updates the existing record; plan changes/refunds/pause-resume UI are deferred.
+- **Tests/manual status:** automated adapter/HMAC/core/webhook/UI, real-migration/RLS/lifecycle tests, full regression, build/lint/typecheck/audit and mock production HTTP smoke are recorded in [`QA.md`](./QA.md). Real Razorpay Test Dashboard plans, webhook endpoint/retries, Checkout, cancellation/renewal simulation, browser/a11y, live Supabase/R2/AI/email are NOT TESTED from this sandbox.
+
+
+## Phase 28 — Advertising Architecture & Integration
+
+Full boundary, configuration, CSP, privacy, and manual provider guide:
+[`ADVERTISING.md`](./ADVERTISING.md).
+
+- **Scope:** optional Free-user advertising only. It uses the existing
+  `ADS_ENABLED` entitlement: confirmed Free may be eligible, verified Plus is
+  not. It does not edit subscription/payment state, entitlements, academic
+  calculations, quizzes/exams, AI, support, or database data.
+- **Architecture:** `src/lib/advertising/{types,config,decision,consent,csp}.ts`
+  owns the closed placement/provider/render-decision vocabulary. The
+  server-only `<AdSlot>` obtains the existing resolver's source-integrity
+  result, then passes a safe provider/slot DTO to a client adapter. It never
+  passes user, academic, billing, or raw entitlement data to the browser.
+- **Eligibility:** `getMyEntitlementResolution()` leaves the existing
+  `getMyEntitlements()` Free fallback unchanged for feature authorization, but
+  adds an `established` flag. An optional ad loads only when that source is
+  confirmed, `ADS_ENABLED` is true, the placement is approved, and provider
+  configuration is valid. Resolver/RPC anomalies render nothing—not “assumed
+  Free” ads. Expired, syntactically valid subscriptions retain Phase 26's Free
+  result; malformed records do not become ad eligible.
+- **Placements:** the vocabulary includes `DASHBOARD`, `STUDENT_CORNER`,
+  `RESOURCE_LIST`, `RESULTS`, `PERFORMANCE`, `READINESS`, and `STUDY_PLAN`.
+  Current integrations are one end-of-page slot on Dashboard, successfully
+  loaded Student Corner, successfully loaded Study Plan, and successfully
+  loaded Performance. Results/Readiness are reserved but unrendered. Quiz/
+  Exam Mode, AI, Support, auth/security, payment/plans, Profile, admin, error
+  states, and active academic controls remain ad-free.
+- **Provider/config:** `EXAMFORGE_AD_PROVIDER=none` is default. `test` is a
+  labelled no-network development preview and is rejected in production.
+  `adsense` needs a validated server-side publisher ID, exact
+  `EXAMFORGE_ADSENSE_NON_PERSONALIZED=true`, and digit-only per-placement slot
+  IDs. Invalid/partial configuration renders nothing; no provider config uses
+  `NEXT_PUBLIC_*`, and no private credential is needed/stored.
+- **Consent/privacy:** a real provider remains blocked unless a separately
+  reviewed CMP supplies the first-party consent signal. The integration is
+  fixed to `data-npa="1"`, has no custom targeting, and sends no marks,
+  grades, results, performance/readiness, study activity, answers, AI/support
+  content, internal user ID, provider subscription ID, or payment data. There
+  is no CMP, legal-compliance claim, tracking record, impression/click table,
+  user profile, migration, or database write in this phase.
+- **CSP/performance/a11y:** valid AdSense config adds only narrow documented
+  script/connect/frame/image origins via `advertising/csp.ts`; no wildcard,
+  `unsafe-inline`, or `unsafe-eval` was added. The real adapter waits for
+  consent and intersection visibility, uses one async duplicate-safe script
+  promise, has a modest eligible-only reservation and accessible `<aside>`
+  label, and removes itself on ordinary provider errors. Plus gets no slot,
+  script, request, or space—not CSS hiding.
+- **Tests/manual:** `npm run advertising:test` passed **13/0** and covers
+  policy/config/CSP/consent, Free/Plus/expired/malformed outcomes, prohibited
+  sources, safe SSR, no-consent laziness, script duplicate/failure/retry and
+  queue containment. Full `npm test` passed **104/0** migration/RLS +
+  **751/0** Node/SSR (**855/0**, 37 Node/SSR runners); typecheck, lint, build,
+  and high-audit passed; production-build mock HTTP smoke passed **151/0**.
+  Browser/device/screen-reader, deployment CSP, real account, consent/CMP,
+  Free/Plus network behavior and ad blocker/no-fill behavior remain manual.
+- **New/deferred master-backlog items:** real provider account approval and
+  legal/privacy review; an approved CMP; browser/a11y/responsive/dark-mode
+  checks; deployed CSP/network inspection; provider no-fill/ad-blocker
+  observation; and any future measurement only after an explicit privacy,
+  retention, security, and product review. Do not add custom targeting or
+  academic-data sharing.
+
+## Phase 29 — VTU Academic Ranking & Data-Source Investigation
+
+- **Investigation-only phase. No code, no migration, no dependency, no UI.** The sole
+  deliverable is [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md)
+  (sources accessed 2026-09-14). Existing features were not modified.
+- **Decision: NO-GO** for any VTU rank — official, class, college, branch, university, or
+  "estimated". **CONDITIONAL GO (deferred, prerequisites unmet)** for an opt-in anonymous
+  ExamForge peer percentile; it must not be built until the §16 checklist is complete.
+- **Decisive findings** (each independently sufficient to block):
+  1. `https://results.vtu.ac.in/robots.txt` returns `User-agent: *` / `Disallow: /` — the
+     data owner explicitly refuses all automated access to every path. Note `vtu.ac.in`
+     disallows only `/wp-admin/`, so VTU has deliberately drawn a line between published
+     documents (open) and the result lookup system (closed).
+  2. No official VTU API or bulk/machine-readable result source exists. Access is a
+     per-student **USN + CAPTCHA** lookup returning a provisional grade card.
+  3. VTU publishes **no** per-semester, class, or branch rankings. The only official rank
+     data is the annual convocation PDF: top-N per branch, final-year only, and directly
+     identifying (USN + name + college + CGPA).
+  4. ExamForge holds **no college field anywhere in the data model**, no USN, no marks, and
+     no cohort key — so class rank is *inexpressible*, not merely unpopulated. Even a fully
+     open VTU API would not fix this.
+- **USN risk note:** because the portal needs no password, a USN is simultaneously an
+  identifier *and* the sole credential protecting that student's grade card, and USNs are
+  sequential/enumerable. Any USN-based lookup would make ExamForge an enumeration tool for
+  other students' records. USNs are also non-rotatable, so a USN table breach is permanent.
+- **Standing architectural invariant (reaffirmed, do not regress):** no USN, no marks, no
+  college. Enforced by `src/features/results/__tests__/results-ui.test.tsx`
+  (`assert.doesNotMatch(source, /USN|marks|password|CAPTCHA/i)`) and by the
+  `academic_results` migration header comment.
+- **Terminology policy (binding if any comparison feature ever ships):** `OFFICIAL VTU RANK`
+  only from an authoritative VTU source; `ESTIMATED RANK` only with published methodology +
+  disclosed dataset; `PEER PERCENTILE` only from a consented ExamForge dataset meeting a
+  minimum-cohort threshold; `PERSONAL PERFORMANCE` for own-history only (already shipped).
+  The bare word "rank" is banned unless the source is genuinely official — a number without
+  its population size and methodology shown at the same point in the UI is a defect.
+- **New master-backlog items** (all gated, none scheduled):
+  - Institutional data partnership (Option D) — the **only** route to a genuine class rank;
+    requires a college agreement + DPA. BD/legal track, not engineering.
+  - Legal review: DPDP 2023 lawful basis, obligations for **minors** (common in UG intake),
+    DPIA necessity, retention limits.
+  - Privacy review of re-identification risk in small cohorts (§9.3) — note the risk is
+    *highest when the product is smallest*, and scheme-partitioning (§11) shrinks cohorts
+    further.
+  - Consent model design (explicit, granular, default-OFF; retroactive opt-out) — design
+    only, build only after approval.
+  - Minimum-cohort threshold definition (suggest k ≥ 30) with **suppression** below it,
+    never a degraded number.
+  - Percentile methodology + scheme-partitioning rule.
+  - Ranking UI — **only** after data authority is established.
+- **Explicitly NOT added to the backlog, and must never be:** scraping, portal automation,
+  CAPTCHA handling/bypass, USN collection, credential storage, or any identifiable
+  leaderboard.
+- **Recommended next phase: Phase 12 — Deployment** (highest-value unblocked work).
+
+## Phase 30 — Production Stabilization, Frontend Performance & SEO
+
+- **Stabilization only — no new product feature.** Deliverable:
+  [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md). Code changed in 9 files
+  (5 modified, 4 added); no migration, no dependency, no schema change.
+- **Phase 2 landing cleanup (§2 of the brief):** the `<Badge>` reading "Phase 2 complete
+  — authentication ready" was fully deleted along with its now-unused `Badge` and
+  `Separator` imports — not CSS-hidden. Authentication functionality untouched.
+  `src/app/__tests__/landing-page.test.tsx` fails the build if `/Phase \d+ complete/i`,
+  `/authentication ready/i`, or a re-added `Badge` import ever returns.
+- **Landing page** rebuilt with hero/CTA, audience, six real capabilities, closing CTA.
+  Server component, no client JS, no images (inline lucide SVG → no image request, no
+  unsized-image CLS). Tests forbid fabricated social proof
+  (`testimonial|trusted by|N students|rated N|guarantee|partnership|endorsed`) and any
+  ranking claim, and require the "we do not look up official VTU results" disclaimer —
+  keeping the Phase 29 NO-GO enforced in user-facing copy.
+- **SEO architecture:** `src/lib/seo.ts` owns the public/private boundary.
+  `PUBLIC_ROUTES` (5 entries) is an explicit allowlist; `NON_INDEXABLE_PREFIXES` (20)
+  mirrors the proxy. **To publish a new public page you must add it to `PUBLIC_ROUTES` —
+  that is the single source of truth for both `sitemap.ts` and `robots.ts`.**
+- **Fail-closed indexing:** root layout defaults to `noindex, nofollow`; only
+  `publicMetadata()` opts a page back in. Do not remove this default — it is what stops a
+  future authenticated route leaking into search.
+- **Metadata is crawler-visible and must stay public-safe.** A test serialises generated
+  metadata + JSON-LD and fails on `USN|SGPA|CGPA|marks|grade card|subscription|razorpay|
+  payment`. Private pages carry no description at all.
+- **Structured data honesty:** only `WebSite` + `SoftwareApplication`. Tests reject
+  `aggregateRating|reviewCount|Review|FAQPage|award|accreditedBy`. `offers` is omitted on
+  purpose — asserting price structure is a commercial claim needing review.
+- **New env var `NEXT_PUBLIC_SITE_URL`** (documented in `.env.example`). Required in
+  production or canonicals/sitemap point at localhost.
+- **New test scripts** wired into `npm test`: `seo:test` (13 checks) and
+  `landing-ui:test` (13 checks). Smoke gained 4 SEO checks → **155/155**.
+- **Measured baseline** (real `next start`, gzip, sandbox — *not* Lighthouse):
+  landing 8.9 KB HTML / 186 KB JS / ~195 KB total, TTFB 8.8 ms; `/calculators/sgpa`
+  277 KB JS; `/auth/login` 190 KB JS; 2.14 MB static JS across 65 files; 51 routes, all
+  dynamic (nonce CSP — deliberate Phase 23 trade-off, not an oversight).
+- **Master backlog — categorised (nothing deleted, nothing silently completed):**
+  - **A. Code:** `opengraph-image` for richer social previews; Student Corner
+    pagination/server-side search (pre-existing); optional per-route bundle budget.
+  - **B. Manual/browser QA:** Lighthouse/Core Web Vitals; keyboard/focus/screen-reader;
+    contrast; responsive 320→1280 px; light/dark; back/forward/refresh. All **BLOCKED**
+    (no browser in sandbox).
+  - **C. Real infrastructure:** Supabase project + live RLS; R2 signed URLs + premium
+    gating; Razorpay Test end-to-end + webhook + duplicate delivery; real AI provider
+    quota/timeout; ad provider + CMP + deployed CSP. All **BLOCKED** (no credentials).
+  - **D. Legal/privacy:** privacy policy + terms pages; DPDP review incl. minors;
+    Phase 29 ranking **NO-GO remains a standing product/security invariant**.
+  - **E. Production ops:** error reporting with PII scrubbing; uptime monitoring on
+    `/api/health`; backups/PITR; alerting on webhook signature failures + AI quota.
+  - **F. Future product:** deferred opt-in anonymous percentile (Phase 29 §16 checklist
+    must be complete first — do not build).
+- **Open product question (not a defect, not changed here):** `docs/SPEC.md` §3 names the
+  app **"VTU Prep AI"** while the repo is `ExamForgeApp`. Renaming is a product decision
+  and would be spec drift, so Phase 30 left it alone. Needs product confirmation.
+- **Recommended next phase: Phase 12 — Deployment** (stand up staging, then burn down the
+  BLOCKED lists above against real infrastructure and a real browser).

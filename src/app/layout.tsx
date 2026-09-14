@@ -9,13 +9,24 @@ import "./globals.css";
 
 import { THEME_BOOT_SCRIPT } from "@/components/ui/theme-toggle";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = {
+  // Resolves relative canonical/Open Graph URLs. Set NEXT_PUBLIC_SITE_URL in
+  // production, or canonicals would point at localhost (see docs/DEPLOYMENT.md).
+  metadataBase: new URL(SITE_URL),
   title: {
     default: `${APP_NAME} — ${APP_TAGLINE}`,
     template: `%s | ${APP_NAME}`,
   },
   description: APP_DESCRIPTION,
+  applicationName: APP_NAME,
+  // Default to NOT indexable. Most routes in this app are authenticated and
+  // carry academic data; public pages opt back in explicitly via
+  // `publicMetadata()`. Failing closed means a new route cannot be indexed by
+  // accident — only by deliberate choice.
+  robots: { index: false, follow: false },
+  formatDetection: { telephone: false, address: false, email: false },
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

@@ -111,6 +111,7 @@ export function StudentResourceCard({ doc, names, highlight = "" }: { doc: Stude
               <CategoryIcon aria-hidden />
               {category.badge}
             </Badge>
+            {doc.resource_access === "PREMIUM" ? <Badge variant="premium"><span aria-hidden>✦</span> Plus</Badge> : null}
             {semesterWide ? (
               <Badge variant="new">
                 <Layers aria-hidden />

@@ -36,6 +36,7 @@ const EMB = {
   document_sources: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
   important_questions: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
   saved_answers: { generated_answer: ["generated_answers", "generated_answer_id"], generated_answers: ["generated_answers", "generated_answer_id"] },
+  academic_results: { schemes: ["schemes", "scheme_id"], academic_result_subjects: ["academic_result_subjects", "<-", "result_id"] },
 };
 function parseSelect(table, sel) {
   const cols = [], embeds = [];
@@ -65,7 +66,7 @@ async function rest(req, res, body, u, user) {
     else if (k === "order") order = " order by " + v.split(",").map((o) => { const [c, ...f] = o.split("."); return `"${c}" ${f.includes("desc") ? "desc" : "asc"}${f.includes("nullslast") ? " nulls last" : f.includes("nullsfirst") ? " nulls first" : ""}`; }).join(",");
     else if (k === "limit") limit = ` limit ${+v}`;
     else if (k === "offset") offset = ` offset ${+v}`;
-    else { const [op, ...rest] = v.split("."); const val = rest.join("."); if (OPS[op]) where.push(`"${k}" ${OPS[op]} ${P(val)}`); else if (op === "is") where.push(`"${k}" is ${val}`); else if (op === "not") { const [op2, ...r2] = rest; const v2 = r2.join("."); if (op2 === "is") where.push(`"${k}" is not ${v2}`); else if (OPS[op2]) where.push(`not ("${k}" ${OPS[op2]} ${P(v2)})`); } else if (op === "in") where.push(`"${k}" in (${val.slice(1, -1).split(",").map((x) => P(x)).join(",")})`); }
+    else { const [op, ...rest] = v.split("."); const val = rest.join("."); const filterValue = (value) => P(k === "is_active" ? value === "true" : value); if (OPS[op]) where.push(`"${k}" ${OPS[op]} ${filterValue(val)}`); else if (op === "is") where.push(`"${k}" is ${val}`); else if (op === "not") { const [op2, ...r2] = rest; const v2 = r2.join("."); if (op2 === "is") where.push(`"${k}" is not ${v2}`); else if (OPS[op2]) where.push(`not ("${k}" ${OPS[op2]} ${filterValue(v2)})`); } else if (op === "in") where.push(`"${k}" in (${val.slice(1, -1).split(",").map((x) => filterValue(x)).join(",")})`); }
   }
   const { plain, embeds, hidden } = parseSelect(table, select);
   for (const e of embeds) {
@@ -88,10 +89,12 @@ async function rest(req, res, body, u, user) {
     // PostgREST upsert: Prefer resolution=merge-duplicates + ?on_conflict=col
     const onConflict = u.searchParams.get("on_conflict");
     const upsert = /merge-duplicates/.test(prefer) && onConflict ? ` on conflict ("${onConflict.replace(/[^a-z0-9_,]/g, "")}") do update set ${keys.filter((k) => k !== onConflict).map((k) => `"${k}" = excluded."${k}"`).join(",")}` : "";
-    sql = `insert into "${table}" (${keys.map((k) => `"${k}"`).join(",")}) values ${rows.map((r) => `(${keys.map((k) => P(typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k])).join(",")})`).join(",")}${upsert} returning *`;
+    // PostgREST only returns the explicitly requested representation. Honour
+    // that projection so column-level privacy tests match hosted Supabase.
+    sql = `insert into "${table}" (${keys.map((k) => `"${k}"`).join(",")}) values ${rows.map((r) => `(${keys.map((k) => P(typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k])).join(",")})`).join(",")}${upsert} returning ${plain}`;
   } else if (req.method === "PATCH") {
     const keys = Object.keys(body);
-    sql = `update "${table}" set ${keys.map((k) => `"${k}" = ${P(typeof body[k] === "object" && body[k] !== null ? JSON.stringify(body[k]) : body[k])}`).join(",")}${w} returning *`;
+    sql = `update "${table}" set ${keys.map((k) => `"${k}" = ${P(typeof body[k] === "object" && body[k] !== null ? JSON.stringify(body[k]) : body[k])}`).join(",")}${w} returning ${plain}`;
   } else if (req.method === "DELETE") sql = `delete from "${table}"${w} returning *`;
 
   const send = (s, o, h = {}) => { res.writeHead(s, { "content-type": "application/json", ...h }); res.end(JSON.stringify(o)); };
@@ -121,7 +124,7 @@ async function rest(req, res, body, u, user) {
   }
 }
 
-// Minimal PostgREST RPC: `select public.fn(named args)` under the caller's role; scalar result.
+// Minimal PostgREST RPC: `select public.fn(named args)` under the caller's role; scalar/composite result.
 async function rpc(req, res, body, u, user) {
   const fn = u.pathname.replace("/rest/v1/rpc/", "").replace(/[^a-z0-9_]/g, "");
   const send = (s, o) => { res.writeHead(s, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
@@ -131,12 +134,27 @@ async function rpc(req, res, body, u, user) {
   try {
     if (user) { await db.exec("set local role authenticated"); await db.query("select set_config('request.jwt.claim.sub', $1, true)", [user.id]); }
     else await db.exec("set local role anon");
-    const { rows } = await db.query(`select public."${fn}"(${args}) as v`, names.map((n) => body[n]));
-    await db.exec("rollback");
-    return send(200, rows[0]?.v ?? null);
+    // Calling in FROM expands a composite return exactly once. Selecting a
+    // composite expression with `.*` can evaluate a volatile writer once per
+    // field, which would break the atomic result RPC in this adapter.
+    const { rows } = await db.query(`select * from public."${fn}"(${args})`, names.map((n) => body[n]));
+    // PostgREST commits successful RPC calls. This matters for the atomic
+    // result mutations and makes this test adapter match hosted Supabase.
+    await db.exec("commit");
+    const one = rows[0] ?? null;
+    const scalar = one && Object.keys(one).length === 1 && Object.prototype.hasOwnProperty.call(one, fn) ? one[fn] : one;
+    return send(200, scalar);
   } catch (e) {
     await db.exec("rollback");
-    const code = /permission denied/.test(e.message) ? "42501" : "P0001";
+    const code = /permission denied|row-level security/.test(e.message)
+      ? "42501"
+      : /unique constraint/.test(e.message)
+        ? "23505"
+        : /foreign key/.test(e.message)
+          ? "23503"
+          : /check constraint/.test(e.message)
+            ? "23514"
+            : "P0001";
     console.log("  [rpc error]", fn, e.message.split("\n")[0]);
     return send(code === "42501" ? 401 : 400, { code, message: e.message, details: null, hint: null });
   }

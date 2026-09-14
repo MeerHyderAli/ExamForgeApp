@@ -1,17 +1,18 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpenCheck, Bot, ClipboardList, Gauge, GraduationCap, History, LayoutDashboard, Library, LineChart, ListChecks, Sparkles, Star, UserRound } from "lucide-react";
+import { BookOpenCheck, Bot, Calculator, ClipboardList, Gauge, GraduationCap, History, LayoutDashboard, Library, LineChart, ListChecks, Sparkles, Star, UserRound } from "lucide-react";
 
 /** Primary navigation for the authenticated app. Single source of truth. */
 export interface AppNavLink {
-  href: "/dashboard" | "/ask" | "/assistant" | "/quiz" | "/answers" | "/student-corner" | "/important-questions" | "/performance" | "/study-plan" | "/exam-prep" | "/readiness" | "/progress" | "/profile";
+  href: "/dashboard" | "/ask" | "/assistant" | "/quiz" | "/answers" | "/student-corner" | "/important-questions" | "/performance" | "/study-plan" | "/exam-prep" | "/readiness" | "/progress" | "/results" | "/profile";
   label: string;
   icon: LucideIcon;
   /** Short label for the mobile tab bar (falls back to `label`). */
   shortLabel?: string;
   /**
    * Hidden from the mobile bottom bar to keep it at six thumb-sized tabs.
-   * Profile and Performance stay reachable from the account menu (top right)
-   * and, for Performance, the dashboard quick actions.
+   * Profile stays reachable from the account menu; secondary utilities such
+   * as Performance and private Results stay in desktop navigation / the
+   * dashboard's More tools disclosure, never as permanent mobile tabs.
    */
   mobile?: false;
 }
@@ -26,6 +27,7 @@ export const APP_NAV_LINKS: readonly AppNavLink[] = [
   { href: "/performance", label: "Performance", icon: LineChart, mobile: false },
   { href: "/progress", label: "Progress", icon: History, mobile: false },
   { href: "/readiness", label: "Readiness", icon: Gauge, mobile: false },
+  { href: "/results", label: "Results", icon: Calculator, mobile: false },
   { href: "/assistant", label: "AI Assistant", icon: Bot, mobile: false },
   { href: "/answers", label: "Answers", icon: Library },
   { href: "/ask", label: "Ask AI", icon: Sparkles },

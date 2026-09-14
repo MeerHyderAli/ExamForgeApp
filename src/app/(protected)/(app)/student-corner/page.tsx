@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 
+import { AdSlot } from "@/components/advertising/ad-slot";
 import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
+import { LockedFeatureCta } from "@/components/entitlements/locked-feature-cta";
 import { ResourceList } from "@/components/student-corner/resource-list";
 import { StudentCornerHeader } from "@/components/student-corner/student-corner-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -9,6 +11,7 @@ import { requireOnboardedUser } from "@/features/profile/guards";
 import { loadStudentCorner, type StudentContext } from "@/features/student-corner/core";
 import { parseResourceFilters } from "@/features/student-corner/filters";
 import { getProfileWithAcademics } from "@/lib/data/profiles";
+import { getMyEntitlements, hasEntitlement } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -35,11 +38,12 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
     storage: null, // presigning happens in the server action, not at page load
   };
 
-  const [academic, data, params] = await Promise.all([
+  const [academic, data, entitlements, params] = await Promise.all([
     getProfileWithAcademics(db, user.id)
       .then((p) => p?.academic ?? null)
       .catch(() => null),
     loadStudentCorner(ctx),
+    getMyEntitlements(db),
     searchParams,
   ]);
 
@@ -63,7 +67,15 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
           <AlertDescription>{data.resources.message} Refresh the page to try again.</AlertDescription>
         </Alert>
       )}
+      {!hasEntitlement(entitlements, "PREMIUM_RESOURCES") ? (
+        <LockedFeatureCta
+          compact
+          title="Premium resources are available with Plus"
+          description="Core resources stay available on Free. Premium document metadata, storage keys and signed links remain protected until a valid Plus entitlement is active."
+        />
+      ) : null}
       <ExamPrepLinkCard title="Preparing for an exam?" description="Combine these resources with important questions, quizzes and your performance for one subject at a time." cta="Prepare for exam" subjectId={initialFilters.subjectId} moduleId={initialFilters.moduleId} />
+      {data.resources.ok ? <AdSlot placement="STUDENT_CORNER" /> : null}
     </div>
   );
 }

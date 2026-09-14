@@ -13,6 +13,14 @@ import type { Database, Tables, TablesInsert } from "./database";
 export const DOCUMENT_TYPES = ["syllabus", "pyq", "important_questions"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
+/** CORE is visible to every scoped student; PREMIUM is Plus-entitled only. */
+export const RESOURCE_ACCESS_LEVELS = ["CORE", "PREMIUM"] as const;
+export type ResourceAccess = (typeof RESOURCE_ACCESS_LEVELS)[number];
+export const RESOURCE_ACCESS_LABELS: Record<ResourceAccess, string> = {
+  CORE: "Core (Free)",
+  PREMIUM: "Premium (Plus)",
+};
+
 /** draft → published → archived. Archived stays in the table (recoverable). */
 export const PUBLICATION_STATUSES = ["draft", "published", "archived"] as const;
 export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
@@ -37,6 +45,7 @@ export const EXAM_YEAR_MAX = 2100;
 
 type Narrowed = {
   document_type: DocumentType;
+  resource_access: ResourceAccess;
   publication_status: PublicationStatus;
   processing_status: ProcessingStatus;
   exam_session: ExamSession | null;
@@ -54,6 +63,8 @@ export type DocumentSourceInsert = Omit<
   exam_session: ExamSession | null;
   source_type: SourceType;
   mime_type: DocumentMimeType;
+  /** Omitted uploads use the database's safe CORE default. */
+  resource_access?: ResourceAccess;
   publication_status?: PublicationStatus;
   processing_status?: ProcessingStatus;
 };
@@ -80,9 +91,10 @@ export type DocumentSourceWithScope = DocumentSource & {
 /** Row shape of the `student_documents` view (the `Tables<>` helper only covers tables). */
 export type StudentDocumentRow = Database["public"]["Views"]["student_documents"]["Row"];
 
-export type StudentSafeDocument = Omit<StudentDocumentRow, "document_type" | "source_type"> & {
+export type StudentSafeDocument = Omit<StudentDocumentRow, "document_type" | "source_type" | "resource_access"> & {
   document_type: DocumentType;
   source_type: SourceType;
+  resource_access: ResourceAccess;
 };
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {

@@ -42,13 +42,21 @@ cp .env.example .env.local
 
 Then fill in the values in `.env.local` (step-by-step guide: [`docs/SETUP.md`](docs/SETUP.md)):
 
-- **Supabase** — `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-  (and `SUPABASE_SERVICE_ROLE_KEY` for server-side admin operations). These
-  come from your Supabase project → Settings → API.
+- **Supabase** — `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+  These come from your Supabase project → Settings → API. The application does
+  **not** use `SUPABASE_SERVICE_ROLE_KEY`; admin authorization is database/RLS
+  backed.
 - **AI provider** — set `AI_PROVIDER` to the provider you want to use
   (`gemini`, `groq`, `openrouter`, or `mock`) and configure **only that
   provider's** API key. `mock` requires no key and works fully offline for
   local development.
+- **Optional Razorpay Test Mode billing** — follow [`docs/PAYMENTS.md`](docs/PAYMENTS.md)
+  to configure Test keys, three Test Plan IDs, the protected database writer
+  capability, and the webhook. Leave these unset for an informational `/plans`
+  page; never configure live keys.
+- **Optional advertising boundary** — disabled by default. See
+  [`docs/ADVERTISING.md`](docs/ADVERTISING.md) before enabling the non-network
+  development preview or a consent-gated provider integration.
 
 > Only one AI provider key is required at a time. Switching providers later
 > is an environment change (`AI_PROVIDER=...` + the new key) — no code
@@ -70,6 +78,10 @@ npm run start   # serve the production build
 npm run lint    # ESLint
 npx tsc --noEmit  # type check
 npm run db:test   # run database migrations + RLS tests offline
+npm run monetization:test    # Phase 26 resolver and policy tests
+npm run monetization-ui:test # Phase 26 pricing/account SSR tests
+npm run payments:test        # Phase 27 Razorpay adapter, server flow, webhook, and pricing UI tests
+npm run advertising:test     # Phase 28 ad entitlement/config/provider-boundary tests
 ```
 
 ## Project structure
@@ -186,3 +198,9 @@ components/assistant/       # AI Learning Assistant UI (chat, scope chips, link 
 - [x] **Phase 21** — Modern UI/UX redesign (ExamForge design system: semantic light/dark tokens, typography scale, shared primitives, collapsible sidebar + 6-tab mobile nav, redesigned pages; UI only — no logic, schema or dependency changes)
 - [x] **Phase 22** — Comprehensive testing & QA (layered suites + production-build HTTP smoke, security/XSS/RLS matrices, header hardening, `docs/QA.md` checklist; browser verification pending)
 - [x] **Phase 23** — Production infrastructure & deployment readiness (nonce-based CSP + HSTS, `/api/health`, GitHub Actions CI, Node pin, `docs/DEPLOYMENT.md`: environments, env inventory, Supabase/R2/AI production procedure, DNS/TLS, migration promotion, rollback, launch checklist; actual hosting/DNS/provider setup is manual and documented)
+- [x] **Phase 24** — VTU Academic Utilities (private manual results plus local SGPA/CGPA calculators for the explicit supported VTU scheme; no scraping or result import)
+- [x] **Phase 25** — Help, Support & Resource Requests (in-app owner-safe support workflow and admin queue; no email/chat/attachments/auto fulfilment)
+- [x] **Phase 26** — Monetization & Entitlement Architecture (`FREE`/`PLUS` authorization, fail-closed subscription resolver, Core/Premium resource enforcement, pricing/account information only; no payment, checkout, ads or billing)
+- [x] **Phase 27** — Razorpay **Test Mode** payments & subscription lifecycle (server-only adapter, verified Checkout/webhooks, idempotent lifecycle/RLS, cancellation, billing diagnostics; dashboard/manual Test Mode completion remains documented in [`docs/PAYMENTS.md`](docs/PAYMENTS.md)). Live payments and settlement remain out of scope.
+- [x] **Phase 28** — Advertising architecture & integration boundary (`ADS_ENABLED`-driven server AdSlot, controlled placements, no-network test provider, consent-gated non-personalized AdSense adapter, narrow conditional CSP; real provider/CMP/browser verification remains manual in [`docs/ADVERTISING.md`](docs/ADVERTISING.md))
+- [ ] **Phase 29** — Academic ranking / VTU data investigation (not started; requires separate authority, privacy, product, and data-source review)

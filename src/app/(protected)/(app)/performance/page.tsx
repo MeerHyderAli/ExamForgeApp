@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 
+import { AdSlot } from "@/components/advertising/ad-slot";
 import { PerformanceDashboard } from "@/components/performance/performance-dashboard";
 import { PerformanceHeader } from "@/components/performance/performance-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -41,7 +42,10 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
     <div className="page-container space-y-8">
       <PerformanceHeader academic={academic} />
       {result.ok ? (
-        <PerformanceDashboard analytics={result.analytics} trend={result.trend} />
+        <>
+          <PerformanceDashboard analytics={result.analytics} trend={result.trend} />
+          <AdSlot placement="PERFORMANCE" />
+        </>
       ) : (
         <Alert variant="destructive">
           <AlertCircle aria-hidden />

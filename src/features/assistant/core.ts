@@ -11,6 +11,7 @@ import {
   checkAiUsage,
   generateAssistantReply,
   recordAiUsage,
+  recordAiUsageStatus,
   type AiUsageStatus,
   type AssistantResponse,
 } from "@/lib/ai";
@@ -72,7 +73,7 @@ function resolve(params: SearchParamsLike, subjects: readonly AssistantSubjectOp
 export async function getAssistantPageModel(ctx: AssistantContext, params: SearchParamsLike): Promise<AssistantPageModel> {
   const subjects = await loadSubjects(ctx).catch(() => [] as AssistantSubjectOption[]);
   const selection = resolve(params, subjects);
-  const usage = await checkAiUsage(ctx.db, ctx.user.id, "answer", (ctx.runtime ?? getAiRuntime()).config).catch(() => null);
+  const usage = await checkAiUsage(ctx.db, ctx.user.id, "answer", (ctx.runtime ?? getAiRuntime()).config, "assistant").catch(() => null);
   return { subjects, selection, starterPrompts: starterPromptsFor(selection), usage };
 }
 
@@ -132,7 +133,7 @@ export async function answerAssistantTurn(ctx: AssistantContext, raw: unknown): 
   const runtime = ctx.runtime ?? getAiRuntime();
   let usage: AiUsageStatus;
   try {
-    usage = await checkAiUsage(db, user.id, "answer", runtime.config);
+    usage = await checkAiUsage(db, user.id, "answer", runtime.config, "assistant");
   } catch (err) {
     log("usage_check_failed", { userId: user.id, error: describe(err) });
     return fail("unavailable");
@@ -150,8 +151,7 @@ export async function answerAssistantTurn(ctx: AssistantContext, raw: unknown): 
 
   try {
     await recordAiUsage(db, user.id, "answer");
-    const used = usage.used + 1;
-    usage = { ...usage, used, remaining: Math.max(0, usage.limit - used), allowed: used < usage.limit };
+    usage = recordAiUsageStatus(usage);
   } catch (err) {
     log("usage_record_failed", { userId: user.id, error: describe(err) });
   }

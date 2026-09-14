@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 
+import { AdSlot } from "@/components/advertising/ad-slot";
 import { StudyPlanHeader } from "@/components/study-planner/study-plan-header";
 import { StudyPlanScope } from "@/components/study-planner/study-plan-scope";
 import { StudyPlanView } from "@/components/study-planner/study-plan-view";
@@ -47,13 +48,16 @@ export default async function StudyPlanPage({ searchParams }: PageProps<"/study-
       <StudyPlanHeader academic={academic} />
       <StudyPlanScope subjects={subjects} subjectId={context.subjectId} moduleId={context.moduleId} />
       {result.ok ? (
-        <StudyPlanView
-          plan={result.value.plan}
-          degraded={result.value.degraded}
-          completedTaskIds={result.value.completedTaskIds}
-          allDoneFallback={result.value.allDoneFallback}
-          scope={context}
-        />
+        <>
+          <StudyPlanView
+            plan={result.value.plan}
+            degraded={result.value.degraded}
+            completedTaskIds={result.value.completedTaskIds}
+            allDoneFallback={result.value.allDoneFallback}
+            scope={context}
+          />
+          <AdSlot placement="STUDY_PLAN" />
+        </>
       ) : (
         <Alert variant="destructive">
           <AlertCircle aria-hidden />

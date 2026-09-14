@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { AdSlot } from "@/components/advertising/ad-slot";
 import { AssistantWidget } from "@/components/dashboard/assistant-widget";
 import { ContinueCard, ContinueCardSkeleton } from "@/components/dashboard/continue-card";
 import { DashboardHero, DashboardHeroSkeleton } from "@/components/dashboard/dashboard-hero";
@@ -79,6 +80,7 @@ export default async function DashboardPage() {
       </section>
 
       <MotivationCard />
+      <AdSlot placement="DASHBOARD" />
     </div>
   );
 }

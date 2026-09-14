@@ -5,10 +5,26 @@ deployed, verified and rolled back. Variable **names** only — never values.
 Local/dev setup lives in `docs/SETUP.md`; the QA recipe in `docs/QA.md`.
 
 > **Status honesty.** Everything in this document that says *repository
-> side* was implemented and verified in this repo. Everything marked
-> **MANUAL** is dashboard/DNS/account work that has **not** been performed
-> from this environment (no Vercel/Supabase/Cloudflare/DNS access). Nothing
-> below should be read as "already deployed".
+> side* was implemented and verified in this repo. The owner manually
+> confirmed the live state below; other items marked **MANUAL** remain
+> dashboard/DNS/account work not performed from this environment. Do not
+> infer completion of a manual item unless it is explicitly marked complete.
+
+## Live state (manually confirmed)
+
+- Production deploy: `https://examforge.vercel.app`, deployed from `main`.
+- Supabase project `examforge-prod` has all 12 migrations applied; its Site
+  URL and Redirect URLs point to the `vercel.app` deployment. The built-in
+  mailer was manually verified with test users (rate-limited to 2 emails/hr).
+- Cloudflare R2 bucket `examforge-prod` is private and uses a scoped token.
+- Gemini is live with `GEMINI_MODEL=gemini-3.6-flash`; Google retired
+  `gemini-2.5-flash` for new API projects (the production 404 was confirmed).
+- The real-deployment browser CSP check passed: console clean, with CSP and
+  HSTS present.
+- Custom domain, Resend SMTP, Vercel Pro, branch protection and a backup plan
+  remain deferred to launch. Preview deployments currently share production
+  Supabase; that is acceptable only while the owner is the sole user and a
+  separate staging project is required before launch.
 
 ---
 
@@ -20,6 +36,7 @@ Local/dev setup lives in `docs/SETUP.md`; the QA recipe in `docs/QA.md`.
 | Auth + DB | Supabase (Postgres + GoTrue), accessed with the **anon key + RLS** via `@supabase/ssr`; per-request server client | Supabase project |
 | Object storage | Cloudflare R2, **private bucket**, server-minted presigned GET URLs (`R2_URL_TTL_SECONDS`, default 900 s) | Cloudflare |
 | AI | Provider chain (Gemini → Groq → OpenRouter free-only; `mock` offline), server-only keys, schema-validated output, 30 s default timeout, one retry | Server actions only |
+| Advertising | Optional `ADS_ENABLED`-driven server AdSlot; no-network test provider or consent-gated non-personalized AdSense adapter; no custom targeting | Selected Free-user study surfaces only |
 | Edge logic | `src/proxy.ts`: session refresh, protected-route redirect, CSP nonce | Same host |
 
 No service-role key is used by application code (`src/lib/supabase/admin.ts`
@@ -72,6 +89,7 @@ read at build time, **T** = test/dev only.
 
 | Variable | Class | Required in prod | Notes |
 |---|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | P, B | **yes** | Absolute public origin (e.g. `https://examforge.example.com`). Drives canonical URLs, Open Graph, `sitemap.xml` and `robots.txt`. **Without it these fall back to `http://localhost:3000` and localhost canonicals get published to search engines.** Added in Phase 30 |
 | `NEXT_PUBLIC_SUPABASE_URL` | P, B | yes | Also used to build the CSP `connect-src` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | P, B | yes | RLS-scoped; safe to expose |
 | `SUPABASE_SERVICE_ROLE_KEY` | S | **no** | Not used by the app. Do not set on hosting unless a future server job needs it |
@@ -81,6 +99,16 @@ read at build time, **T** = test/dev only.
 | `OPENROUTER_FREE_ONLY` | C | no | default `true` — refuses paid endpoints |
 | `AI_REQUEST_TIMEOUT_MS` | C | no | 1 000–120 000, default 30 000 |
 | `AI_MAX_ANSWERS_PER_DAY` / `AI_MAX_QUIZZES_PER_DAY` | C | recommended | Per-user daily quota (assistant shares the answers bucket) |
+| `RAZORPAY_KEY_ID` | C | no | **Test Mode only** `rzp_test_…` key. Returned by a server action to Razorpay Checkout only when all billing setup is valid; never use a live key. |
+| `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | S | no | Test Mode REST/Checkout-verification secret and raw webhook HMAC secret; never browser-exposed. |
+| `EXAMFORGE_BILLING_MUTATION_TOKEN` | S | no | 32+ char server-to-DB lifecycle writer capability. The matching protected DB value must be provisioned separately; see `PAYMENTS.md`. Not an admin override. |
+| `RAZORPAY_PLUS_MONTHLY_PLAN_ID`, `RAZORPAY_PLUS_SEMESTER_PLAN_ID`, `RAZORPAY_PLUS_ANNUAL_PLAN_ID` | C | no | Razorpay **Test** `plan_…` IDs. All map to authorization plan `PLUS`; provider plan IDs never authorize features. |
+| `RAZORPAY_SUBSCRIPTION_TOTAL_COUNT` | C | no | 1–120, default 10 provider cycles; never an entitlement rule. |
+| `EXAMFORGE_PLUS_MONTHLY_PRICE_INR`, `EXAMFORGE_PLUS_SEMESTER_PRICE_INR`, `EXAMFORGE_PLUS_ANNUAL_PRICE_INR` | C | no | Display/product validation metadata; defaults ₹149/₹299/₹499 and must match corresponding Test Plan amount. |
+| `EXAMFORGE_AD_PROVIDER` | C | no | `none` (default), `test` (never production), or `adsense`; missing/invalid configuration renders no ads. |
+| `EXAMFORGE_ADSENSE_CLIENT_ID` | C | no | Validated publisher identifier; passed only to an already eligible, consented provider slot. No `NEXT_PUBLIC_*` provider configuration is used. |
+| `EXAMFORGE_ADSENSE_NON_PERSONALIZED` | C | no | Must be exactly `true`; Phase 28 does not permit personalized/custom-targeted delivery. |
+| `EXAMFORGE_ADSENSE_SLOT_*` | C | no | Digit-only ID for one approved placement; unset placement renders nothing. See `ADVERTISING.md`. |
 | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME` | C | yes (for resources) | Bucket names are not secrets |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | S | yes (for resources) | Token scoped to the one bucket, Object Read & Write |
 | `R2_ENDPOINT` | C | no | Override only for non-default endpoints |
@@ -137,7 +165,7 @@ Client-bundle exposure is test-enforced (`qa:test`): only the two
    The `(user_id, completed_at desc)` order used by `/performance` is a
    filter+sort over the same user-scoped rows already selected via
    `user_id` — acceptable at current volumes; revisit with real query stats
-   in Phase 27.
+   during a future performance review with real query statistics.
 
 ## 6. Cloudflare R2 — MANUAL
 
@@ -203,19 +231,21 @@ Branch" = `main`, previews for all other branches.
 
 | Control | Implementation | Verified by |
 |---|---|---|
-| Content-Security-Policy | Per-request nonce minted in `src/proxy.ts`; Next stamps it on every framework/bundle script, root layout stamps the one hand-written inline script. `script-src 'self' 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `connect-src 'self' <SUPABASE_URL origin>`, `img-src 'self' blob: data:`, `font-src 'self'`. `style-src` keeps `'unsafe-inline'` (React/Radix inline `style=` attributes; not a script vector). Dev adds `'unsafe-eval'` + `ws:` only when `NODE_ENV=development` | smoke: header present, all `<script>` tags nonce'd, nonce unique per request, no `unsafe-*` in script-src; `qa:test` source invariants |
+| Content-Security-Policy | Per-request nonce minted in `src/proxy.ts`; Next stamps it on every framework/bundle script, root layout stamps the one hand-written inline script. `script-src 'self' 'nonce-…' 'strict-dynamic' https://checkout.razorpay.com`; a complete valid AdSense config adds only the narrow reviewed origins in `lib/advertising/csp.ts` (no wildcard). `frame-src` otherwise permits only Razorpay Checkout/API, with `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `connect-src 'self' <SUPABASE_URL origin>`, `img-src 'self' blob: data:`, `font-src 'self'`. Providers are lazy/consent-gated. `style-src` keeps `'unsafe-inline'` (React/Radix inline `style=` attributes; not a script vector). Dev adds `'unsafe-eval'` + `ws:` only when `NODE_ENV=development` | smoke: header present, all `<script>` tags nonce'd, nonce unique per request, no `unsafe-*` in script-src; Razorpay source assertion; advertising config/CSP tests; `qa:test` source invariants |
 | HSTS | `max-age=63072000; includeSubDomains` (no `preload`) | smoke |
 | Frame protection | CSP `frame-ancestors 'none'` + `X-Frame-Options: DENY` | smoke |
 | Other headers | `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` deny-list, `X-DNS-Prefetch-Control: off`, `X-Powered-By` removed | smoke |
-| CSRF | Next.js Server-Action `Origin`/`X-Forwarded-Host` check (no route handler mutates state) | smoke: foreign-Origin POST rejected |
+| CSRF / webhook authenticity | Next.js Server-Action `Origin`/`X-Forwarded-Host` check; the Razorpay lifecycle Route Handler instead validates exact raw-body HMAC, persistent provider event ID, and a private server-to-DB writer capability before mutation | smoke: foreign-Origin action POST rejected; payment/DB tests exercise signature/idempotency |
 | Open redirect | `safeRedirectPath` (rejects absolute, `//`, backslash, control chars, >2 KB) | unit + smoke |
 | Caching isolation | Every route is dynamically rendered (`force-dynamic` on `(protected)`, `(app)`, `(admin)` layouts; nonce makes the rest dynamic). No `revalidate`, `unstable_cache` or `"use cache"` anywhere; auth cookie writes set `Cache-Control` via `@supabase/ssr` | `qa:test`; build output shows only `ƒ` routes |
-| Rate limiting | **No application-level limiter.** Present protections: Supabase Auth built-in limits on sign-in/sign-up/reset; per-user daily AI quotas; upload size/type/page limits; Vercel platform DDoS mitigation. Gaps (backlog → Phase 27): per-IP limits on signed-URL minting and quiz generation | documented |
+| Rate limiting | **No application-level limiter.** Present protections: Supabase Auth built-in limits on sign-in/sign-up/reset; per-user daily AI quotas; upload size/type/page limits; Vercel platform DDoS mitigation. Remaining backlog: per-IP limits on signed-URL minting, quiz generation, and webhook abuse observability | documented |
 | Secrets | none in tracked files (Phase 22 grep); `.env.local` excluded; `server-only` on every secret-reading module | `qa:test` |
 
 **CSP final verification is a deployment task**: after the first preview
 deploy, open dashboard, quiz, assistant, admin upload and the password-reset
-page with DevTools console open and confirm zero CSP violation reports.
+page with DevTools console open and confirm zero CSP violation reports. If
+advertising is enabled, repeat this with a consented Free account and a Plus
+account; inspect exact provider requests and do not broaden sources blindly.
 Known safe: R2 presigned URLs open as top-level navigations (no
 `connect-src` needed). If Vercel Analytics/Speed Insights is enabled later,
 `script-src` needs `https://va.vercel-scripts.com` and `connect-src`
@@ -225,7 +255,7 @@ Known safe: R2 presigned URLs open as top-level navigations (no
 
 `GET /api/health` → `{"ok":true}`, `Cache-Control: no-store`, bypasses the
 proxy (no Supabase call). Answers "is the Node process serving?" only; no
-env, version or dependency data. Dependency health is Phase 27.
+env, version or dependency data. Dependency-aware health is a future operations backlog item.
 
 ## 12. Deployment procedure
 
@@ -242,7 +272,7 @@ forward-fix migration; re-run CI; retry.
 ## 13. Production smoke checklist
 
 Automated equivalent exists for a local production build
-(`node scripts/qa-smoke.mjs`, 138 checks against the mock stack — see
+(`node scripts/qa-smoke.mjs`, 151 checks against the mock stack — see
 docs/QA.md). Against the real deployment, run manually with a **test
 account** and a **test PDF** (non-destructive):
 
@@ -253,6 +283,10 @@ account** and a **test PDF** (non-destructive):
 - **AI**: one answer, one assistant message; malformed input rejected; quota counter increments once.
 - **Storage**: admin upload → publish → student View/Download → link dead after TTL.
 - **Admin**: student cannot open `/admin`; admin can list, upload, extract, manage IQ.
+- **Advertising (optional)**: follow `ADVERTISING.md` only after legal/privacy
+  review and a consent manager. Verify Free/consented selected surfaces, Plus
+  has no slot/script/request/space, no academic data in provider requests,
+  no-fill/ad blocker/script failure, narrow CSP, and responsive/a11y behavior.
 
 ## 14. Rollback
 
@@ -278,23 +312,26 @@ or restore → smoke → communicate.
 Application
 - [x] production build passes · [x] tests pass · [x] TypeScript · [x] lint
 - [ ] canonical domain configured (MANUAL) · [ ] HTTPS verified (MANUAL) · [ ] redirects verified on real host (MANUAL)
-- [x] security headers · [x] CSP implemented and smoke-verified locally · [ ] CSP zero-violation check on the real deployment (MANUAL)
+- [x] security headers · [x] CSP implemented and smoke-verified locally · [x] CSP zero-violation check on the real deployment (manual; `https://examforge.vercel.app`)
 
 Supabase
-- [ ] production project · [ ] `supabase db push` · [x] RLS (86 automated) · [x] indexes reviewed · [ ] Site URL / Redirect URLs · [ ] backup plan chosen
+- [x] production project (`examforge-prod`) · [x] `supabase db push` (all 12 migrations) · [x] RLS (86 automated) · [x] indexes reviewed · [x] Site URL / Redirect URLs (current `vercel.app` host) · [ ] backup plan chosen
 
 R2
-- [ ] production bucket · [x] private model in code · [x] no CORS needed · [ ] signed URL real test · [x] credentials server-only · [x] deletion behaviour documented
+- [x] production bucket (`examforge-prod`) · [x] private model in code · [x] no CORS needed · [ ] signed URL real test · [x] credentials server-only · [x] deletion behaviour documented
 
 AI
-- [ ] production provider key set · [x] keys server-only · [x] timeout · [x] quotas · [x] failure behaviour tested (mock) · [ ] console spend caps
+- [x] production Gemini key set · [x] keys server-only · [x] timeout · [x] quotas · [x] failure behaviour tested (mock) · [ ] console spend caps
+
+Advertising
+- [x] opt-in entitlement/provider boundary · [x] no database tracking · [x] no-network development provider · [ ] provider account/policy approval · [ ] reviewed consent manager · [ ] real Free/Plus/network/CSP/browser verification
 
 CI/CD
-- [x] workflow committed · [ ] first green run on GitHub (verify after push) · [x] PR/preview/promotion/rollback documented · [ ] branch protection
+- [x] workflow committed · [x] first green run on GitHub · [x] PR/preview/promotion/rollback documented · [ ] branch protection
 
 Security (automated, all green): open redirect · XSS · prompt injection · RLS · service-role isolation · env exposure · Server-Action origin.
 
-Smoke (real deployment): all rows in §13 — **NOT TESTED** until a deployment exists.
+Smoke (real deployment): the CSP zero-violation console check is **PASS (manual)**. The remaining §13 rows are **NOT TESTED / not yet recorded**.
 
 ## 16. Logging baseline
 
@@ -304,23 +341,65 @@ passwords, tokens/cookies, API keys, service-role keys, presigned URLs,
 raw document text, prompt contents. Where to look: Vercel → Logs
 (functions + proxy), Supabase → Logs (auth/postgres), Cloudflare R2 →
 metrics, provider consoles. Structured logging, alerting, uptime and
-cost dashboards are **Phase 27**.
+cost dashboards remain a future operations backlog item; Phase 27 deliberately
+stores only privacy-preserving billing event outcomes, not payment payloads.
 
 ## 17. Known limitations / new backlog (Phase 23)
 
 | Item | Why deferred | Phase |
 |---|---|---|
-| No per-IP rate limiting (signed URL, quiz generation, login beyond Supabase defaults) | Needs a shared store (KV/Upstash) — a new dependency and infra decision | 27 |
+| No per-IP rate limiting (signed URL, quiz generation, login beyond Supabase defaults) | Needs a shared store (KV/Upstash) — a new dependency and infra decision | future operations |
 | `style-src 'unsafe-inline'` | Inline `style=` attributes from React/Radix; hash/nonce cannot cover attributes | accept / revisit if a CSS-injection surface appears |
-| Nonce CSP forces full dynamic rendering (home + auth pages lost static prerender) | Pages are tiny (≤20 kB, ~6 ms); acceptable | 27 perf review |
-| 2–3 `auth/v1/user` calls per request | Caching backlog (Phase 22) | 27 |
+| Nonce CSP forces full dynamic rendering (home + auth pages lost static prerender) | Pages are tiny (≤20 kB, ~6 ms); acceptable | future perf review |
+| 2–3 `auth/v1/user` calls per request | Caching backlog (Phase 22) | future performance work |
 | Quota check-then-increment race | Phase 7 backlog | monetization phase |
 | R2 orphan on partial delete | Phase 11D backlog | later |
-| Real Supabase / R2 / AI / DNS / browser verification | No credentials/tooling in this environment | at deploy time |
+| Preview deployments currently share production Supabase | Temporary sole-owner exception; preview data can affect production and must not be used by other users | Create and use a separate staging Supabase project before launch |
+| Real Supabase / R2 / AI / DNS / browser verification | Most live verification remains manual; the production CSP zero-violation check is complete | at deploy time / launch |
 
-## 18. Phase 27 handoff (observability)
+## 18. Post-Phase-28 operations backlog
 
 Error monitoring, structured logs, uptime checks on `/api/health` + a
 login-path synthetic, alerting, Supabase/DB performance monitoring, R2 and
-provider monitoring, quota/cost monitoring, backup verification, analytics,
-incident response, SLOs/SLIs, dependency-aware health endpoint.
+provider monitoring, webhook delivery alerting, quota/cost monitoring, backup
+verification, analytics, incident response, SLOs/SLIs, dependency-aware health
+endpoint, a separately reviewed Live Mode payment decision, and—separately—ad
+provider account approval, consent/CMP, legal review, no-fill/ad-blocker
+monitoring, and browser/CSP verification. See `PAYMENTS.md` for billing and
+`ADVERTISING.md` for the optional ad boundary/manual setup.
+
+
+## 19. SEO / indexing operations (Phase 30)
+
+Implemented in `src/lib/seo.ts`, `src/app/sitemap.ts`, `src/app/robots.ts`.
+
+**Indexing fails closed.** The root layout defaults to `robots: { index: false, follow:
+false }`; only pages using `publicMetadata()` are indexable. Most routes in this app are
+authenticated and carry academic data, so a new route is non-indexable until someone
+deliberately opts it in. Do not invert this default.
+
+**Single source of truth.** `PUBLIC_ROUTES` in `src/lib/seo.ts` drives both `sitemap.xml`
+and `robots.txt`. To publish a new public page, add it there — and nowhere else. It is a
+hand-maintained allowlist rather than a filesystem crawl precisely so that indexing stays
+a human decision.
+
+Currently public (5): `/`, `/plans`, `/calculators/sgpa`, `/calculators/cgpa`,
+`/calculators/cgpa-target`.
+
+**Post-deploy verification**
+
+```bash
+curl -s https://<domain>/robots.txt    # real origin; Disallow for all 20 private prefixes
+curl -s https://<domain>/sitemap.xml   # exactly the 5 public routes, absolute URLs
+curl -s https://<domain>/ | grep -o 'rel="canonical"[^>]*'
+curl -s https://<domain>/dashboard | grep -o 'content="noindex, nofollow"'
+```
+
+- [ ] Confirm `NEXT_PUBLIC_SITE_URL` is set (else canonicals say `localhost`)
+- [ ] Submit `sitemap.xml` to Google Search Console
+- [ ] Confirm no authenticated route appears in the index
+- [ ] Re-check JSON-LD renders with its CSP nonce (strict `script-src` blocks it otherwise)
+
+**`robots.txt` is not a security control.** It only asks well-behaved crawlers not to
+fetch those paths; authentication, server guards and RLS are what actually protect the
+data. Never rely on it to keep anything private.
