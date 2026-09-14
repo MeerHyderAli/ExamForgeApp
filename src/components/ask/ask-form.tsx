@@ -24,7 +24,7 @@ import {
 } from "@/features/answers/schemas";
 import type { AiUsageStatus } from "@/lib/ai";
 import { cn } from "@/lib/utils";
-import type { AcademicProfile, AnswerMarks, AnswerMode, Module, Subject } from "@/types";
+import { isUnlimited, type AcademicProfile, type AnswerMarks, type AnswerMode, type Module, type Subject } from "@/types";
 
 import { AnswerView } from "./answer-view";
 import { NativeSelect } from "./native-select";
@@ -336,7 +336,9 @@ export function AskForm({
                   {limitReached
                     ? "You've reached today's answer limit. Please try again tomorrow."
                     : usage
-                      ? `${usage.remaining} of ${usage.limit} answers left today`
+                      ? isUnlimited(usage.limit)
+                        ? "Unlimited AI answers on your current plan"
+                        : `${usage.remaining} of ${usage.limit} answers left today`
                       : null}
                 </p>
               </div>

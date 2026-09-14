@@ -17,7 +17,7 @@ import { formatDate, formatFileSize } from "@/lib/format";
 import { getProcessingLimits } from "@/lib/extraction";
 import { getStorageStatus } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
-import { DOCUMENT_MIME_LABELS, DOCUMENT_TYPE_LABELS, EXTRACTION_METHOD_LABELS } from "@/types";
+import { DOCUMENT_MIME_LABELS, DOCUMENT_TYPE_LABELS, EXTRACTION_METHOD_LABELS, RESOURCE_ACCESS_LABELS } from "@/types";
 
 export const metadata: Metadata = { title: "Document · Admin" };
 
@@ -68,6 +68,7 @@ export default async function AdminDocumentDetailPage({ params }: PageProps<"/ad
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt className="text-muted-foreground">Type</dt><dd>{DOCUMENT_TYPE_LABELS[d.document_type]}{exam ? ` · ${exam}` : ""}</dd>
               <dt className="text-muted-foreground">Scope</dt><dd>{scopeLabel(d)}</dd>
+              <dt className="text-muted-foreground">Student access</dt><dd>{RESOURCE_ACCESS_LABELS[d.resource_access]}</dd>
               <dt className="text-muted-foreground">File</dt><dd className="tabular-nums">{DOCUMENT_MIME_LABELS[d.mime_type]} · {formatFileSize(d.file_size)}</dd>
               <dt className="text-muted-foreground">Uploaded</dt><dd>{formatDate(d.created_at)}</dd>
               <dt className="text-muted-foreground">Analysis</dt><dd>{d.analysis_enabled ? "Enabled" : "Disabled (not processed)"}</dd>

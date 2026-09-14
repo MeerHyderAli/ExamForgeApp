@@ -1,13 +1,17 @@
-# ExamForge — QA checklist (Phase 25)
+# ExamForge — QA checklist (Phase 26)
 
 Repeatable QA matrix. Status values: **PASS** / **FAIL** / **BLOCKED** / **NOT TESTED**.
 "Automated" = covered by `npm test` or `scripts/qa-smoke.mjs`. BLOCKED items need a real browser,
 device or production infrastructure that the sandbox does not have — they are **not** passes.
 
+**Phase 26 automated result:** `npm test` passed **99/0** real-migration/RLS cases and **721/0** Node/SSR cases across **33** runners (**820 total**). The production-build mock-Supabase HTTP smoke passed **149/0** checks. Real browser, production Supabase/R2, real AI provider, and real email verification remain BLOCKED.
+
 ## How to run everything
 
 ```bash
-npm test                     # 31 Node test runners + DB/RLS (PGlite): 806 automated cases in the Phase 25 run
+npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 26 entitlement coverage
+npm run monetization:test    # resolver/config/ad-support policy tests
+npm run monetization-ui:test # locked CTA, pricing and account SSR tests
 npx tsc --noEmit
 npm run lint
 npm run build
@@ -16,7 +20,7 @@ npm run build
 printf 'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nNEXT_PUBLIC_SUPABASE_ANON_KEY=anon\nAI_PROVIDER=mock\n' > .env.local
 node supabase/tests/mock-supabase.mjs &      # mock GoTrue + PostgREST over the real migrations (stop it before `npm test` — the suites spawn their own on :54321)
 npm run build && npx next start -p 3000 &
-node scripts/qa-smoke.mjs                    # 147 checks; exit 1 on any failure
+node scripts/qa-smoke.mjs                    # 149 checks; exit 1 on any failure
 ```
 
 ## Matrix
@@ -26,12 +30,12 @@ node scripts/qa-smoke.mjs                    # 147 checks; exit 1 on any failure
 | **Authentication** | smoke | PASS | 17 protected prefixes → 307 `/auth/login?next=`; garbage cookie = anonymous; logged-in user bounced from `/auth/login`; un-onboarded → `/onboarding`; bad password → 400 from GoTrue |
 | Session expiration | unit/smoke | PASS (partial) | Proxy refreshes tokens via `getUser()`; expired/invalid cookie treated as anonymous. Real token expiry against Supabase not exercised (BLOCKED: no live project) |
 | Open redirect (`?next=`) | unit+smoke | PASS | `safeRedirectPath` rejects absolute, `//`, backslash (**fixed in Phase 22**), CRLF, control chars, >2 KB |
-| **Authorization / RLS** | DB (PGlite, real migrations) | PASS | 96 checks incl. Phase 25 owner-safe views, forged-field rejection, admin lifecycle, pinned resource scope, and the cross-user mutation matrix (update/delete of another user's attempt, answer, bookmark → 0 rows / permission denied; forged `user_id` insert rejected; anon denied on every user table) |
+| **Authorization / RLS** | DB (PGlite, real migrations) | PASS | 99 checks incl. Phase 25 owner-safe views, forged-field rejection, admin lifecycle, pinned resource scope, Phase 26 subscription/table-RPC/premium-key boundaries, and the cross-user mutation matrix (update/delete of another user's attempt, answer, bookmark → 0 rows / permission denied; forged `user_id` insert rejected; anon denied on every user table) |
 | Cross-user via server actions | integration | PASS | quiz/exam/answers/planner/assistant suites: bob never sees alice; forged ids → not_found |
 | **Academic scope** | unit+integration+DB | PASS | Foreign semester/branch/scheme subject → rejected or dropped; cross-subject module → module dropped, subject kept; malformed/nonexistent UUID → null (never broadens). Resource requests record the submitting profile scope and reject foreign subject/module pairs. |
 | **Navigation / canonical URLs** | unit+smoke | PASS | 8 context pages × 10 hostile query strings → 200, no error boundary, foreign module never in rendered links |
 | **Dashboard** | UI+smoke | PASS | Renders; links built by Phase 17 builders; no other user's identity in HTML |
-| **Student Corner** | integration+UI+smoke | PASS | Filters/URL state/highlight; storage keys never in HTML; unpublished hidden (RLS view); pagination/server search = known backlog |
+| **Student Corner** | integration+UI+smoke | PASS | Filters/URL state/highlight; storage keys never in HTML; unpublished hidden (RLS view); Phase 26 additionally denies Free users premium metadata and signed-key access in the database; pagination/server search = known backlog |
 | **Important Questions** | integration+UI+smoke | PASS | Student view has no admin columns (asserted); official vs AI source distinguishable in admin only by design; local bookmarks unchanged |
 | **Answers** | integration+smoke | PASS | All/Saved tabs, `/saved` → 308 with params, malformed id → 404, user isolation |
 | **Quiz (practice)** | integration+UI | PASS | Configure→generate→submit→score→review; duplicate submit idempotent; cross-user blocked; unfinished-attempt refresh = known limitation |
@@ -50,7 +54,8 @@ node scripts/qa-smoke.mjs                    # 147 checks; exit 1 on any failure
 | **Admin** | integration+DB+smoke | PASS | Student `/admin` → redirect; upload validation, processing, IQ lifecycle, hard delete, restore; storage cleanup behaviour tested with in-memory storage. Phase 25 adds database-role-gated `/admin/support`, fixed status counts, internal-note isolation, and lifecycle update coverage. |
 | Document security | integration | PASS | Invalid PDF/DOCX, DOC rejected, oversize, unpublished/deleted hidden, extraction admin-only |
 | **Storage (R2)** | integration | PASS (mock) | Signed-URL contract tested with in-memory storage; **real R2 not verified** (BLOCKED) |
-| **Help & Support** | DB+service+UI+smoke | PASS | 5 support service tests + 4 static UI tests; 96-case migration/RLS suite verifies anon/owner/cross-user/staff-field/admin-transition/pinned-context boundaries. Production smoke covers all support entry/list routes, owner detail denial, and admin queue/detail/internal-note visibility. |
+| **Monetization / entitlement authorization** | unit+DB/RLS+UI+smoke | PASS | Typed Free/Plus plan/feature vocabulary; malformed, unknown, future, expired, paused, past-due and cancelled sources fail closed to Free; subscription table has no API writes; premium metadata/key access is DB-enforced; `UNLIMITED` is explicit; no payment or ad implementation. |
+| **Help & Support** | DB+service+UI+smoke | PASS | 5 support service tests + 4 static UI tests; the 99-case migration/RLS suite verifies anon/owner/cross-user/staff-field/admin-transition/pinned-context plus Phase 26 entitlement boundaries. Production smoke covers all support entry/list routes, owner detail denial, and admin queue/detail/internal-note visibility. Phase 26 preserves the existing Free behavior; priority eligibility has no SLA or queue behavior yet. |
 | Support email/chat/attachments | product/manual | NOT IMPLEMENTED | Deliberately out of scope. Contact is in-app only; no support email delivery, support chat, reply thread, attachment, AI agent, or auto fulfillment exists. |
 | **Server actions / CSRF** | smoke+framework | PASS | Next.js Server Actions enforce `Origin` == `Host` (verified: foreign-origin POST aborted). Route handlers: none mutate state. Forms post to actions only |
 | **XSS** | UI (Phase 25) | PASS | Markdown, assistant turns, resource card highlight (regex metachars), IQ text, and support title/description/response content are rendered as escaped text; no raw support HTML injection. |
@@ -88,4 +93,5 @@ Run once on a deployed/preview build in light **and** dark mode:
 5. **Reduced motion** (OS setting): no hover-lift/press/fade; progress still updates.
 6. **Contrast**: muted text, badges, focus rings, chart strokes in both themes (target WCAG AA).
 7. **Concurrency**: open the same exam in two tabs; submit in one; the other must show the completed result, not resubmit.
-8. **Real infra**: R2 signed URL open/download; expired URL denied; Supabase token refresh after expiry; email confirmation flow; apply the support migration to live Supabase and test student creation, cross-user denial, admin response/status lifecycle, and a separately fulfilled Student Corner resource.
+8. **Real infra**: R2 signed URL open/download; expired URL denied; Supabase token refresh after expiry; email confirmation flow; apply the support and monetization migrations to live Supabase and test student creation, cross-user denial, admin response/status lifecycle, Core vs Premium document access, current/expired/paused/past-due/cancelled subscription outcomes, and a separately fulfilled Student Corner resource.
+9. **Monetization surfaces**: visit `/plans` and Profile while no subscription exists; verify no checkout/payment collection/advertisement appears, Free copy is truthful, and a Plus-entitled test account sees the intended resource badge while Free cannot list or mint its URL. Verify the admin’s Core/Premium upload selection at mobile and desktop widths.

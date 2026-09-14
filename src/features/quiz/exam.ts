@@ -76,7 +76,7 @@ export async function startExamForUser(ctx: QuizContext, raw: unknown, now: Date
     return fail("validation", fieldErrors);
   }
   // Same validation, generation, persistence and single usage charge as practice mode.
-  const generated = await generateQuizForUser(ctx, parsed.data);
+  const generated = await generateQuizForUser({ ...ctx, usageEntitlement: "exam" }, parsed.data);
   if (!generated.ok) return { ok: false, code: generated.code, message: generated.message, ...(generated.fieldErrors ? { fieldErrors: generated.fieldErrors } : {}) };
   const quiz = generated.quiz;
   try {

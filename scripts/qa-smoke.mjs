@@ -109,6 +109,16 @@ await check("un-onboarded user gets /onboarding 200", async () => {
   eq((await get("/onboarding", fresh.cookie)).status, 200);
 });
 
+console.log("\nPublic plan information");
+await check("public /plans is informational and has no checkout/payment control", async () => {
+  const r = await get("/plans");
+  eq(r.status, 200);
+  const h = await r.text();
+  ok(/Choose the access that fits your preparation/.test(h), "plan heading present");
+  ok(/purchasing is not available/i.test(h), "informational boundary present");
+  ok(!/href="[^"]*(checkout|payment)|>Buy now</i.test(h), "no commerce control");
+});
+
 console.log("\nAuthenticated pages (student)");
 const PAGES = ["/dashboard", "/student-corner", "/important-questions", "/quiz", "/quiz?mode=exam", "/answers", "/answers?saved=true", "/performance", "/performance?trend=90", "/study-plan", "/exam-prep", "/progress", "/progress?range=all", "/readiness", "/assistant", "/ask", "/profile", "/support", "/support/contact", "/support/bug-report", "/support/feature-request", "/support/resource-request", "/support/requests"];
 for (const p of PAGES) {
@@ -121,6 +131,12 @@ for (const p of PAGES) {
     ok(!/Application error|Internal Server Error/.test(h), "no error page");
   });
 }
+await check("account plan surface truthfully defaults a missing subscription to Free", async () => {
+  const h = await (await get("/profile", alice.cookie)).text();
+  ok(/Plan &amp; access|Plan & access/.test(h), "account plan card present");
+  ok(/Free/.test(h), "Free plan shown");
+  ok(/No subscription record is currently available/.test(h), "absence is not fabricated as billing state");
+});
 await check("/saved → permanent redirect to /answers?saved=true (params carried)", async () => {
   const r = await get("/saved?subject=" + subject.id, alice.cookie);
   eq(r.status, 308);

@@ -534,6 +534,59 @@ export type Database = {
           { foreignKeyName: "support_requests_module_id_fkey"; columns: ["module_id"]; isOneToOne: false; referencedRelation: "modules"; referencedColumns: ["id"]; },
         ];
       };
+      subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          plan: string;
+          status: string;
+          provider: string;
+          provider_subscription_id: string;
+          starts_at: string;
+          ends_at: string;
+          cancel_at_period_end: boolean;
+          cancelled_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          plan: string;
+          status: string;
+          provider: string;
+          provider_subscription_id: string;
+          starts_at: string;
+          ends_at: string;
+          cancel_at_period_end?: boolean;
+          cancelled_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          plan?: string;
+          status?: string;
+          provider?: string;
+          provider_subscription_id?: string;
+          starts_at?: string;
+          ends_at?: string;
+          cancel_at_period_end?: boolean;
+          cancelled_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       generated_answers: {
         Row: {
           id: string;
@@ -757,6 +810,7 @@ export type Database = {
           publication_status: string;
           processing_status: string;
           analysis_enabled: boolean;
+          resource_access: string;
           error_message: string | null;
           uploaded_by: string;
           created_at: string;
@@ -787,6 +841,7 @@ export type Database = {
           publication_status?: string;
           processing_status?: string;
           analysis_enabled?: boolean;
+          resource_access?: string;
           error_message?: string | null;
           uploaded_by: string;
           created_at?: string;
@@ -817,6 +872,7 @@ export type Database = {
           publication_status?: string;
           processing_status?: string;
           analysis_enabled?: boolean;
+          resource_access?: string;
           error_message?: string | null;
           uploaded_by?: string;
           created_at?: string;
@@ -1081,6 +1137,20 @@ export type Database = {
       };
     };
     Views: {
+      /** Phase 26 — safe projection of the caller's subscription lifecycle. */
+      my_subscription_status: {
+        Row: {
+          plan: string;
+          status: string;
+          starts_at: string;
+          ends_at: string;
+          cancel_at_period_end: boolean;
+          cancelled_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Relationships: [];
+      };
       /** Phase 25 — safe projection for the request owner; no internal notes. */
       student_support_requests: {
         Row: {
@@ -1127,6 +1197,7 @@ export type Database = {
           source_name: string | null;
           created_at: string;
           updated_at: string;
+          resource_access: string;
         };
         Relationships: [
           {
@@ -1182,6 +1253,15 @@ export type Database = {
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      get_my_entitlement_state: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          subscription_plan: string | null;
+          subscription_status: string | null;
+          subscription_starts_at: string | null;
+          subscription_ends_at: string | null;
+        }[];
       };
       get_student_document_key: {
         Args: { doc_id: string };

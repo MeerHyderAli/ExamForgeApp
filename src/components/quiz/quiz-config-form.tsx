@@ -16,7 +16,7 @@ import { EXAM_SECONDS_PER_QUESTION } from "@/features/quiz/exam-schemas";
 import { QUIZ_DIFFICULTIES, QUIZ_QUESTION_COUNTS } from "@/features/quiz/schemas";
 import type { AiUsageStatus } from "@/lib/ai";
 import { cn } from "@/lib/utils";
-import type { AcademicProfile, Module, QuizDifficulty, QuizQuestionCount, Subject } from "@/types";
+import { isUnlimited, type AcademicProfile, type Module, type QuizDifficulty, type QuizQuestionCount, type Subject } from "@/types";
 
 export interface QuizSettings {
   subjectId: string;
@@ -212,7 +212,9 @@ export function QuizConfigForm({
                 {limitReached
                   ? "You've reached today's quiz generation limit. Please try again tomorrow."
                   : usage
-                    ? `${usage.remaining} of ${usage.limit} quizzes left today`
+                    ? isUnlimited(usage.limit)
+                      ? "Unlimited quiz generations on your current plan"
+                      : `${usage.remaining} of ${usage.limit} quizzes left today`
                     : null}
               </p>
             </div>

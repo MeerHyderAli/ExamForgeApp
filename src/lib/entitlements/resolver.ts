@@ -1,0 +1,131 @@
+import "server-only";
+
+import { getAiConfig, type AiConfig } from "@/lib/ai/config";
+import type { DbClient } from "@/lib/data/types";
+import {
+  PLANS,
+  SUBSCRIPTION_STATUSES,
+  type EntitlementSnapshot,
+  type Plan,
+  type SubscriptionStatus,
+  type SubscriptionSummary,
+} from "@/types/entitlements";
+
+import { freeEntitlementSnapshot, planEntitlements, type FreeUsageLimits } from "./config";
+
+/** Raw, deliberately untrusted response from the database security-definer RPC. */
+export interface EntitlementSourceRow {
+  subscription_plan: unknown;
+  subscription_status: unknown;
+  subscription_starts_at: unknown;
+  subscription_ends_at: unknown;
+}
+
+type SubscriptionRow = {
+  plan: Plan;
+  status: SubscriptionStatus;
+  startsAt: string;
+  endsAt: string;
+};
+
+function freeLimits(config: AiConfig): FreeUsageLimits {
+  return { answersPerDay: config.maxAnswersPerDay, quizzesPerDay: config.maxQuizzesPerDay };
+}
+
+function isPlan(value: unknown): value is Plan {
+  return typeof value === "string" && (PLANS as readonly string[]).includes(value);
+}
+
+function isSubscriptionStatus(value: unknown): value is SubscriptionStatus {
+  return typeof value === "string" && (SUBSCRIPTION_STATUSES as readonly string[]).includes(value);
+}
+
+/** Returns ISO text only for a real timestamp. Invalid/missing timestamps never grant. */
+function validTimestamp(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? value : null;
+}
+
+function parseSubscription(row: unknown): SubscriptionRow | null {
+  if (!row || typeof row !== "object") return null;
+  const source = row as Partial<EntitlementSourceRow>;
+  if (!isPlan(source.subscription_plan) || !isSubscriptionStatus(source.subscription_status)) return null;
+  const startsAt = validTimestamp(source.subscription_starts_at);
+  const endsAt = validTimestamp(source.subscription_ends_at);
+  if (!startsAt || !endsAt) return null;
+  return { plan: source.subscription_plan, status: source.subscription_status, startsAt, endsAt };
+}
+
+function isCurrentlyEntitling(subscription: SubscriptionRow, now: Date): boolean {
+  // Only an in-period paid/trial state can confer Plus. Every other lifecycle
+  // state is deliberately Free, including PAST_DUE and PAUSED.
+  return (
+    subscription.plan === "PLUS" &&
+    (subscription.status === "TRIALING" || subscription.status === "ACTIVE") &&
+    new Date(subscription.startsAt).getTime() <= now.getTime() &&
+    new Date(subscription.endsAt).getTime() > now.getTime()
+  );
+}
+
+/**
+ * Pure, fail-closed resolver. Tests can pass malformed, forged or expired
+ * values directly; production gets its row only from get_my_entitlement_state.
+ */
+export function resolveEntitlements(
+  source: unknown,
+  config: AiConfig = getAiConfig(),
+  now: Date = new Date()
+): EntitlementSnapshot {
+  const free = freeEntitlementSnapshot(freeLimits(config));
+  if (!source || !Number.isFinite(now.getTime())) return free;
+  const subscription = parseSubscription(source);
+  if (!subscription || !isCurrentlyEntitling(subscription, now)) return free;
+  return {
+    plan: "PLUS",
+    source: "subscription",
+    subscriptionStatus: subscription.status,
+    entitlements: planEntitlements("PLUS", freeLimits(config)),
+  };
+}
+
+/**
+ * Server resolver. The RPC derives the account from auth.uid(); this function
+ * accepts no caller-supplied plan, status or user id. Any DB/RPC anomaly falls
+ * back to the same Free snapshot rather than failing open.
+ */
+export async function getMyEntitlements(db: DbClient, config: AiConfig = getAiConfig()): Promise<EntitlementSnapshot> {
+  const free = freeEntitlementSnapshot(freeLimits(config));
+  try {
+    const { data, error } = await db.rpc("get_my_entitlement_state");
+    // PostgreSQL `returns table` RPCs are represented by Supabase/PostgREST as
+    // a one-row array. A scalar is accepted for the narrow test adapter only.
+    const source = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
+    if (error || !source) return free;
+    return resolveEntitlements(source as EntitlementSourceRow, config);
+  } catch {
+    return free;
+  }
+}
+
+/**
+ * Safe subscription account surface. It does not infer activity or manufacture
+ * a billing record — absent, malformed or inaccessible rows remain null.
+ */
+export async function getMySubscriptionSummary(db: DbClient): Promise<SubscriptionSummary | null> {
+  try {
+    const { data, error } = await db
+      .from("my_subscription_status")
+      .select("plan, status, starts_at, ends_at, cancelled_at, cancel_at_period_end")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data || !isPlan(data.plan) || !isSubscriptionStatus(data.status)) return null;
+    const startsAt = validTimestamp(data.starts_at);
+    const endsAt = validTimestamp(data.ends_at);
+    if (!startsAt || !endsAt || (data.cancelled_at !== null && validTimestamp(data.cancelled_at) === null) || typeof data.cancel_at_period_end !== "boolean") return null;
+    return { plan: data.plan, status: data.status, startsAt, endsAt, cancelledAt: data.cancelled_at, cancelAtPeriodEnd: data.cancel_at_period_end };
+  } catch {
+    return null;
+  }
+}

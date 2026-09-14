@@ -228,6 +228,7 @@ export async function uploadDocumentForAdmin(
       subject_id: input.subjectId,
       module_id: input.moduleId,
       document_type: input.documentType,
+      resource_access: input.resourceAccess,
       title: input.title,
       original_filename: sanitizeFileName(file.name),
       description: input.description,

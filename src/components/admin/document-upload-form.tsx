@@ -16,7 +16,10 @@ import { ACCEPTED_FILE_TYPES_ATTR, ACCEPTED_FILE_TYPES_LABEL, defaultAnalysisEna
 import {
   DOCUMENT_TYPE_LABELS,
   DOCUMENT_TYPES,
+  RESOURCE_ACCESS_LABELS,
+  RESOURCE_ACCESS_LEVELS,
   type DocumentType,
+  type ResourceAccess,
   EXAM_SESSION_LABELS,
   EXAM_SESSIONS,
   SOURCE_TYPE_LABELS,
@@ -52,6 +55,7 @@ export function DocumentUploadForm({
 }) {
   const [sel, setSel] = useState<AcademicSelection>(EMPTY_SELECTION);
   const [type, setType] = useState<DocumentType>("syllabus");
+  const [resourceAccess, setResourceAccess] = useState<ResourceAccess>("CORE");
   const [analysis, setAnalysis] = useState(defaultAnalysisEnabled("syllabus"));
   const [title, setTitle] = useState("");
   const [sourceType, setSourceType] = useState("unknown");
@@ -158,6 +162,25 @@ export function DocumentUploadForm({
               </RadioGroup>
               <p className="text-muted-foreground text-xs">{TYPE_HELP[type]}</p>
               {fieldErrors.documentType && <p className="text-destructive text-sm">{fieldErrors.documentType}</p>}
+            </div>
+
+            <div className="space-y-2 rounded-lg border bg-muted/20 p-4">
+              <Label id="upload-access-label">Student access</Label>
+              <RadioGroup
+                aria-labelledby="upload-access-label"
+                name="resourceAccess"
+                value={resourceAccess}
+                onValueChange={(value) => setResourceAccess(value as ResourceAccess)}
+                className="grid gap-2 sm:grid-cols-2"
+              >
+                {RESOURCE_ACCESS_LEVELS.map((access) => (
+                  <Label key={access} htmlFor={`upload-access-${access}`} className="flex cursor-pointer items-start gap-2 rounded-md border bg-card p-3 text-sm font-normal has-[:focus-visible]:ring-ring/50 has-[:focus-visible]:ring-[3px]">
+                    <RadioGroupItem id={`upload-access-${access}`} value={access} className="mt-0.5" />
+                    <span><span className="block font-medium">{RESOURCE_ACCESS_LABELS[access]}</span><span className="text-muted-foreground text-xs">{access === "CORE" ? "Visible to every student in the published academic scope." : "Visible only with a current, server-verified Plus entitlement."}</span></span>
+                  </Label>
+                ))}
+              </RadioGroup>
+              {fieldErrors.resourceAccess ? <p className="text-destructive text-sm">{fieldErrors.resourceAccess}</p> : null}
             </div>
 
             <div className="space-y-3">

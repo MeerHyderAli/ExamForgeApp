@@ -1160,6 +1160,68 @@ await ok("resource context remains pinned after a later profile change", async (
   await q("update public.profiles set role='student' where id=$1", [bob.id]);
 });
 
+console.log("\nMonetization & entitlements (Phase 26)");
+let premiumDocumentId;
+await ok("subscription schema is provider-neutral and API users cannot read, create, or forge subscription state", async () => {
+  await as(alice.id, () => rejects("select * from public.subscriptions", /permission denied/));
+  await as(alice.id, () => rejects(
+    "insert into public.subscriptions (user_id, plan, status, provider, provider_subscription_id, starts_at, ends_at) values ($1,'PLUS','ACTIVE','forged','forged-sub',now(),now()+interval '1 day')",
+    /permission denied/,
+    [alice.id]
+  ));
+  await as(null, () => rejects("select public.get_my_entitlement_state()", /permission denied/));
+  await as(null, () => rejects("select public.has_plus_entitlement()", /permission denied/));
+  await rejects(
+    "insert into public.subscriptions (user_id, plan, status, provider, provider_subscription_id, starts_at, ends_at) values ($1,'PLUS','ACTIVE','provider','bad-range',now(),now())",
+    /subscriptions_dates_valid/,
+    [alice.id]
+  );
+});
+await ok("premium document metadata and storage keys are fail-closed until a current Plus subscription exists", async () => {
+  // Restore Alice to the CSE scope used by the document fixture after the Phase 25 pinned-scope test.
+  await q("update public.profiles set scheme_id=$1, branch_id=$2, semester_id=$3, onboarding_completed=true where id=$4", [scheme_id, branch_id, semester_id, alice.id]);
+  const [doc] = await q(
+    "insert into public.document_sources (scheme_id, branch_id, semester_id, subject_id, document_type, title, original_filename, storage_key, file_size, mime_type, publication_status, resource_access, uploaded_by) values ($1,$2,$3,$4,'pyq','Plus-only PYQ','plus.pdf','documents/plus/private.pdf',10,'application/pdf','published','PREMIUM',$5) returning id",
+    [scheme_id, branch_id, semester_id, python.id, bob.id]
+  );
+  premiumDocumentId = doc.id;
+  await as(alice.id, async () => {
+    assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, "Free user saw premium metadata");
+    const [key] = await q("select public.get_student_document_key($1) as key", [premiumDocumentId]);
+    assert(key.key === null, "Free user received premium storage key");
+    const [state] = await q("select * from public.get_my_entitlement_state()");
+    assert(state.subscription_plan === null && state.subscription_status === null, JSON.stringify(state));
+  });
+  await q(
+    "insert into public.subscriptions (user_id, plan, status, provider, provider_subscription_id, starts_at, ends_at) values ($1,'PLUS','ACTIVE','test-provider','alice-plus-1',now()-interval '1 hour',now()+interval '1 day')",
+    [alice.id]
+  );
+  await as(alice.id, async () => {
+    const [visible] = await q("select id, resource_access from public.student_documents where id=$1", [premiumDocumentId]);
+    assert(visible.id === premiumDocumentId && visible.resource_access === "PREMIUM", JSON.stringify(visible));
+    const [key] = await q("select public.get_student_document_key($1) as key", [premiumDocumentId]);
+    assert(key.key === "documents/plus/private.pdf", "current Plus user did not receive key");
+    const [status] = await q("select * from public.my_subscription_status");
+    assert(status.plan === "PLUS" && status.status === "ACTIVE" && !("provider" in status) && !("provider_subscription_id" in status), JSON.stringify(status));
+  });
+  await as(bob.id, async () => {
+    assert((await q("select * from public.my_subscription_status")).length === 0, "cross-user subscription status leaked");
+    assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, "cross-user premium document leaked");
+  });
+});
+await ok("expired, paused, past-due and cancelled Plus records cannot retain premium document access", async () => {
+  for (const status of ["EXPIRED", "PAUSED", "PAST_DUE", "CANCELLED"]) {
+    await q("update public.subscriptions set status=$1, cancelled_at=case when $1='CANCELLED' then now() else null end where user_id=$2", [status, alice.id]);
+    await as(alice.id, async () => {
+      assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, `${status} exposed premium metadata`);
+      const [key] = await q("select public.get_student_document_key($1) as key", [premiumDocumentId]);
+      assert(key.key === null, `${status} exposed premium key`);
+    });
+  }
+  await q("update public.subscriptions set status='ACTIVE', ends_at=now()-interval '1 minute' where user_id=$1", [alice.id]);
+  await as(alice.id, async () => assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, "expired period exposed premium metadata"));
+});
+
 console.log("\nPhase 22 QA — cross-user mutation matrix");
 await ok("bob cannot update/delete alice's quiz attempt, answer or bookmark (0 rows, no error leak); anon sees nothing", async () => {
   const attemptId = await asCommit(alice.id, async () => {

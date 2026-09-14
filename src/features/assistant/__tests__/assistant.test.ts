@@ -113,7 +113,7 @@ describe("Assistant pure helpers (Phase 20)", () => {
   it("trusted context: plan question → study-plan tasks from the planner (scoped to the module) + IQ/resources when loaded", () => {
     const f = analyticsFixture();
     const iq = [{ id: "q1", scheme_id: "sch", branch_id: "br", semester_id: "sem", subject_id: S_DS, module_id: M(3), question: "Explain tree traversals. " + "x".repeat(400), marks: 10, priority: "very_important" as const, created_at: daysAgo(1), updated_at: daysAgo(1) }];
-    const docs = [{ id: "d1", scheme_id: "sch", branch_id: "br", semester_id: "sem", subject_id: null, module_id: null, document_type: "syllabus" as const, title: "Semester 3 syllabus", description: null, mime_type: "application/pdf", file_size: 1, exam_session: null, exam_year: null, source_type: "official" as const, source_name: null, created_at: daysAgo(1), updated_at: daysAgo(1) }];
+    const docs = [{ id: "d1", scheme_id: "sch", branch_id: "br", semester_id: "sem", subject_id: null, module_id: null, document_type: "syllabus" as const, title: "Semester 3 syllabus", description: null, mime_type: "application/pdf", file_size: 1, exam_session: null, exam_year: null, source_type: "official" as const, source_name: null, resource_access: "CORE" as const, created_at: daysAgo(1), updated_at: daysAgo(1) }];
     const c = buildTrustedContext({ selection: { subject: options[0], module: options[0].modules[2] }, academic: null, intents: new Set(["plan", "questions", "resources"]), analytics: f.analytics, readiness: f.readiness, plan: f.plan, importantQuestions: iq, resources: docs });
     assert.match(c.text, /Study plan tasks \(ExamForge/);
     assert.match(c.text, /\[P1\].*Module 3/);

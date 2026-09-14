@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FileText } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatFileSize } from "@/lib/format";
@@ -101,7 +102,7 @@ export function DocumentList({
               return (
                 <tr key={d.id} className="align-top">
                   <td className="max-w-72 px-4 py-3">
-                    <Link href={`/admin/documents/${d.id}`} className="block truncate font-medium underline-offset-4 hover:underline" title={d.title}>{d.title}</Link>
+                    <div className="flex items-center gap-2"><Link href={`/admin/documents/${d.id}`} className="block truncate font-medium underline-offset-4 hover:underline" title={d.title}>{d.title}</Link>{d.resource_access === "PREMIUM" ? <Badge variant="premium">Plus</Badge> : null}</div>
                     <p className="text-muted-foreground truncate text-xs" title={d.original_filename}>{d.original_filename}</p>
                     {d.processing_status === "failed" && <p className="text-destructive text-xs">{d.error_message ?? "Processing failed."}</p>}
                   </td>
@@ -135,7 +136,7 @@ export function DocumentList({
               <Card className="gap-3 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <Link href={`/admin/documents/${d.id}`} className="block truncate font-medium underline-offset-4 hover:underline" title={d.title}>{d.title}</Link>
+                    <div className="flex items-center gap-2"><Link href={`/admin/documents/${d.id}`} className="block truncate font-medium underline-offset-4 hover:underline" title={d.title}>{d.title}</Link>{d.resource_access === "PREMIUM" ? <Badge variant="premium">Plus</Badge> : null}</div>
                     <p className="text-muted-foreground truncate text-xs">{scopeLabel(d)}</p>
                   </div>
                   <div className="flex shrink-0">{actions(d)}</div>
