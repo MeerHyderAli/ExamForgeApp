@@ -15,7 +15,7 @@ future payment event → future subscription lifecycle write → entitlement res
 
 Feature/application code asks the entitlement resolver or a small policy helper. It does **not** read a payment-provider record, billing interval, product id, cookie, URL parameter, client state, or local storage value. Prices are presentation metadata only and are never authorization input.
 
-The Phase 26 migration itself did **not** implement a provider. Phase 27 now adds a tightly scoped Razorpay **Test Mode** adapter around this same source chain; its detailed security, lifecycle, configuration, and manual Dashboard process are in [`PAYMENTS.md`](./PAYMENTS.md). Advertising/AdSense/network scripts, live billing, settlement, tax/invoicing, refunds, and entitlement overrides remain out of scope.
+The Phase 26 migration itself did **not** implement a provider. Phase 27 now adds a tightly scoped Razorpay **Test Mode** adapter around this same source chain; its detailed security, lifecycle, configuration, and manual Dashboard process are in [`PAYMENTS.md`](./PAYMENTS.md). Live billing, settlement, tax/invoicing, refunds, and entitlement overrides remain out of scope. Phase 28 separately implements the `ADS_ENABLED`-driven advertising boundary; see [`ADVERTISING.md`](./ADVERTISING.md).
 
 ## Central vocabulary
 
@@ -34,7 +34,7 @@ Only a current `PLUS` subscription in `TRIALING` or `ACTIVE` status is entitleme
 
 | Key | Free | Plus | Current implementation boundary |
 | --- | --- | --- | --- |
-| `ADS_ENABLED` | `true` | `false` | Policy seam only; no ad slot, script, provider call, or fake advert is rendered. |
+| `ADS_ENABLED` | `true` | `false` | Phase 28 server advertising decision only; configuration/consent failure renders no provider. |
 | `PREMIUM_RESOURCES` | `false` | `true` | Enforced in database visibility and signed-key resolution. |
 | `RESOURCE_ON_DEMAND` | `false` | `true` | Eligibility seam only; no paid fulfillment or automatic route exists. |
 | `PRIORITY_RESOURCE_REQUESTS` | `false` | `true` | Eligibility seam only; Phase 25 request behavior/status remains unchanged. |
@@ -107,6 +107,6 @@ Before any broader monetization launch, explicitly design, implement, review, an
 1. real Razorpay Test Dashboard setup and browser/device/accessibility verification, then a separately reviewed Live Mode rollout if ever approved;
 2. a dedicated audited/time-bounded entitlement override process if operations truly need one (none exists now);
 3. customer billing/support operations, entitlement-change notifications, resource-on-demand fulfillment ownership, priority-policy wording (without unsupported SLA claims), and premium-resource editing/bulk tooling;
-4. ad-provider/privacy/consent policy, placement and frequency caps, accessibility, failure behavior, and measurement—only after the `ADS_ENABLED` seam is reviewed;
+4. real ad-provider/CMP account setup, deployed-browser/CSP verification, legal/privacy review, and any future measurement policy—Phase 28 deliberately stores no impressions, clicks, or profiles;
 5. pricing/product rollout, offers, taxes, GST/invoice requirements, ledger/receipt retention, refunds, legal terms, privacy disclosures, and finance reconciliation;
 6. production migration rollout, live Supabase/R2 authorization verification, monitoring/audit logs, alerting, rate limits, abuse controls, and browser/device/accessibility QA.

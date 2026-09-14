@@ -36,6 +36,7 @@ Local/dev setup lives in `docs/SETUP.md`; the QA recipe in `docs/QA.md`.
 | Auth + DB | Supabase (Postgres + GoTrue), accessed with the **anon key + RLS** via `@supabase/ssr`; per-request server client | Supabase project |
 | Object storage | Cloudflare R2, **private bucket**, server-minted presigned GET URLs (`R2_URL_TTL_SECONDS`, default 900 s) | Cloudflare |
 | AI | Provider chain (Gemini → Groq → OpenRouter free-only; `mock` offline), server-only keys, schema-validated output, 30 s default timeout, one retry | Server actions only |
+| Advertising | Optional `ADS_ENABLED`-driven server AdSlot; no-network test provider or consent-gated non-personalized AdSense adapter; no custom targeting | Selected Free-user study surfaces only |
 | Edge logic | `src/proxy.ts`: session refresh, protected-route redirect, CSP nonce | Same host |
 
 No service-role key is used by application code (`src/lib/supabase/admin.ts`
@@ -103,6 +104,10 @@ read at build time, **T** = test/dev only.
 | `RAZORPAY_PLUS_MONTHLY_PLAN_ID`, `RAZORPAY_PLUS_SEMESTER_PLAN_ID`, `RAZORPAY_PLUS_ANNUAL_PLAN_ID` | C | no | Razorpay **Test** `plan_…` IDs. All map to authorization plan `PLUS`; provider plan IDs never authorize features. |
 | `RAZORPAY_SUBSCRIPTION_TOTAL_COUNT` | C | no | 1–120, default 10 provider cycles; never an entitlement rule. |
 | `EXAMFORGE_PLUS_MONTHLY_PRICE_INR`, `EXAMFORGE_PLUS_SEMESTER_PRICE_INR`, `EXAMFORGE_PLUS_ANNUAL_PRICE_INR` | C | no | Display/product validation metadata; defaults ₹149/₹299/₹499 and must match corresponding Test Plan amount. |
+| `EXAMFORGE_AD_PROVIDER` | C | no | `none` (default), `test` (never production), or `adsense`; missing/invalid configuration renders no ads. |
+| `EXAMFORGE_ADSENSE_CLIENT_ID` | C | no | Validated publisher identifier; passed only to an already eligible, consented provider slot. No `NEXT_PUBLIC_*` provider configuration is used. |
+| `EXAMFORGE_ADSENSE_NON_PERSONALIZED` | C | no | Must be exactly `true`; Phase 28 does not permit personalized/custom-targeted delivery. |
+| `EXAMFORGE_ADSENSE_SLOT_*` | C | no | Digit-only ID for one approved placement; unset placement renders nothing. See `ADVERTISING.md`. |
 | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME` | C | yes (for resources) | Bucket names are not secrets |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | S | yes (for resources) | Token scoped to the one bucket, Object Read & Write |
 | `R2_ENDPOINT` | C | no | Override only for non-default endpoints |
@@ -225,7 +230,7 @@ Branch" = `main`, previews for all other branches.
 
 | Control | Implementation | Verified by |
 |---|---|---|
-| Content-Security-Policy | Per-request nonce minted in `src/proxy.ts`; Next stamps it on every framework/bundle script, root layout stamps the one hand-written inline script. `script-src 'self' 'nonce-…' 'strict-dynamic' https://checkout.razorpay.com`, `frame-src` permits only Razorpay Checkout/API, with `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `connect-src 'self' <SUPABASE_URL origin>`, `img-src 'self' blob: data:`, `font-src 'self'`. Razorpay is Test Mode-only and loaded only on a configured click. `style-src` keeps `'unsafe-inline'` (React/Radix inline `style=` attributes; not a script vector). Dev adds `'unsafe-eval'` + `ws:` only when `NODE_ENV=development` | smoke: header present, all `<script>` tags nonce'd, nonce unique per request, no `unsafe-*` in script-src; Razorpay source assertion; `qa:test` source invariants |
+| Content-Security-Policy | Per-request nonce minted in `src/proxy.ts`; Next stamps it on every framework/bundle script, root layout stamps the one hand-written inline script. `script-src 'self' 'nonce-…' 'strict-dynamic' https://checkout.razorpay.com`; a complete valid AdSense config adds only the narrow reviewed origins in `lib/advertising/csp.ts` (no wildcard). `frame-src` otherwise permits only Razorpay Checkout/API, with `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `connect-src 'self' <SUPABASE_URL origin>`, `img-src 'self' blob: data:`, `font-src 'self'`. Providers are lazy/consent-gated. `style-src` keeps `'unsafe-inline'` (React/Radix inline `style=` attributes; not a script vector). Dev adds `'unsafe-eval'` + `ws:` only when `NODE_ENV=development` | smoke: header present, all `<script>` tags nonce'd, nonce unique per request, no `unsafe-*` in script-src; Razorpay source assertion; advertising config/CSP tests; `qa:test` source invariants |
 | HSTS | `max-age=63072000; includeSubDomains` (no `preload`) | smoke |
 | Frame protection | CSP `frame-ancestors 'none'` + `X-Frame-Options: DENY` | smoke |
 | Other headers | `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` deny-list, `X-DNS-Prefetch-Control: off`, `X-Powered-By` removed | smoke |
@@ -237,7 +242,9 @@ Branch" = `main`, previews for all other branches.
 
 **CSP final verification is a deployment task**: after the first preview
 deploy, open dashboard, quiz, assistant, admin upload and the password-reset
-page with DevTools console open and confirm zero CSP violation reports.
+page with DevTools console open and confirm zero CSP violation reports. If
+advertising is enabled, repeat this with a consented Free account and a Plus
+account; inspect exact provider requests and do not broaden sources blindly.
 Known safe: R2 presigned URLs open as top-level navigations (no
 `connect-src` needed). If Vercel Analytics/Speed Insights is enabled later,
 `script-src` needs `https://va.vercel-scripts.com` and `connect-src`
@@ -264,7 +271,7 @@ forward-fix migration; re-run CI; retry.
 ## 13. Production smoke checklist
 
 Automated equivalent exists for a local production build
-(`node scripts/qa-smoke.mjs`, 138 checks against the mock stack — see
+(`node scripts/qa-smoke.mjs`, 151 checks against the mock stack — see
 docs/QA.md). Against the real deployment, run manually with a **test
 account** and a **test PDF** (non-destructive):
 
@@ -275,6 +282,10 @@ account** and a **test PDF** (non-destructive):
 - **AI**: one answer, one assistant message; malformed input rejected; quota counter increments once.
 - **Storage**: admin upload → publish → student View/Download → link dead after TTL.
 - **Admin**: student cannot open `/admin`; admin can list, upload, extract, manage IQ.
+- **Advertising (optional)**: follow `ADVERTISING.md` only after legal/privacy
+  review and a consent manager. Verify Free/consented selected surfaces, Plus
+  has no slot/script/request/space, no academic data in provider requests,
+  no-fill/ad blocker/script failure, narrow CSP, and responsive/a11y behavior.
 
 ## 14. Rollback
 
@@ -311,6 +322,9 @@ R2
 AI
 - [x] production Gemini key set · [x] keys server-only · [x] timeout · [x] quotas · [x] failure behaviour tested (mock) · [ ] console spend caps
 
+Advertising
+- [x] opt-in entitlement/provider boundary · [x] no database tracking · [x] no-network development provider · [ ] provider account/policy approval · [ ] reviewed consent manager · [ ] real Free/Plus/network/CSP/browser verification
+
 CI/CD
 - [x] workflow committed · [x] first green run on GitHub · [x] PR/preview/promotion/rollback documented · [ ] branch protection
 
@@ -342,11 +356,13 @@ stores only privacy-preserving billing event outcomes, not payment payloads.
 | Preview deployments currently share production Supabase | Temporary sole-owner exception; preview data can affect production and must not be used by other users | Create and use a separate staging Supabase project before launch |
 | Real Supabase / R2 / AI / DNS / browser verification | Most live verification remains manual; the production CSP zero-violation check is complete | at deploy time / launch |
 
-## 18. Post-Phase-27 operations backlog
+## 18. Post-Phase-28 operations backlog
 
 Error monitoring, structured logs, uptime checks on `/api/health` + a
 login-path synthetic, alerting, Supabase/DB performance monitoring, R2 and
 provider monitoring, webhook delivery alerting, quota/cost monitoring, backup
 verification, analytics, incident response, SLOs/SLIs, dependency-aware health
-endpoint, and a separately reviewed Live Mode payment decision. See
-`PAYMENTS.md` for current Test Mode manual steps and deferred billing scope.
+endpoint, a separately reviewed Live Mode payment decision, and—separately—ad
+provider account approval, consent/CMP, legal review, no-fill/ad-blocker
+monitoring, and browser/CSP verification. See `PAYMENTS.md` for billing and
+`ADVERTISING.md` for the optional ad boundary/manual setup.

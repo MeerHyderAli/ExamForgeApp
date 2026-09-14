@@ -53,8 +53,8 @@ export function PlanStatus({ entitlements, subscription }: { entitlements: Entit
         )}
         <p className="text-muted-foreground text-xs">
           {plus
-            ? "Plus features are active for your current entitlement period."
-            : "Free features remain available. Plus checkout, when configured, is verified securely on the server."}
+            ? "Plus features are active for your current entitlement period. Advertising is disabled while this entitlement is active."
+            : "Free features remain available. Optional advertising may appear only in selected study surfaces; Plus checkout, when configured, is verified securely on the server."}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm" variant="outline">

@@ -1,10 +1,10 @@
-# ExamForge — QA checklist (Phase 27)
+# ExamForge — QA checklist (Phase 28)
 
 Repeatable QA matrix. Status values: **PASS** / **FAIL** / **BLOCKED** / **NOT TESTED**.
 "Automated" = covered by `npm test` or `scripts/qa-smoke.mjs`. BLOCKED items need a real browser,
 device or production infrastructure that the sandbox does not have — they are **not** passes.
 
-**Phase 27 automated result (VERIFIED):** `npm test` passed **104/0** real-migration/RLS checks and **737/0** Node/SSR checks across **35** Node/SSR runners (**841 total**). Focused payment coverage is **13/0** server + **3/0** SSR checks. Production-build mock-Supabase HTTP smoke passed **150/0** checks. Real Razorpay Test Dashboard/Checkout/webhook/cancellation/renewal, browser, production Supabase/R2, real AI provider, and real email verification remain **NOT TESTED/BLOCKED** in this sandbox.
+**Phase 28 automated result (VERIFIED):** `npm test` passed **104/0** real-migration/RLS checks and **751/0** Node/SSR checks across **37** Node/SSR runners (**855/0 total**). Focused advertising coverage is **13/0**; focused payment coverage remains **13/0** server + **3/0** SSR. Production-build mock-Supabase HTTP smoke passed **151/0** checks, including opt-in/no-provider behavior. Real ad-provider/CMP/Free/Plus/browser testing is **BLOCKED/NOT TESTED**; Razorpay Dashboard/Checkout/webhook/cancellation/renewal, production Supabase/R2, real AI provider, and real email verification remain **NOT TESTED/BLOCKED** in this sandbox.
 
 ## How to run everything
 
@@ -13,6 +13,7 @@ npm test                     # all Node/UI runners + DB/RLS (PGlite), including 
 npm run monetization:test    # resolver/config/ad-support policy tests
 npm run monetization-ui:test # locked CTA, pricing and account SSR tests
 npm run payments:test        # 13 server + 3 SSR Razorpay Test Mode tests
+npm run advertising:test     # 8 policy/config/CSP/consent + 5 SSR/provider-loader checks
 npm run typecheck            # next typegen + strict tsc
 npm run lint
 npm run build
@@ -21,7 +22,7 @@ npm run build
 printf 'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nNEXT_PUBLIC_SUPABASE_ANON_KEY=anon\nAI_PROVIDER=mock\n' > .env.local
 node supabase/tests/mock-supabase.mjs &      # mock GoTrue + PostgREST over the real migrations (stop it before `npm test` — the suites spawn their own on :54321)
 npm run build && npx next start -p 3000 &
-node scripts/qa-smoke.mjs                    # 150 checks; exit 1 on any failure
+node scripts/qa-smoke.mjs                    # 151 checks; exit 1 on any failure
 ```
 
 ## Matrix
@@ -57,6 +58,7 @@ node scripts/qa-smoke.mjs                    # 150 checks; exit 1 on any failure
 | **Storage (R2)** | integration | PASS (mock) | Signed-URL contract tested with in-memory storage; **real R2 not verified** (BLOCKED) |
 | **Monetization / entitlement authorization** | unit+DB/RLS+UI+smoke | PASS | Typed Free/Plus vocabulary and resolver remain provider-neutral; malformed/unknown/future/expired/paused/past-due/cancelled sources fail closed to Free; premium metadata/key access is DB-enforced; `UNLIMITED` is explicit. Razorpay Test Mode is isolated from authorization. |
 | **Razorpay Test Mode billing** | adapter+core+webhook+DB/RLS+SSR | PASS (automated) | 16 focused checks: Test-only config, provider request shape, Checkout/webhook HMAC, exact raw webhook boundary, forged client claims, duplicate checkout protection, retained-ID verification, cancellation ownership, and safe pricing UI. DB coverage adds lifecycle/idempotency/RLS. **Dashboard/real Checkout/webhook/cancel/renewal: NOT TESTED.** |
+| **Advertising architecture** | policy+SSR+loader+smoke | PASS (automated) | 13 focused checks: confirmed Free vs Plus/expired/malformed eligibility, controlled/prohibited placement, test/AdSense config, non-personalized/consent gating, no sensitive decision data, narrow CSP, labelled SSR slot, no-consent lazy behavior, duplicate-safe async script, retry cleanup and queue failure. Smoke confirms missing config renders no script/slot/placeholder on all four integrated pages. **Real provider/CMP/browser/network behavior: NOT TESTED.** |
 | **Help & Support** | DB+service+UI+smoke | PASS | 5 support service tests + 4 static UI tests; the 99-case migration/RLS suite verifies anon/owner/cross-user/staff-field/admin-transition/pinned-context plus Phase 26 entitlement boundaries. Production smoke covers all support entry/list routes, owner detail denial, and admin queue/detail/internal-note visibility. Phase 26 preserves the existing Free behavior; priority eligibility has no SLA or queue behavior yet. |
 | Support email/chat/attachments | product/manual | NOT IMPLEMENTED | Deliberately out of scope. Contact is in-app only; no support email delivery, support chat, reply thread, attachment, AI agent, or auto fulfillment exists. |
 | **Server actions / CSRF** | smoke+framework | PASS | Next.js Server Actions enforce `Origin` == `Host` (verified: foreign-origin POST aborted). The Razorpay webhook route is the sole lifecycle Route Handler; it verifies raw HMAC and persistent idempotency before mutation and is not browser-authenticated. |
@@ -98,3 +100,4 @@ Run once on a deployed/preview build in light **and** dark mode:
 8. **Real infra**: R2 signed URL open/download; expired URL denied; Supabase token refresh after expiry; email confirmation flow; apply the support/entitlement/billing migrations to live Supabase and test student creation, cross-user denial, admin response/status lifecycle, Core vs Premium document access, current/expired/paused/past-due/cancelled subscription outcomes, and a separately fulfilled Student Corner resource.
 9. **Razorpay Test Mode, not Live Mode**: follow `docs/PAYMENTS.md` to create three Test Plans, provision Test values/private writer capability, add the public HTTPS webhook endpoint, then test authentication/activation, forged callback rejection, duplicate webhook delivery, pending/halted/recovery, end-of-cycle cancellation, renewal, and diagnostic visibility. Confirm checkout success alone does not grant Plus and Test Mode payments only. This is **NOT TESTED** here.
 10. **Monetization surfaces**: visit `/plans` and Profile while billing setup is absent, while Free, while checkout is pending, and while verified Plus is active/scheduled to end. Verify wording is truthful, Test key/provider IDs/secrets never render, Free cannot list/mint Premium URLs, and `/admin/billing` offers no override. Verify the Core/Premium upload selection at mobile and desktop widths.
+11. **Advertising (only after approved provider/CMP setup)**: with configuration absent, Free and Plus accounts see no slot/script/space. With a consented Free account and only a selected approved placement configured, verify one visually secondary, labelled responsive slot; a current Plus account produces no slot, script or network request. Exercise unknown/denied consent, ad blocker/no-fill/script failure, 320/360/390/768/1024+ widths, light/dark, zoom, keyboard focus, screen reader, mobile navigation/sticky-header clearance, and deployed CSP console/network. Confirm no academic/user/payment/custom-targeting data is in provider requests.

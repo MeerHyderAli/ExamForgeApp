@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 
+import { AdSlot } from "@/components/advertising/ad-slot";
 import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
 import { LockedFeatureCta } from "@/components/entitlements/locked-feature-cta";
 import { ResourceList } from "@/components/student-corner/resource-list";
@@ -74,6 +75,7 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
         />
       ) : null}
       <ExamPrepLinkCard title="Preparing for an exam?" description="Combine these resources with important questions, quizzes and your performance for one subject at a time." cta="Prepare for exam" subjectId={initialFilters.subjectId} moduleId={initialFilters.moduleId} />
+      {data.resources.ok ? <AdSlot placement="STUDENT_CORNER" /> : null}
     </div>
   );
 }

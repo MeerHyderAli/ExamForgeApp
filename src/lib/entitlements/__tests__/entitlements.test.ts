@@ -6,7 +6,7 @@ import { recordAiUsageStatus } from "@/lib/ai/usage";
 import { shouldShowAds } from "@/lib/entitlements/ads";
 import { getEntitlementLimit, planEntitlements } from "@/lib/entitlements/config";
 import { getPlanOffers, hasCompleteValidPlanOffers } from "@/lib/entitlements/pricing";
-import { getMyEntitlements, resolveEntitlements } from "@/lib/entitlements/resolver";
+import { getMyEntitlementResolution, getMyEntitlements, resolveEntitlements } from "@/lib/entitlements/resolver";
 import { supportEntitlementBoundary } from "@/lib/entitlements/support";
 import { ENTITLEMENTS, UNLIMITED, hasEntitlement, isUnlimited } from "@/types/entitlements";
 
@@ -73,6 +73,16 @@ describe("Phase 26 entitlements", () => {
 
     const malformed = await getMyEntitlements({ rpc: async () => ({ data: [validPlus, validPlus], error: null }) } as never, config);
     assert.equal(malformed.plan, "FREE");
+  });
+
+  it("reports whether the authoritative source was established without changing the existing Free fallback", async () => {
+    const noSubscription = await getMyEntitlementResolution({ rpc: async () => ({ data: [{ subscription_plan: null, subscription_status: null, subscription_starts_at: null, subscription_ends_at: null }], error: null }) } as never, config);
+    assert.equal(noSubscription.established, true);
+    assert.equal(noSubscription.snapshot.plan, "FREE");
+
+    const malformed = await getMyEntitlementResolution({ rpc: async () => ({ data: [{ ...validPlus, subscription_ends_at: "not-a-date" }], error: null }) } as never, config);
+    assert.equal(malformed.established, false);
+    assert.equal(malformed.snapshot.plan, "FREE");
   });
 
   it("keeps the sole usage tracker compatible with explicit unlimited values", () => {

@@ -2,12 +2,12 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 27 — Razorpay Test Mode payments & subscription lifecycle)
+## Session state (Phase 28 — Advertising architecture & integration boundary)
 
 - **Branch:** `arena/01a0958f-examforgeapp` (Arena working branch).
-- Phase 27 extends the Phase 26 provider-neutral Free/Plus resolver; Razorpay is a server-only **Test Mode** adapter, never a feature authorization source. The schema, lifecycle semantics, safe configuration, and manual Dashboard procedure are in [`PAYMENTS.md`](./PAYMENTS.md).
-- Implemented: server-selected checkout claims, provider-plan/amount validation, Checkout signature verification, raw-body HMAC webhook endpoint, persistent event idempotency, fail-closed state mapping, end-of-period server-owned cancellation, account lifecycle UX, and read-only `/admin/billing` diagnostics.
-- **Manual Dashboard/browser/provider work remains NOT TESTED:** Test plans/keys/writer capability provisioning, Checkout authentication, webhook delivery/retry, cancellation/renewal simulation, and live Supabase. Live payments, settlement, ads/AdSense, tax/invoicing/refunds, and admin Plus overrides remain out of scope.
+- Phase 28 reuses Phase 26's provider-neutral `ADS_ENABLED` entitlement and Phase 27's unchanged lifecycle. The advertising provider is never an authorization source and has no billing/payment coupling.
+- Implemented: server-only render decision, controlled placement vocabulary, `<AdSlot>`, no-network development preview, consent-gated/non-personalized AdSense adapter, lazy duplicate-safe script loading, narrow conditional CSP sources, and four limited study-surface integrations.
+- **Manual ad-provider/browser work remains NOT TESTED/BLOCKED:** provider account/policy approval, reviewed consent manager, real Free/Plus rendering/no-request guarantee, real no-fill/script/network/ad-blocker failure, deployed CSP, responsive/a11y/light/dark verification. No ad impressions, clicks, profiles, or academic targeting data are stored.
 
 ## Phase status
 
@@ -44,6 +44,8 @@
 | 25 — Help, Support & Resource Requests (`/support`, `/admin/support`) | ✅ Done (this branch; security/workflow details in `docs/SUPPORT.md`) |
 | 26 — Monetization & Entitlement Architecture (`/plans`, profile plan status) | ✅ Done (this branch; authorization details in `docs/MONETIZATION.md`) |
 | 27 — Razorpay Test Mode Payments & Subscription Lifecycle (`/plans`, `/profile`, `/admin/billing`, webhook) | ✅ Implemented — automated verification; Dashboard/browser/provider/manual steps remain NOT TESTED (see `docs/PAYMENTS.md`) |
+| 28 — Advertising Architecture & Integration (`ADS_ENABLED`-gated slots) | ✅ Implemented — automated boundary/testing; real provider/CMP/browser work remains NOT TESTED (see `docs/ADVERTISING.md`) |
+| 29 — Academic Ranking / VTU Data Investigation | ⬜ Not started; requires separate authority/privacy/product review |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -1547,3 +1549,67 @@ Full operator/security guide: [`PAYMENTS.md`](./PAYMENTS.md).
 - **UI/API:** `/plans` is informational with incomplete configuration, otherwise offers server-controlled Razorpay Test Checkout; Profile reports truthful state/period/interval and cancellation; `/admin/billing` is read-only. `/api/webhooks/razorpay` obtains exact raw body before HMAC validation and handles duplicates/unknowns quickly without leaking provider secrets.
 - **Lifecycle policy:** active current periods only entitle; created/authenticated/pending/halted/unknown fail closed to `PAST_DUE`; paused/cancelled/completed/expired never entitle. Scheduled end-of-period cancellation preserves access only while Razorpay continues to verify an active paid period. Renewal updates the existing record; plan changes/refunds/pause-resume UI are deferred.
 - **Tests/manual status:** automated adapter/HMAC/core/webhook/UI, real-migration/RLS/lifecycle tests, full regression, build/lint/typecheck/audit and mock production HTTP smoke are recorded in [`QA.md`](./QA.md). Real Razorpay Test Dashboard plans, webhook endpoint/retries, Checkout, cancellation/renewal simulation, browser/a11y, live Supabase/R2/AI/email are NOT TESTED from this sandbox.
+
+
+## Phase 28 — Advertising Architecture & Integration
+
+Full boundary, configuration, CSP, privacy, and manual provider guide:
+[`ADVERTISING.md`](./ADVERTISING.md).
+
+- **Scope:** optional Free-user advertising only. It uses the existing
+  `ADS_ENABLED` entitlement: confirmed Free may be eligible, verified Plus is
+  not. It does not edit subscription/payment state, entitlements, academic
+  calculations, quizzes/exams, AI, support, or database data.
+- **Architecture:** `src/lib/advertising/{types,config,decision,consent,csp}.ts`
+  owns the closed placement/provider/render-decision vocabulary. The
+  server-only `<AdSlot>` obtains the existing resolver's source-integrity
+  result, then passes a safe provider/slot DTO to a client adapter. It never
+  passes user, academic, billing, or raw entitlement data to the browser.
+- **Eligibility:** `getMyEntitlementResolution()` leaves the existing
+  `getMyEntitlements()` Free fallback unchanged for feature authorization, but
+  adds an `established` flag. An optional ad loads only when that source is
+  confirmed, `ADS_ENABLED` is true, the placement is approved, and provider
+  configuration is valid. Resolver/RPC anomalies render nothing—not “assumed
+  Free” ads. Expired, syntactically valid subscriptions retain Phase 26's Free
+  result; malformed records do not become ad eligible.
+- **Placements:** the vocabulary includes `DASHBOARD`, `STUDENT_CORNER`,
+  `RESOURCE_LIST`, `RESULTS`, `PERFORMANCE`, `READINESS`, and `STUDY_PLAN`.
+  Current integrations are one end-of-page slot on Dashboard, successfully
+  loaded Student Corner, successfully loaded Study Plan, and successfully
+  loaded Performance. Results/Readiness are reserved but unrendered. Quiz/
+  Exam Mode, AI, Support, auth/security, payment/plans, Profile, admin, error
+  states, and active academic controls remain ad-free.
+- **Provider/config:** `EXAMFORGE_AD_PROVIDER=none` is default. `test` is a
+  labelled no-network development preview and is rejected in production.
+  `adsense` needs a validated server-side publisher ID, exact
+  `EXAMFORGE_ADSENSE_NON_PERSONALIZED=true`, and digit-only per-placement slot
+  IDs. Invalid/partial configuration renders nothing; no provider config uses
+  `NEXT_PUBLIC_*`, and no private credential is needed/stored.
+- **Consent/privacy:** a real provider remains blocked unless a separately
+  reviewed CMP supplies the first-party consent signal. The integration is
+  fixed to `data-npa="1"`, has no custom targeting, and sends no marks,
+  grades, results, performance/readiness, study activity, answers, AI/support
+  content, internal user ID, provider subscription ID, or payment data. There
+  is no CMP, legal-compliance claim, tracking record, impression/click table,
+  user profile, migration, or database write in this phase.
+- **CSP/performance/a11y:** valid AdSense config adds only narrow documented
+  script/connect/frame/image origins via `advertising/csp.ts`; no wildcard,
+  `unsafe-inline`, or `unsafe-eval` was added. The real adapter waits for
+  consent and intersection visibility, uses one async duplicate-safe script
+  promise, has a modest eligible-only reservation and accessible `<aside>`
+  label, and removes itself on ordinary provider errors. Plus gets no slot,
+  script, request, or space—not CSS hiding.
+- **Tests/manual:** `npm run advertising:test` passed **13/0** and covers
+  policy/config/CSP/consent, Free/Plus/expired/malformed outcomes, prohibited
+  sources, safe SSR, no-consent laziness, script duplicate/failure/retry and
+  queue containment. Full `npm test` passed **104/0** migration/RLS +
+  **751/0** Node/SSR (**855/0**, 37 Node/SSR runners); typecheck, lint, build,
+  and high-audit passed; production-build mock HTTP smoke passed **151/0**.
+  Browser/device/screen-reader, deployment CSP, real account, consent/CMP,
+  Free/Plus network behavior and ad blocker/no-fill behavior remain manual.
+- **New/deferred master-backlog items:** real provider account approval and
+  legal/privacy review; an approved CMP; browser/a11y/responsive/dark-mode
+  checks; deployed CSP/network inspection; provider no-fill/ad-blocker
+  observation; and any future measurement only after an explicit privacy,
+  retention, security, and product review. Do not add custom targeting or
+  academic-data sharing.

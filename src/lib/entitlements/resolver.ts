@@ -28,6 +28,17 @@ type SubscriptionRow = {
   endsAt: string;
 };
 
+/**
+ * Keeps Phase 26's Free fallback intact while allowing optional integrations
+ * (advertising) to distinguish a confirmed Free state from an unavailable or
+ * malformed entitlement source. Feature authorization still consumes only the
+ * snapshot and therefore keeps the existing fail-closed semantics.
+ */
+export interface EntitlementResolution {
+  snapshot: EntitlementSnapshot;
+  established: boolean;
+}
+
 function freeLimits(config: AiConfig): FreeUsageLimits {
   return { answersPerDay: config.maxAnswersPerDay, quizzesPerDay: config.maxQuizzesPerDay };
 }
@@ -94,18 +105,48 @@ export function resolveEntitlements(
  * accepts no caller-supplied plan, status or user id. Any DB/RPC anomaly falls
  * back to the same Free snapshot rather than failing open.
  */
-export async function getMyEntitlements(db: DbClient, config: AiConfig = getAiConfig()): Promise<EntitlementSnapshot> {
+function isEstablishedEntitlementSource(source: unknown): source is EntitlementSourceRow {
+  if (!source || typeof source !== "object") return false;
+  const row = source as Partial<EntitlementSourceRow>;
+  // A no-subscription row is the exact all-null projection emitted by the
+  // security-definer RPC. It is a confirmed Free account, unlike an absent or
+  // malformed RPC response.
+  if (
+    row.subscription_plan === null &&
+    row.subscription_status === null &&
+    row.subscription_starts_at === null &&
+    row.subscription_ends_at === null
+  ) {
+    return true;
+  }
+  return parseSubscription(source) !== null;
+}
+
+/**
+ * Server resolver result with source-integrity information for optional,
+ * privacy-sensitive integrations. Do not use `established` to authorize
+ * product features; use the existing snapshot helpers instead.
+ */
+export async function getMyEntitlementResolution(
+  db: DbClient,
+  config: AiConfig = getAiConfig()
+): Promise<EntitlementResolution> {
   const free = freeEntitlementSnapshot(freeLimits(config));
   try {
     const { data, error } = await db.rpc("get_my_entitlement_state");
     // PostgreSQL `returns table` RPCs are represented by Supabase/PostgREST as
     // a one-row array. A scalar is accepted for the narrow test adapter only.
     const source = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
-    if (error || !source) return free;
-    return resolveEntitlements(source as EntitlementSourceRow, config);
+    if (error || !isEstablishedEntitlementSource(source)) return { snapshot: free, established: false };
+    return { snapshot: resolveEntitlements(source, config), established: true };
   } catch {
-    return free;
+    return { snapshot: free, established: false };
   }
+}
+
+/** Existing Phase 26 public resolver contract: unavailable data remains Free. */
+export async function getMyEntitlements(db: DbClient, config: AiConfig = getAiConfig()): Promise<EntitlementSnapshot> {
+  return (await getMyEntitlementResolution(db, config)).snapshot;
 }
 
 /**

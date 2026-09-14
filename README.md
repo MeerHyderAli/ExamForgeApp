@@ -54,6 +54,9 @@ Then fill in the values in `.env.local` (step-by-step guide: [`docs/SETUP.md`](d
   to configure Test keys, three Test Plan IDs, the protected database writer
   capability, and the webhook. Leave these unset for an informational `/plans`
   page; never configure live keys.
+- **Optional advertising boundary** — disabled by default. See
+  [`docs/ADVERTISING.md`](docs/ADVERTISING.md) before enabling the non-network
+  development preview or a consent-gated provider integration.
 
 > Only one AI provider key is required at a time. Switching providers later
 > is an environment change (`AI_PROVIDER=...` + the new key) — no code
@@ -78,6 +81,7 @@ npm run db:test   # run database migrations + RLS tests offline
 npm run monetization:test    # Phase 26 resolver and policy tests
 npm run monetization-ui:test # Phase 26 pricing/account SSR tests
 npm run payments:test        # Phase 27 Razorpay adapter, server flow, webhook, and pricing UI tests
+npm run advertising:test     # Phase 28 ad entitlement/config/provider-boundary tests
 ```
 
 ## Project structure
@@ -197,4 +201,6 @@ components/assistant/       # AI Learning Assistant UI (chat, scope chips, link 
 - [x] **Phase 24** — VTU Academic Utilities (private manual results plus local SGPA/CGPA calculators for the explicit supported VTU scheme; no scraping or result import)
 - [x] **Phase 25** — Help, Support & Resource Requests (in-app owner-safe support workflow and admin queue; no email/chat/attachments/auto fulfilment)
 - [x] **Phase 26** — Monetization & Entitlement Architecture (`FREE`/`PLUS` authorization, fail-closed subscription resolver, Core/Premium resource enforcement, pricing/account information only; no payment, checkout, ads or billing)
-- [x] **Phase 27** — Razorpay **Test Mode** payments & subscription lifecycle (server-only adapter, verified Checkout/webhooks, idempotent lifecycle/RLS, cancellation, billing diagnostics; dashboard/manual Test Mode completion remains documented in [`docs/PAYMENTS.md`](docs/PAYMENTS.md)). Live payments, ads and settlement remain out of scope.
+- [x] **Phase 27** — Razorpay **Test Mode** payments & subscription lifecycle (server-only adapter, verified Checkout/webhooks, idempotent lifecycle/RLS, cancellation, billing diagnostics; dashboard/manual Test Mode completion remains documented in [`docs/PAYMENTS.md`](docs/PAYMENTS.md)). Live payments and settlement remain out of scope.
+- [x] **Phase 28** — Advertising architecture & integration boundary (`ADS_ENABLED`-driven server AdSlot, controlled placements, no-network test provider, consent-gated non-personalized AdSense adapter, narrow conditional CSP; real provider/CMP/browser verification remains manual in [`docs/ADVERTISING.md`](docs/ADVERTISING.md))
+- [ ] **Phase 29** — Academic ranking / VTU data investigation (not started; requires separate authority, privacy, product, and data-source review)

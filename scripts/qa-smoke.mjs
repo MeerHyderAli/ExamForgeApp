@@ -253,6 +253,14 @@ await check("bob's dashboard never contains alice's identity", async () => {
   ok(!h.includes(alice.email) && !h.includes("Alice QA"));
 });
 
+console.log("\nAdvertising defaults and provider boundary");
+await check("advertising is opt-in: no provider script, slot, or placeholder renders with configuration absent", async () => {
+  for (const path of ["/dashboard", "/student-corner", "/study-plan", "/performance"]) {
+    const html = await (await get(path, alice.cookie)).text();
+    ok(!/data-ad-provider|data-ad-placement|adsbygoogle|pagead2\.googlesyndication/i.test(html), `${path} rendered advertising without configuration`);
+  }
+});
+
 console.log("\nSecurity headers (production build)");
 await check("x-content-type-options / referrer-policy / x-frame-options present on HTML", async () => {
   const r = await get("/auth/login");

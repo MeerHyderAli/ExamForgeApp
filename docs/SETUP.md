@@ -361,6 +361,17 @@ RAZORPAY_PLUS_MONTHLY_PLAN_ID=plan_...
 RAZORPAY_PLUS_SEMESTER_PLAN_ID=plan_...
 RAZORPAY_PLUS_ANNUAL_PLAN_ID=plan_...
 
+# optional — advertising boundary (Phase 28); disabled unless explicitly set.
+# `test` is a no-network preview and is rejected in production. A real provider
+# remains blocked until a reviewed consent manager provides consent; see docs/ADVERTISING.md.
+EXAMFORGE_AD_PROVIDER=none
+# EXAMFORGE_ADSENSE_CLIENT_ID=ca-pub-1234567890123456
+# EXAMFORGE_ADSENSE_NON_PERSONALIZED=true
+# EXAMFORGE_ADSENSE_SLOT_DASHBOARD=
+# EXAMFORGE_ADSENSE_SLOT_STUDENT_CORNER=
+# EXAMFORGE_ADSENSE_SLOT_STUDY_PLAN=
+# EXAMFORGE_ADSENSE_SLOT_PERFORMANCE=
+
 # optional — admin document storage (Phase 11A)
 R2_ACCOUNT_ID=
 R2_ACCESS_KEY_ID=
@@ -381,6 +392,7 @@ npm run lint         # 0 problems
 npm run build        # succeeds
 npm run db:test      # 104 passed (offline; proves all migrations and Phase 27 billing/RLS lifecycle boundaries)
 npm run payments:test # 16 passed (offline; Razorpay Test adapter, checkout server flow, HMAC/webhook, pricing SSR)
+npm run advertising:test # 13 passed (offline; Phase 28 Free/Plus policy, config/CSP/consent, SSR and provider-loader boundary)
 npm run ai:test      # 40 passed (offline; AI chain / prompts / schemas)
 npm run ask:test     # 24 passed (offline; Ask AI core against real migrations)
 npm run quiz:test    # 36 passed (offline; quiz generation/scoring/RLS + exam lifecycle against real migrations)
@@ -434,3 +446,5 @@ Supabase/R2/AI production configuration, CI/CD, domain/DNS, smoke tests,
 rollback and the launch checklist. For the strictly separate Razorpay **Test
 Mode** dashboard, plan, private writer-capability, and webhook procedure, see
 `docs/PAYMENTS.md`; it is manual and has not been completed in this sandbox.
+Advertising is disabled by default; its provider, consent, CSP, and manual
+browser-validation process is in `docs/ADVERTISING.md`.

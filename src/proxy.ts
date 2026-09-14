@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
+import { getAdvertisingConfig } from "@/lib/advertising/config";
+import { advertisingCspSources, type AdvertisingCspSources } from "@/lib/advertising/csp";
+
 /**
  * Next.js proxy (the renamed `middleware`) — runs before every matched
  * request on the server.
@@ -55,7 +58,7 @@ const PROTECTED_PREFIXES = [
  * - Frames are denied except Razorpay's configured Test Mode Checkout; objects
  *   and remote images/fonts remain denied (Geist is self-hosted).
  */
-function buildCsp(nonce: string, supabaseUrl: string | undefined): string {
+function buildCsp(nonce: string, supabaseUrl: string | undefined, advertising: AdvertisingCspSources): string {
   const dev = process.env.NODE_ENV === "development";
   const supabaseOrigin = (() => {
     try {
@@ -68,12 +71,12 @@ function buildCsp(nonce: string, supabaseUrl: string | undefined): string {
     "default-src 'self'",
     // Razorpay Checkout is loaded only by the configured Test Mode billing UI.
     // Its public SDK is isolated from app authorization and carries no secret.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://checkout.razorpay.com${dev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://checkout.razorpay.com ${advertising.script.join(" ")}${dev ? " 'unsafe-eval'" : ""}`.trim(),
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data: ${advertising.image.join(" ")}`.trim(),
     "font-src 'self'",
-    `connect-src 'self' ${supabaseOrigin}${dev ? " ws: wss:" : ""}`.trim(),
-    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+    `connect-src 'self' ${supabaseOrigin} ${advertising.connect.join(" ")}${dev ? " ws: wss:" : ""}`.trim(),
+    `frame-src https://api.razorpay.com https://checkout.razorpay.com ${advertising.frame.join(" ")}`.trim(),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -94,7 +97,9 @@ export async function proxy(request: NextRequest) {
   // CSP nonce: must reach the renderer via the *request* headers (Next reads
   // it from there) and the browser via the response headers.
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = buildCsp(nonce, supabaseUrl);
+  // Provider origins are added only for a complete, valid AdSense setup.
+  // This keeps the default policy unchanged and never uses wildcards.
+  const csp = buildCsp(nonce, supabaseUrl, advertisingCspSources(getAdvertisingConfig()));
   request.headers.set("x-nonce", nonce);
   request.headers.set("content-security-policy", csp);
 
