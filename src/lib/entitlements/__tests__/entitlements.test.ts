@@ -5,7 +5,7 @@ import { getAiConfig } from "@/lib/ai/config";
 import { recordAiUsageStatus } from "@/lib/ai/usage";
 import { shouldShowAds } from "@/lib/entitlements/ads";
 import { getEntitlementLimit, planEntitlements } from "@/lib/entitlements/config";
-import { getPlanOffers } from "@/lib/entitlements/pricing";
+import { getPlanOffers, hasCompleteValidPlanOffers } from "@/lib/entitlements/pricing";
 import { getMyEntitlements, resolveEntitlements } from "@/lib/entitlements/resolver";
 import { supportEntitlementBoundary } from "@/lib/entitlements/support";
 import { ENTITLEMENTS, UNLIMITED, hasEntitlement, isUnlimited } from "@/types/entitlements";
@@ -87,8 +87,12 @@ describe("Phase 26 entitlements", () => {
   it("keeps billing interval and price presentation separate from plan authorization", () => {
     const offers = getPlanOffers({ EXAMFORGE_PLUS_MONTHLY_PRICE_INR: "199", EXAMFORGE_PLUS_SEMESTER_PRICE_INR: "", EXAMFORGE_PLUS_ANNUAL_PRICE_INR: "999" });
     assert.deepEqual(offers.map((offer) => [offer.plan, offer.interval, offer.amountInr]), [
-      ["PLUS", "MONTHLY", 199], ["PLUS", "SEMESTER", null], ["PLUS", "ANNUAL", 999],
+      ["PLUS", "MONTHLY", 199], ["PLUS", "SEMESTER", 299], ["PLUS", "ANNUAL", 999],
     ]);
+    assert.equal(hasCompleteValidPlanOffers(offers), true);
+    const invalid = getPlanOffers({ EXAMFORGE_PLUS_MONTHLY_PRICE_INR: "not-a-price" });
+    assert.equal(invalid[0]?.amountInr, null);
+    assert.equal(hasCompleteValidPlanOffers(invalid), false);
     // Neither amount nor interval is available to planEntitlements().
     assert.equal(planEntitlements("PLUS", { answersPerDay: 1, quizzesPerDay: 1 }).PREMIUM_RESOURCES, true);
   });

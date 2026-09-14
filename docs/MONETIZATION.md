@@ -15,7 +15,7 @@ future payment event → future subscription lifecycle write → entitlement res
 
 Feature/application code asks the entitlement resolver or a small policy helper. It does **not** read a payment-provider record, billing interval, product id, cookie, URL parameter, client state, or local storage value. Prices are presentation metadata only and are never authorization input.
 
-This phase does **not** implement Razorpay or another provider, checkout, payment collection, webhooks, subscription lifecycle jobs, real billing, fake checkout, fabricated active subscriptions, advertising/AdSense/network ad scripts, or tax/invoicing.
+The Phase 26 migration itself did **not** implement a provider. Phase 27 now adds a tightly scoped Razorpay **Test Mode** adapter around this same source chain; its detailed security, lifecycle, configuration, and manual Dashboard process are in [`PAYMENTS.md`](./PAYMENTS.md). Advertising/AdSense/network scripts, live billing, settlement, tax/invoicing, refunds, and entitlement overrides remain out of scope.
 
 ## Central vocabulary
 
@@ -56,7 +56,7 @@ Migration `20260914000001_monetization_entitlements.sql` creates `public.subscri
 - `starts_at`, `ends_at`, `cancel_at_period_end`, `cancelled_at`, `created_at`, and `updated_at`;
 - date checks, unique provider subscription identity, and one current lifecycle row per user.
 
-The table has RLS enabled and **no anon/authenticated grants**. Users cannot read, create, update, cancel, reactivate, or forge active subscriptions through the API. Phase 26 intentionally has no application writer for the table. Future trusted provider ingestion must validate verified provider events before a lifecycle write; it must not accept browser-supplied status or plan fields.
+The table has RLS enabled and **no anon/authenticated base-table grants**. Users cannot read, create, update, cancel, reactivate, or forge active subscriptions through the API. Phase 27 adds only narrow authenticated checkout RPCs (owner from `auth.uid()`, non-entitling local state) plus a separate token-protected verified lifecycle writer; it still never accepts browser-supplied status, plan, provider ID, or owner fields. See [`PAYMENTS.md`](./PAYMENTS.md) for the exact boundary.
 
 The only runtime source is the security-definer `get_my_entitlement_state()` RPC. It derives the account from `auth.uid()` and returns only the limited source fields needed by the server resolver—never provider identifiers, price, interval, product, or another user's data. `getMyEntitlements()` in `src/lib/entitlements/resolver.ts` returns a stable `EntitlementSnapshot`; malformed/unavailable/unknown data returns the same Free snapshot rather than throwing or granting access. `my_subscription_status` is a separate owner-only safe account projection with no provider identifiers; it is informational and is never used to authorize a feature.
 
@@ -83,27 +83,29 @@ Therefore hiding a card is not the protection: a Free user cannot list premium m
 
 ## Plans and account UI
 
-- `/plans` is an informational Free/Plus comparison only. It has no purchase control or provider behavior.
-- `src/lib/entitlements/pricing.ts` centralizes optional display-only INR offer metadata for `MONTHLY`, `SEMESTER`, and `ANNUAL`; all map to `PLUS`. `EXAMFORGE_PLUS_MONTHLY_PRICE_INR`, `EXAMFORGE_PLUS_SEMESTER_PRICE_INR`, and `EXAMFORGE_PLUS_ANNUAL_PRICE_INR` are optional, server-only presentation settings. An unset or invalid value displays “Pricing will be announced.” Changing one cannot alter authorization.
-- Profile includes a truthful Plan & access card. With no readable subscription row it says so and retains Free access; it does not invent a billing state.
-- `LockedFeatureCta` is reusable and links only to `/plans`. It does not pretend a checkout exists. Student Corner uses it for the Plus resources explanation, while actual enforcement remains at the database boundary.
+- `/plans` is a Free/Plus comparison and becomes an Upgrade surface only when complete Razorpay **Test Mode** and protected DB-writer setup is available. Otherwise it is explicitly informational; configuration absence cannot appear to grant or collect payment.
+- `src/lib/entitlements/pricing.ts` centralizes display/product INR metadata for `MONTHLY`, `SEMESTER`, and `ANNUAL`; all map to `PLUS`. `EXAMFORGE_PLUS_MONTHLY_PRICE_INR`, `EXAMFORGE_PLUS_SEMESTER_PRICE_INR`, and `EXAMFORGE_PLUS_ANNUAL_PRICE_INR` default to ₹149/₹299/₹499 and are validated against the provider Test Plan. Changing one never changes authorization.
+- Profile includes a truthful Plan & access card with safe interval/lifecycle/end data and server-owned cancellation. It never exposes provider or payment references.
+- `LockedFeatureCta` remains a safe link to `/plans`; Student Corner enforcement remains at the database boundary.
 
 ## Validation coverage
 
 Automated coverage includes:
 
 - pure plan vocabulary, explicit unlimited values, billing separation, ad/support policy seams, malformed/unknown/expired subscription source fail-closed behavior, and usage-status handling;
-- SSR coverage for locked CTA, pricing (no checkout controls), and truthful Free/Plus account surfaces;
+- SSR coverage for locked CTA, Test-setup-unavailable pricing, existing subscription management state, and truthful Free/Plus account surfaces;
 - real-migration/RLS coverage for no API access to subscriptions, anonymous RPC denial, subscription constraints, current Plus visibility/key access, Free/cross-user denial, and `EXPIRED`/`PAUSED`/`PAST_DUE`/`CANCELLED`/elapsed-period revocation;
 - admin upload validation and Core/Premium classification regression coverage;
 - the full repository regression and production-build HTTP smoke described in `QA.md`.
 
-## Phase 27 / launch backlog
+## Phase 27 Test Mode implementation and remaining launch backlog
 
-Before monetization can be offered, explicitly design, implement, review, and test:
+Phase 27 now implements the first item **for Razorpay Test Mode only**: server-only provider adapter, server-selected checkout creation, signature verification, raw-body idempotent webhooks, provider lifecycle synchronization, end-of-period cancellation, read-only diagnostics, and regression/RLS coverage. The complete procedure and exact semantics are in [`PAYMENTS.md`](./PAYMENTS.md). It is not a statement that Dashboard or real payment flows were performed.
 
-1. payment-provider selection, checkout UX, verified webhooks, idempotency, signature verification, subscription lifecycle reconciliation, retries, cancellation/refund policy, and secure operator tooling;
-2. a dedicated audited/time-bounded entitlement override process if operations truly need one;
+Before any broader monetization launch, explicitly design, implement, review, and test:
+
+1. real Razorpay Test Dashboard setup and browser/device/accessibility verification, then a separately reviewed Live Mode rollout if ever approved;
+2. a dedicated audited/time-bounded entitlement override process if operations truly need one (none exists now);
 3. customer billing/support operations, entitlement-change notifications, resource-on-demand fulfillment ownership, priority-policy wording (without unsupported SLA claims), and premium-resource editing/bulk tooling;
 4. ad-provider/privacy/consent policy, placement and frequency caps, accessibility, failure behavior, and measurement—only after the `ADS_ENABLED` seam is reviewed;
 5. pricing/product rollout, offers, taxes, GST/invoice requirements, ledger/receipt retention, refunds, legal terms, privacy disclosures, and finance reconciliation;

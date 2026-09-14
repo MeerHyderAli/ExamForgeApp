@@ -546,6 +546,13 @@ export type Database = {
           ends_at: string;
           cancel_at_period_end: boolean;
           cancelled_at: string | null;
+          billing_interval: string | null;
+          provider_plan_id: string | null;
+          checkout_session_id: string | null;
+          provider_status: string | null;
+          checkout_verified_at: string | null;
+          last_provider_event_id: string | null;
+          last_provider_event_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -560,6 +567,13 @@ export type Database = {
           ends_at: string;
           cancel_at_period_end?: boolean;
           cancelled_at?: string | null;
+          billing_interval?: string | null;
+          provider_plan_id?: string | null;
+          checkout_session_id?: string | null;
+          provider_status?: string | null;
+          checkout_verified_at?: string | null;
+          last_provider_event_id?: string | null;
+          last_provider_event_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -574,6 +588,13 @@ export type Database = {
           ends_at?: string;
           cancel_at_period_end?: boolean;
           cancelled_at?: string | null;
+          billing_interval?: string | null;
+          provider_plan_id?: string | null;
+          checkout_session_id?: string | null;
+          provider_status?: string | null;
+          checkout_verified_at?: string | null;
+          last_provider_event_id?: string | null;
+          last_provider_event_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -586,6 +607,52 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      billing_checkout_sessions: {
+        Row: {
+          id: string; user_id: string; billing_interval: string; provider: string;
+          provider_plan_id: string | null; provider_subscription_id: string | null; state: string;
+          expires_at: string; created_at: string; updated_at: string;
+        };
+        Insert: {
+          id?: string; user_id: string; billing_interval: string; provider?: string;
+          provider_plan_id?: string | null; provider_subscription_id?: string | null; state?: string;
+          expires_at?: string; created_at?: string; updated_at?: string;
+        };
+        Update: {
+          id?: string; user_id?: string; billing_interval?: string; provider?: string;
+          provider_plan_id?: string | null; provider_subscription_id?: string | null; state?: string;
+          expires_at?: string; created_at?: string; updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "billing_checkout_sessions_user_id_fkey"; columns: ["user_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"]; },
+        ];
+      };
+      billing_webhook_events: {
+        Row: {
+          id: string; provider: string; provider_event_id: string; event_type: string;
+          provider_subscription_id: string | null; subscription_id: string | null; occurred_at: string | null;
+          payload_fingerprint: string; outcome: string; outcome_reason: string | null; received_at: string; processed_at: string | null;
+        };
+        Insert: {
+          id?: string; provider: string; provider_event_id: string; event_type: string;
+          provider_subscription_id?: string | null; subscription_id?: string | null; occurred_at?: string | null;
+          payload_fingerprint: string; outcome: string; outcome_reason?: string | null; received_at?: string; processed_at?: string | null;
+        };
+        Update: {
+          id?: string; provider?: string; provider_event_id?: string; event_type?: string;
+          provider_subscription_id?: string | null; subscription_id?: string | null; occurred_at?: string | null;
+          payload_fingerprint?: string; outcome?: string; outcome_reason?: string | null; received_at?: string; processed_at?: string | null;
+        };
+        Relationships: [
+          { foreignKeyName: "billing_webhook_events_subscription_id_fkey"; columns: ["subscription_id"]; isOneToOne: false; referencedRelation: "subscriptions"; referencedColumns: ["id"]; },
+        ];
+      };
+      billing_mutation_token_config: {
+        Row: { singleton: boolean; token_value: string; configured_at: string; };
+        Insert: { singleton?: boolean; token_value: string; configured_at?: string; };
+        Update: { singleton?: boolean; token_value?: string; configured_at?: string; };
+        Relationships: [];
       };
       generated_answers: {
         Row: {
@@ -1141,6 +1208,7 @@ export type Database = {
       my_subscription_status: {
         Row: {
           plan: string;
+          billing_interval: string | null;
           status: string;
           starts_at: string;
           ends_at: string;
@@ -1148,6 +1216,18 @@ export type Database = {
           cancelled_at: string | null;
           created_at: string;
           updated_at: string;
+        };
+        Relationships: [];
+      };
+      /** Phase 27 — database-role-gated subscription diagnostics; no mutation path. */
+      admin_billing_subscriptions: {
+        Row: {
+          id: string; user_id: string; user_name: string | null; user_email: string | null;
+          plan: string; billing_interval: string | null; provider: string; provider_subscription_id: string;
+          provider_plan_id: string | null; status: string; provider_status: string | null;
+          starts_at: string; ends_at: string; cancel_at_period_end: boolean; cancelled_at: string | null;
+          checkout_verified_at: string | null; last_provider_event_id: string | null; last_provider_event_at: string | null;
+          created_at: string; updated_at: string;
         };
         Relationships: [];
       };
@@ -1262,6 +1342,34 @@ export type Database = {
           subscription_starts_at: string | null;
           subscription_ends_at: string | null;
         }[];
+      };
+      billing_claim_checkout: {
+        Args: { p_billing_interval: string };
+        Returns: { checkout_session_id: string; checkout_state: string; provider_subscription_id: string | null; subscription_status: string | null }[];
+      };
+      billing_set_checkout_plan: {
+        Args: { p_checkout_session_id: string; p_provider_plan_id: string };
+        Returns: boolean;
+      };
+      billing_attach_checkout_subscription: {
+        Args: { p_checkout_session_id: string; p_provider_subscription_id: string; p_provider_plan_id: string };
+        Returns: { provider_subscription_id: string; subscription_status: string }[];
+      };
+      billing_get_checkout_subscription: {
+        Args: { p_checkout_session_id: string };
+        Returns: { provider_subscription_id: string; provider_plan_id: string; billing_interval: string; subscription_status: string }[];
+      };
+      billing_get_manageable_subscription: {
+        Args: Record<PropertyKey, never>;
+        Returns: { provider_subscription_id: string; provider_plan_id: string; billing_interval: string; subscription_status: string }[];
+      };
+      billing_mutation_token_is_configured: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      billing_apply_razorpay_event: {
+        Args: { p_provider_event_id: string; p_raw_body: string; p_mutation_token: string };
+        Returns: string;
       };
       get_student_document_key: {
         Args: { doc_id: string };

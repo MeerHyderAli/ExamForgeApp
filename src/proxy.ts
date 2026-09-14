@@ -52,7 +52,8 @@ const PROTECTED_PREFIXES = [
  *   password-reset page; @supabase/ssr in the browser). Dev adds ws: for HMR.
  * - R2 signed URLs are top-level navigations (window.open / <a download>),
  *   not fetches, so they need no CSP allowance.
- * - No frames, objects, or remote images/fonts (Geist is self-hosted).
+ * - Frames are denied except Razorpay's configured Test Mode Checkout; objects
+ *   and remote images/fonts remain denied (Geist is self-hosted).
  */
 function buildCsp(nonce: string, supabaseUrl: string | undefined): string {
   const dev = process.env.NODE_ENV === "development";
@@ -65,11 +66,14 @@ function buildCsp(nonce: string, supabaseUrl: string | undefined): string {
   })();
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    // Razorpay Checkout is loaded only by the configured Test Mode billing UI.
+    // Its public SDK is isolated from app authorization and carries no secret.
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://checkout.razorpay.com${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
     `connect-src 'self' ${supabaseOrigin}${dev ? " ws: wss:" : ""}`.trim(),
+    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -148,6 +152,6 @@ export const config = {
   // Run on all routes except static assets and the dependency-free health
   // check (which must not touch Supabase).
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.svg|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|woff2?)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.svg|api/health|api/webhooks/razorpay|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|woff2?)$).*)",
   ],
 };

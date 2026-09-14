@@ -110,13 +110,14 @@ await check("un-onboarded user gets /onboarding 200", async () => {
 });
 
 console.log("\nPublic plan information");
-await check("public /plans is informational and has no checkout/payment control", async () => {
+await check("public /plans stays informational and leaks no checkout key when Test billing is absent", async () => {
   const r = await get("/plans");
   eq(r.status, 200);
   const h = await r.text();
   ok(/Choose the access that fits your preparation/.test(h), "plan heading present");
-  ok(/purchasing is not available/i.test(h), "informational boundary present");
-  ok(!/href="[^"]*(checkout|payment)|>Buy now</i.test(h), "no commerce control");
+  ok(/Sign in to upgrade/.test(h), "anonymous upgrade path present");
+  ok(!/rzp_test_|RAZORPAY_KEY_SECRET|EXAMFORGE_BILLING_MUTATION_TOKEN/.test(h), "billing configuration leaked");
+  ok(!/checkout\.razorpay\.com/.test(h), "checkout SDK loaded without complete setup");
 });
 
 console.log("\nAuthenticated pages (student)");
@@ -144,6 +145,10 @@ await check("/saved → permanent redirect to /answers?saved=true (params carrie
 });
 await check("student /admin → denied (redirect), never 200", async () => {
   const r = await get("/admin", alice.cookie);
+  ok(r.status === 307 || r.status === 308 || r.status === 403 || r.status === 404, `status ${r.status}`);
+});
+await check("student /admin/billing → denied (redirect), never 200", async () => {
+  const r = await get("/admin/billing", alice.cookie);
   ok(r.status === 307 || r.status === 308 || r.status === 403 || r.status === 404, `status ${r.status}`);
 });
 
@@ -176,6 +181,10 @@ await check("admin support queue/detail render only for database-backed admins",
   eq(queue.status, 200);
   const queueHtml = await queue.text();
   ok(/Support requests/.test(queueHtml));
+  const billing = await get("/admin/billing", alice.cookie);
+  eq(billing.status, 200);
+  const billingHtml = await billing.text();
+  ok(/Billing diagnostics/.test(billingHtml) && !/Grant Plus|Override/.test(billingHtml), "billing diagnostics must be read-only");
   const detail = await get(`/admin/support/${supportRequestId}`, alice.cookie);
   eq(detail.status, 200);
   const detailHtml = await detail.text();
@@ -260,6 +269,7 @@ await check("Phase 23: CSP with per-request nonce; every <script> carries it; no
   ok(/frame-ancestors 'none'/.test(csp) && /object-src 'none'/.test(csp) && /base-uri 'self'/.test(csp) && /form-action 'self'/.test(csp), "hardening directives");
   const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
   ok(!/unsafe-inline|unsafe-eval/.test(scriptSrc), "script-src must not allow unsafe-inline/eval in production");
+  ok(/https:\/\/checkout\.razorpay\.com/.test(scriptSrc), "CSP permits the configured Razorpay Test Checkout SDK only");
   ok(new RegExp(`connect-src [^;]*${SB.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(csp), "connect-src allows the Supabase origin");
   const h = await r.text();
   const scripts = [...h.matchAll(/<script\b[^>]*>/g)].map((x) => x[0]);

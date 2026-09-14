@@ -116,15 +116,18 @@ export async function getMySubscriptionSummary(db: DbClient): Promise<Subscripti
   try {
     const { data, error } = await db
       .from("my_subscription_status")
-      .select("plan, status, starts_at, ends_at, cancelled_at, cancel_at_period_end")
+      .select("plan, billing_interval, status, starts_at, ends_at, cancelled_at, cancel_at_period_end")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (error || !data || !isPlan(data.plan) || !isSubscriptionStatus(data.status)) return null;
     const startsAt = validTimestamp(data.starts_at);
     const endsAt = validTimestamp(data.ends_at);
+    const billingInterval = data.billing_interval === null || data.billing_interval === "MONTHLY" || data.billing_interval === "SEMESTER" || data.billing_interval === "ANNUAL"
+      ? data.billing_interval
+      : null;
     if (!startsAt || !endsAt || (data.cancelled_at !== null && validTimestamp(data.cancelled_at) === null) || typeof data.cancel_at_period_end !== "boolean") return null;
-    return { plan: data.plan, status: data.status, startsAt, endsAt, cancelledAt: data.cancelled_at, cancelAtPeriodEnd: data.cancel_at_period_end };
+    return { plan: data.plan, billingInterval, status: data.status, startsAt, endsAt, cancelledAt: data.cancelled_at, cancelAtPeriodEnd: data.cancel_at_period_end };
   } catch {
     return null;
   }

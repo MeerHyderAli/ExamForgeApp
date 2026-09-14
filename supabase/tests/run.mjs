@@ -1222,6 +1222,131 @@ await ok("expired, paused, past-due and cancelled Plus records cannot retain pre
   await as(alice.id, async () => assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, "expired period exposed premium metadata"));
 });
 
+// ---------------------------------------------------------------------------
+// Phase 27 — Razorpay Test Mode lifecycle storage and write boundaries
+// ---------------------------------------------------------------------------
+console.log("\nRazorpay Test Mode billing lifecycle (Phase 27)");
+const BILLING_TOKEN = "test-only-billing-mutation-token-at-least-32-characters";
+let phase27CheckoutSessionId;
+let phase27ProviderSubscriptionId;
+await q("delete from public.subscriptions where user_id=$1", [alice.id]);
+await q("insert into public.billing_mutation_token_config (token_value) values ($1)", [BILLING_TOKEN]);
+
+await ok("billing tables stay private while the account projection omits all provider/payment references", async () => {
+  await as(alice.id, () => rejects("select * from public.billing_checkout_sessions", /permission denied/));
+  await as(alice.id, () => rejects("select * from public.billing_webhook_events", /permission denied/));
+  await as(alice.id, () => rejects("select * from public.billing_mutation_token_config", /permission denied/));
+  await as(null, () => rejects("select public.billing_claim_checkout('MONTHLY')", /permission denied/));
+  await as(alice.id, async () => {
+    const [configured] = await q("select public.billing_mutation_token_is_configured() as configured");
+    assert(configured.configured === true, "setup preflight did not return only its boolean");
+  });
+});
+
+await ok("authenticated checkout RPCs accept only the caller's valid interval and create a non-entitling pending record", async () => {
+  await as(alice.id, () => rejects("select * from public.billing_claim_checkout('FORGED')", /invalid billing interval/));
+  await asCommit(alice.id, async () => {
+    const [claim] = await q("select * from public.billing_claim_checkout('MONTHLY')");
+    assert(claim.checkout_state === "CLAIMED" && claim.provider_subscription_id === null, JSON.stringify(claim));
+    phase27CheckoutSessionId = claim.checkout_session_id;
+  });
+  await as(alice.id, () => rejects("select public.billing_set_checkout_plan($1,'not-a-plan')", /invalid provider plan/, [phase27CheckoutSessionId]));
+  await asCommit(alice.id, async () => {
+    const [set] = await q("select public.billing_set_checkout_plan($1,'plan_monthly1') as set", [phase27CheckoutSessionId]);
+    assert(set.set === true);
+    const [attached] = await q("select * from public.billing_attach_checkout_subscription($1,'sub_phase27abc','plan_monthly1')", [phase27CheckoutSessionId]);
+    phase27ProviderSubscriptionId = attached.provider_subscription_id;
+    assert(attached.subscription_status === "PAST_DUE", JSON.stringify(attached));
+    const [entitled] = await q("select public.has_plus_entitlement() as entitled");
+    assert(entitled.entitled === false, "creating/attaching checkout granted Plus");
+    const [safe] = await q("select * from public.my_subscription_status");
+    assert(safe.billing_interval === "MONTHLY" && !("provider" in safe) && !("provider_subscription_id" in safe) && !("provider_plan_id" in safe), JSON.stringify(safe));
+  });
+  await as(bob.id, async () => {
+    assert((await q("select * from public.billing_get_checkout_subscription($1)", [phase27CheckoutSessionId])).length === 0, "cross-user checkout lookup leaked");
+    await rejects("select * from public.billing_attach_checkout_subscription($1,'sub_bobabc','plan_monthly1')", /checkout session unavailable/, [phase27CheckoutSessionId]);
+  });
+});
+
+function phase27Event(event, status, overrides = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  return JSON.stringify({
+    event,
+    created_at: now,
+    payload: { subscription: { entity: {
+      id: phase27ProviderSubscriptionId, plan_id: "plan_monthly1", status,
+      current_start: now - 60, current_end: now + 86400,
+      has_scheduled_changes: false,
+      notes: { examforge_user_id: alice.id, examforge_checkout_session_id: phase27CheckoutSessionId },
+      ...overrides,
+    } } },
+  });
+}
+
+await ok("only the server capability can apply lifecycle events; activation, duplicate delivery and ordering are persisted safely", async () => {
+  const activated = phase27Event("subscription.activated", "active");
+  await as(alice.id, () => rejects("select public.billing_apply_razorpay_event('event_no_token',$1,'wrong-token')", /billing event rejected/, [activated]));
+  await asCommit(alice.id, async () => {
+    const [applied] = await q("select public.billing_apply_razorpay_event('event_active_1',$1,$2) as outcome", [activated, BILLING_TOKEN]);
+    assert(applied.outcome === "APPLIED", JSON.stringify(applied));
+    const [entitled] = await q("select public.has_plus_entitlement() as entitled");
+    assert(entitled.entitled === true, "verified active lifecycle event did not unlock Plus");
+    const [duplicate] = await q("select public.billing_apply_razorpay_event('event_active_1',$1,$2) as outcome", [activated, BILLING_TOKEN]);
+    assert(duplicate.outcome === "DUPLICATE", JSON.stringify(duplicate));
+  });
+  const [events] = await q("select count(*)::int count from public.billing_webhook_events where provider_event_id='event_active_1'");
+  assert(events.count === 1, "duplicate event was persisted twice");
+  const mismatch = phase27Event("subscription.updated", "active", { notes: { examforge_user_id: bob.id, examforge_checkout_session_id: phase27CheckoutSessionId } });
+  await asCommit(alice.id, async () => {
+    const [ignored] = await q("select public.billing_apply_razorpay_event('event_mismatch_2',$1,$2) as outcome", [mismatch, BILLING_TOKEN]);
+    assert(ignored.outcome === "IGNORED", JSON.stringify(ignored));
+    const [entitled] = await q("select public.has_plus_entitlement() as entitled");
+    assert(entitled.entitled === true, "mismatched notes changed entitlement");
+  });
+});
+
+await ok("pending, halted, paused, cancelled and unknown states fail closed; a scheduled active cancellation retains only its verified period", async () => {
+  for (const [id, status] of [["event_pending_3", "pending"], ["event_halted_4", "halted"], ["event_paused_5", "paused"], ["event_unknown_6", "unexpected"]]) {
+    await asCommit(alice.id, async () => {
+      const [result] = await q("select public.billing_apply_razorpay_event($1,$2,$3) as outcome", [id, phase27Event("subscription.updated", status), BILLING_TOKEN]);
+      assert(result.outcome === "APPLIED", `${status}: ${JSON.stringify(result)}`);
+      const [entitled] = await q("select public.has_plus_entitlement() as entitled");
+      assert(entitled.entitled === false, `${status} retained Plus`);
+    });
+  }
+  await asCommit(alice.id, async () => {
+    const scheduled = phase27Event("subscription.updated", "active", { has_scheduled_changes: true });
+    const [result] = await q("select public.billing_apply_razorpay_event('event_scheduled_7',$1,$2) as outcome", [scheduled, BILLING_TOKEN]);
+    assert(result.outcome === "APPLIED");
+    const [entitled] = await q("select public.has_plus_entitlement() as entitled");
+    assert(entitled.entitled === true, "verified scheduled cancellation lost paid-through access");
+    const [cancelled] = await q("select public.billing_apply_razorpay_event('event_cancelled_8',$1,$2) as outcome", [phase27Event("subscription.cancelled", "cancelled"), BILLING_TOKEN]);
+    assert(cancelled.outcome === "APPLIED");
+    const [after] = await q("select public.has_plus_entitlement() as entitled");
+    assert(after.entitled === false, "cancelled state retained Plus");
+  });
+  const [scheduledRow] = await q("select status, cancel_at_period_end, ends_at > now() as paid_through from public.subscriptions where provider_subscription_id=$1", [phase27ProviderSubscriptionId]);
+  assert(scheduledRow.status === "CANCELLED" && scheduledRow.paid_through, JSON.stringify(scheduledRow));
+});
+
+await ok("unknown event types are persisted as ignored and database-backed admins get read-only diagnostics", async () => {
+  await asCommit(alice.id, async () => {
+    const [unknown] = await q("select public.billing_apply_razorpay_event('event_unknown_type_9',$1,$2) as outcome", [phase27Event("subscription.future_event", "active"), BILLING_TOKEN]);
+    assert(unknown.outcome === "IGNORED", JSON.stringify(unknown));
+    const [withoutSubscription] = await q("select public.billing_apply_razorpay_event('event_unknown_no_subscription_10',$1,$2) as outcome", [JSON.stringify({ event: "invoice.future" }), BILLING_TOKEN]);
+    assert(withoutSubscription.outcome === "IGNORED", JSON.stringify(withoutSubscription));
+    const [malformed] = await q("select public.billing_apply_razorpay_event('event_malformed_11',$1,$2) as outcome", ["not json", BILLING_TOKEN]);
+    assert(malformed.outcome === "IGNORED", JSON.stringify(malformed));
+  });
+  await as(alice.id, async () => assert((await q("select * from public.admin_billing_subscriptions")).length === 0, "student read admin billing diagnostics"));
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  await as(bob.id, async () => {
+    const [diagnostic] = await q("select provider_subscription_id, provider_plan_id, status from public.admin_billing_subscriptions where provider_subscription_id=$1", [phase27ProviderSubscriptionId]);
+    assert(diagnostic.provider_subscription_id === phase27ProviderSubscriptionId && diagnostic.provider_plan_id === "plan_monthly1", JSON.stringify(diagnostic));
+  });
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
 console.log("\nPhase 22 QA — cross-user mutation matrix");
 await ok("bob cannot update/delete alice's quiz attempt, answer or bookmark (0 rows, no error leak); anon sees nothing", async () => {
   const attemptId = await asCommit(alice.id, async () => {

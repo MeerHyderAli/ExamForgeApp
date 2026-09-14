@@ -4,6 +4,7 @@ import { CalendarClock, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CancelSubscriptionButton } from "@/components/profile/cancel-subscription-button";
 import { formatDate } from "@/lib/format";
 import type { EntitlementSnapshot, SubscriptionSummary } from "@/types";
 
@@ -45,6 +46,7 @@ export function PlanStatus({ entitlements, subscription }: { entitlements: Entit
                 ? `Access is scheduled to end ${formatDate(subscription.endsAt)}.`
                 : `Current period ends ${formatDate(subscription.endsAt)}.`}
             </p>
+            {subscription.billingInterval ? <p className="text-muted-foreground mt-1 text-xs">Billing interval: {subscription.billingInterval[0] + subscription.billingInterval.slice(1).toLowerCase()}.</p> : null}
           </div>
         ) : (
           <p className="text-muted-foreground">No subscription record is currently available. Your Free plan remains active.</p>
@@ -52,14 +54,17 @@ export function PlanStatus({ entitlements, subscription }: { entitlements: Entit
         <p className="text-muted-foreground text-xs">
           {plus
             ? "Plus features are active for your current entitlement period."
-            : "Free features remain available. Plan information is provided without a checkout in this version."}
+            : "Free features remain available. Plus checkout, when configured, is verified securely on the server."}
         </p>
-        <Button asChild size="sm" variant="outline">
-          <Link href="/plans">
-            <Sparkles aria-hidden />
-            View plans
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href="/plans">
+              <Sparkles aria-hidden />
+              {subscription ? "Manage subscription" : "View plans"}
+            </Link>
+          </Button>
+          {subscription && (subscription.status === "ACTIVE" || subscription.status === "TRIALING" || subscription.status === "PAST_DUE" || subscription.status === "PAUSED") ? <CancelSubscriptionButton /> : null}
+        </div>
       </CardContent>
     </Card>
   );

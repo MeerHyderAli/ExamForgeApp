@@ -68,6 +68,8 @@ export interface EntitlementSnapshot {
 /** A safe account-facing projection, never raw payment-provider data. */
 export interface SubscriptionSummary {
   plan: Plan;
+  /** Null only for legacy/provider-neutral records created before an offer was known. */
+  billingInterval: "MONTHLY" | "SEMESTER" | "ANNUAL" | null;
   status: SubscriptionStatus;
   startsAt: string;
   endsAt: string;

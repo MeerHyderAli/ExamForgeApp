@@ -2,11 +2,12 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 26 — Monetization & Entitlement Architecture)
+## Session state (Phase 27 — Razorpay Test Mode payments & subscription lifecycle)
 
 - **Branch:** `arena/01a0958f-examforgeapp` (Arena working branch).
-- Phase 26 adds provider-neutral Free/Plus entitlement resolution only. The security model, plan vocabulary, subscription source boundary, resource enforcement, and explicit commercial deferrals are in [`MONETIZATION.md`](./MONETIZATION.md).
-- It does not add payments, checkout, Razorpay, webhooks, lifecycle jobs, fabricated subscriptions, ads/AdSense, or billing. Phase 25 support/resource requests remain Free-functional and no priority SLA is promised.
+- Phase 27 extends the Phase 26 provider-neutral Free/Plus resolver; Razorpay is a server-only **Test Mode** adapter, never a feature authorization source. The schema, lifecycle semantics, safe configuration, and manual Dashboard procedure are in [`PAYMENTS.md`](./PAYMENTS.md).
+- Implemented: server-selected checkout claims, provider-plan/amount validation, Checkout signature verification, raw-body HMAC webhook endpoint, persistent event idempotency, fail-closed state mapping, end-of-period server-owned cancellation, account lifecycle UX, and read-only `/admin/billing` diagnostics.
+- **Manual Dashboard/browser/provider work remains NOT TESTED:** Test plans/keys/writer capability provisioning, Checkout authentication, webhook delivery/retry, cancellation/renewal simulation, and live Supabase. Live payments, settlement, ads/AdSense, tax/invoicing/refunds, and admin Plus overrides remain out of scope.
 
 ## Phase status
 
@@ -42,7 +43,7 @@
 | 24 — VTU Academic Utilities (`/results`, private manual result facts; public `/calculators/*`) | ✅ Done (this branch; rule/scope details in `docs/ACADEMIC-UTILITIES.md`) |
 | 25 — Help, Support & Resource Requests (`/support`, `/admin/support`) | ✅ Done (this branch; security/workflow details in `docs/SUPPORT.md`) |
 | 26 — Monetization & Entitlement Architecture (`/plans`, profile plan status) | ✅ Done (this branch; authorization details in `docs/MONETIZATION.md`) |
-| 27 — Payments, Billing & Monetization Operations | ⬜ Deferred (see `docs/MONETIZATION.md` §Phase 27 / launch backlog) |
+| 27 — Razorpay Test Mode Payments & Subscription Lifecycle (`/plans`, `/profile`, `/admin/billing`, webhook) | ✅ Implemented — automated verification; Dashboard/browser/provider/manual steps remain NOT TESTED (see `docs/PAYMENTS.md`) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -1392,15 +1393,15 @@ Full detail in `docs/DEPLOYMENT.md`. Summary of what changed in the repo:
 Decisions: Vercel as target (not created — MANUAL); no `vercel.json`; no
 `NEXT_PUBLIC_SITE_URL` (origin derived per request); no new indexes (all hot
 paths already covered); no service-role usage; no app-level rate limiter
-(documented gap → Phase 27); CORS not needed on R2 (top-level navigations).
+(documented future operations gap); CORS not needed on R2 (top-level navigations).
 
 BLOCKED / not performed here: Vercel project, DNS/TLS, Supabase production
 project + `db push`, Auth URL config, SMTP, R2 buckets/tokens, provider keys
 and spend caps, branch protection, real-deployment smoke, browser CSP
 zero-violation check, screen-reader/responsive checks (Phase 22 checklist).
 
-Phase 27 owns observability (see DEPLOYMENT.md §18). Backlog unchanged plus
-the Phase 23 additions in DEPLOYMENT.md §17.
+Observability, alerting and rate-limiting remain post-Phase-27 operations
+backlog (see DEPLOYMENT.md §18), alongside the Phase 23 additions in §17.
 
 Test totals after Phase 23: 28 suites / 766 assertions + 138 smoke checks.
 
@@ -1534,5 +1535,15 @@ Full security and product boundary: [`MONETIZATION.md`](./MONETIZATION.md).
 - **AI:** `ai_usage` remains the only tracker. The resolver supplies its limit: Ask uses answer, Assistant uses assistant while retaining the answer bucket, Quiz uses quiz, and Exam Simulation uses exam while retaining the quiz bucket. Free defaults remain `AI_MAX_ANSWERS_PER_DAY`/`AI_MAX_QUIZZES_PER_DAY`; Plus is unlimited. No second counter or usage table was introduced.
 - **Resources:** `document_sources.resource_access` is `CORE | PREMIUM`, with all pre-existing rows defaulted to `CORE`. The existing admin upload form has a small access selector for new records. Both `student_documents` and `get_student_document_key()` use the fail-closed database Plus predicate, preventing a Free user from listing premium metadata or obtaining a signed-key path. Student Corner only shows its Plus CTA based on server-resolved access; UI hiding is not relied upon for authorization.
 - **UI:** `/plans` is an informational comparison only; Profile gets a truthful plan/status card; `LockedFeatureCta` links only to `/plans`. Optional centralized, display-only INR price variables are `EXAMFORGE_PLUS_MONTHLY_PRICE_INR`, `EXAMFORGE_PLUS_SEMESTER_PRICE_INR`, and `EXAMFORGE_PLUS_ANNUAL_PRICE_INR`; all billing intervals map to Plus but cannot affect access.
-- **Tests:** `monetization:test` (**6/0**) and `monetization-ui:test` (**4/0**) cover plan vocabulary, the one-row PostgREST RPC adapter, resolver failures, explicit unlimited behavior, payment/price separation, ad/support seams, plans/locked/account UI. `db:test` adds subscription privilege/constraint, anonymous RPC, premium metadata/key, cross-user, and all end-state revocation coverage. Existing Admin test verifies Core default and Premium upload classification. Final `npm test` passed **99/0** real-migration/RLS cases plus **721/0** Node/SSR cases across **33** runners (**820 total**); `typecheck`, `lint`, `build`, and `npm audit --audit-level=high` passed (0 vulnerabilities). The production-build mock-Supabase smoke passed **149/0**, including `/plans` and the truthful Free account status; both mock processes were stopped afterward. See [`QA.md`](./QA.md).
-- **Deferred to Phase 27:** payment/provider choice; verified idempotent webhooks; checkout; subscription write/reconciliation/cancellation/refunds; audited operator override design; premium bulk/edit tooling; resource fulfilment/support operations and notifications; any priority policy/SLA; ad privacy/consent/placement; price/product rollout; GST/tax/invoice/ledger/refund retention; monitoring/audit logs/rate limits; real production DB/R2/provider and browser/a11y rollout checks.
+- **Tests:** Phase 26's `monetization:test` (**6/0**) and `monetization-ui:test` (**4/0**) remain covered alongside Phase 27's `payments:test` (**13/0 server + 3/0 SSR**), which covers Test-only config, signatures, server checkout/cancellation ownership, raw webhook behavior and pricing states. Final Phase 27 `npm test` passed **104/0** real-migration/RLS cases plus **737/0** Node/SSR cases across **35** Node/SSR runners (**841 total**); `typecheck`, `lint`, `build`, and `npm audit --audit-level=high` passed (0 vulnerabilities). Production-build mock-Supabase smoke passed **150/0**, including `/plans`, admin billing authorization/read-only diagnostics, and the truthful Free account status; mock processes were stopped afterward. See [`QA.md`](./QA.md).
+- **Phase 27 update:** Razorpay Test Mode now supplies server-selected checkout, signature/webhook/lifecycle/cancellation around the same entitlement resolver; see the Phase 27 entry below. Live mode, refunds, ads, overrides and operational launch work remain deferred.
+
+## Phase 27 — Razorpay Test Mode Payments & Subscription Lifecycle
+
+Full operator/security guide: [`PAYMENTS.md`](./PAYMENTS.md).
+
+- **Boundary:** `src/lib/payments/razorpay.ts` is server-only and the only Razorpay REST/HMAC/config module. The browser gets a Test public key only after complete server/database preflight. `subscriptions` remains the Phase 26 provider-neutral entitlement source; Razorpay plan/price/callbacks never directly authorize a feature.
+- **Schema/RLS:** `20260914000002_razorpay_test_billing.sql` adds offer/lifecycle fields to `subscriptions`, private checkout claims and webhook idempotency tables, an internal no-client-grant lifecycle writer capability, safe account/admin read views, and narrow `auth.uid()`-scoped checkout/cancellation RPCs. The sole lifecycle writer validates the capability, plan/notes/period/event order and writes `ACTIVE` only from verified state. No `SUPABASE_SERVICE_ROLE_KEY` or env-var admin override was introduced.
+- **UI/API:** `/plans` is informational with incomplete configuration, otherwise offers server-controlled Razorpay Test Checkout; Profile reports truthful state/period/interval and cancellation; `/admin/billing` is read-only. `/api/webhooks/razorpay` obtains exact raw body before HMAC validation and handles duplicates/unknowns quickly without leaking provider secrets.
+- **Lifecycle policy:** active current periods only entitle; created/authenticated/pending/halted/unknown fail closed to `PAST_DUE`; paused/cancelled/completed/expired never entitle. Scheduled end-of-period cancellation preserves access only while Razorpay continues to verify an active paid period. Renewal updates the existing record; plan changes/refunds/pause-resume UI are deferred.
+- **Tests/manual status:** automated adapter/HMAC/core/webhook/UI, real-migration/RLS/lifecycle tests, full regression, build/lint/typecheck/audit and mock production HTTP smoke are recorded in [`QA.md`](./QA.md). Real Razorpay Test Dashboard plans, webhook endpoint/retries, Checkout, cancellation/renewal simulation, browser/a11y, live Supabase/R2/AI/email are NOT TESTED from this sandbox.

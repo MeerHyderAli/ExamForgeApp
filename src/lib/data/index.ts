@@ -11,6 +11,7 @@
 export * from "./academic";
 export * from "./academic-results";
 export * from "./answers";
+export * from "./billing";
 export * from "./dashboard";
 export * from "./documents";
 export * from "./profiles";
