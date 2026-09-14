@@ -1,4 +1,9 @@
-# Advertising architecture (Phase 28)
+# Advertising architecture (Phases 28 and 31)
+
+> **Phase 31 status:** advertising remains disabled by default; the corrected
+> development-only no-network fixture verifies Free-shows / current-Plus-hides /
+> prohibited-Quiz-hides. No real provider, CMP, browser network, or deployed
+> advertising result is claimed. See [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md).
 
 ## Status and non-goals
 
@@ -182,5 +187,13 @@ decisions, expired vs malformed lifecycle behavior, configuration validation,
 no sensitive decision data, consent handling, narrow CSP, prohibited-route
 source guards, accessible SSR, lazy no-consent markup, script URL/loading,
 duplicate prevention, failed-load cleanup/retry, and provider queue failure
-containment. The full regression and production-build mock smoke are recorded
-in `docs/QA.md`.
+containment. It passed in Phase 31, as did the full `npm test` regression and
+production-build mock smoke recorded in `docs/QA.md`.
+
+Phase 31 also ran a **development-only, no-network** integration probe with
+`EXAMFORGE_AD_PROVIDER=test`, an onboarded mock user, verified HTTP statuses,
+and an entitlement-RPC assertion after inserting a current Plus fixture. It
+confirmed labelled test slots for Free Dashboard and Student Corner, no markup
+on Quiz, and no markup for the active-Plus Dashboard. This is application
+policy evidence only—not a real ad request, CMP, fill, browser or deployed
+provider result.

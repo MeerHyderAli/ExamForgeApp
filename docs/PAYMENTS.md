@@ -1,5 +1,11 @@
-# Razorpay Test Mode billing (Phase 27)
+# Razorpay Test Mode billing (Phases 27 and 31)
 
+> **Phase 31 status:** offline lifecycle/security/configuration checks are **VERIFIED**;
+> real Razorpay Test Dashboard plans, Checkout, payment, cancellation and webhook delivery
+> are **BLOCKED / NOT TESTED** in this sandbox. See
+> [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md) for the dated diagnosis,
+> exact acceptance run, verification evidence and handoff backlog.
+>
 > **Scope: Razorpay Test Mode only.** This is not a live-payment, settlement,
 > tax, invoice, refund, advertisement, or production-webhook rollout guide.
 > No live `rzp_live_` key is accepted by the application.
@@ -22,9 +28,18 @@ missing, malformed, elapsed, non-active, or unavailable subscription data.
 - `src/lib/payments/razorpay.ts` is the only Razorpay REST/config/HMAC adapter.
   It is `server-only`; no Razorpay secret is imported into a client component.
 - `/plans` uses a public **Test Mode key ID** only after full server/database
-  preflight. Otherwise it is explicitly informational. The account Plan &
-  access card shows interval, state, renewal/end state, and an authenticated
-  cancellation action.
+  preflight. Otherwise it remains explicitly informational **and shows a visible,
+  disabled Upgrade to Plus control with the reason**, rather than looking as if
+  Plus payment initiation does not exist. The account Plan & access card shows
+  interval, state, renewal/end state, and an authenticated cancellation action.
+- Before provider subscription creation, the server verifies the selected Test
+  Plan ID, INR amount/currency and exact recurring cadence: Monthly
+  `monthly/1`, Semester `monthly/6`, Annual `yearly/1`. This prevents price-only
+  configuration from representing the wrong billing frequency.
+- A new checkout claim that fails before any provider-create request may be
+  released only by its owner through `billing_abandon_unprepared_checkout`;
+  claims with a retained provider subscription ID are never removed by this
+  recovery path.
 - Checkout creation accepts only the billing interval. The server selects the
   Plus offer, Razorpay plan, amount check, user, provider notes, and local
   checkout claim. A user cannot send a provider ID, price, plan, status, or
@@ -82,17 +97,20 @@ Razorpay key/secret/webhook values are never stored in the database.
 1. Sign in to the **Razorpay Test Mode** Dashboard. Confirm the mode indicator
    is Test Mode before creating anything.
 2. Create three recurring Test Plans that represent the commercial offers:
-   `PLUS_MONTHLY`, `PLUS_SEMESTER`, and `PLUS_ANNUAL`. Use INR, configured
-   amounts that exactly match the optional display variables (or their
-   defaults), and a suitable recurring period/count for the product policy
-   (for example, monthly, six-month/semester, and annual cadence). Copy only
-   their `plan_…` IDs to the three server variables. The application maps all
-   three to authorization plan `PLUS`; it never infers access from the IDs.
+   `PLUS_MONTHLY`, `PLUS_SEMESTER`, and `PLUS_ANNUAL`. Use INR and amounts
+   that exactly match the optional display variables (or their defaults), with
+   these **required** cadences: Monthly `monthly`/interval `1`; Semester
+   `monthly`/interval `6`; Annual `yearly`/interval `1`. The application now
+   rejects an amount-matching plan with another cadence. Copy only their
+   `plan_…` IDs to the three server variables. The application maps all three
+   to authorization plan `PLUS`; it never infers access from the IDs.
 3. Add Test API key ID/secret and a distinct webhook secret to the hosting
    environment. Add the protected DB writer capability described above.
-4. Apply `20260914000002_razorpay_test_billing.sql` through the normal
-   Supabase migration process. Confirm `/plans` exposes Upgrade only after
-   complete setup; a missing database capability should keep it informational.
+4. Apply `20260914000002_razorpay_test_billing.sql` **and**
+   `20260914000003_billing_checkout_recovery.sql` through the normal Supabase
+   migration process. Confirm `/plans` exposes enabled Checkout only after
+   complete setup; a missing database capability must keep it informational
+   with disabled explanatory controls, not create a provider subscription.
 5. In Dashboard → Webhooks, add the public HTTPS endpoint
    `https://<test-host>/api/webhooks/razorpay` and configure the same webhook
    secret. Select subscription lifecycle events: `subscription.authenticated`,

@@ -57,10 +57,10 @@ export function PlanStatus({ entitlements, subscription }: { entitlements: Entit
             : "Free features remain available. Optional advertising may appear only in selected study surfaces; Plus checkout, when configured, is verified securely on the server."}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild size="sm" variant="outline">
+          <Button asChild size="sm" variant={plus ? "outline" : "primary"}>
             <Link href="/plans">
               <Sparkles aria-hidden />
-              {subscription ? "Manage subscription" : "View plans"}
+              {subscription ? "Manage subscription" : plus ? "View plans" : "Upgrade to Plus"}
             </Link>
           </Button>
           {subscription && (subscription.status === "ACTIVE" || subscription.status === "TRIALING" || subscription.status === "PAST_DUE" || subscription.status === "PAUSED") ? <CancelSubscriptionButton /> : null}

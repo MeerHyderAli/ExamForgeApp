@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, Sparkles } from "lucide-react";
+import { Check, CreditCard, Sparkles } from "lucide-react";
 
 import { RazorpayCheckout } from "@/components/entitlements/razorpay-checkout";
 import { Badge } from "@/components/ui/badge";
@@ -10,16 +10,15 @@ import type { SubscriptionSummary } from "@/types";
 
 const FREE_FEATURES = [
   "Core Student Corner resources",
-  "Existing daily AI answer and quiz limits",
+  "Configured daily limits for Ask AI, the AI Assistant and quiz generation",
+  "Exam Simulation using the shared quiz-generation limit",
   "In-app support and resource requests",
-  "Exam simulation through the shared quiz limit",
 ];
 const PLUS_FEATURES = [
   "Premium Student Corner resources",
-  "Higher or unlimited AI limits where configured",
-  "Resource-on-demand and priority request eligibility",
-  "Priority support and advanced analytics eligibility",
-  "No ads when an ad provider is introduced",
+  "Unlimited Ask AI and AI Assistant requests",
+  "Unlimited quiz and Exam Simulation generations",
+  "No ads on participating study pages when advertising is configured",
 ];
 
 export interface PricingPageProps {
@@ -30,9 +29,18 @@ export interface PricingPageProps {
   subscription: SubscriptionSummary | null;
 }
 
+function offerLabel(interval: PlanOffer["interval"]): string {
+  switch (interval) {
+    case "SEMESTER": return "Semester (6 months)";
+    case "ANNUAL": return "Annual";
+    default: return "Monthly";
+  }
+}
+
 /** Pricing/product presentation. Checkout gets only a public Test Mode key and server-selected offer data. */
 export function PricingPage({ offers, razorpayKeyId, isSignedIn, subscription }: PricingPageProps) {
   const isExisting = subscription?.status === "ACTIVE" || subscription?.status === "TRIALING" || subscription?.status === "PAST_DUE" || subscription?.status === "PAUSED";
+  const checkoutConfigured = Boolean(razorpayKeyId);
   return (
     <div className="page-container max-w-5xl space-y-8 py-4 sm:py-8">
       <header className="mx-auto max-w-2xl space-y-3 text-center">
@@ -42,8 +50,8 @@ export function PricingPage({ offers, razorpayKeyId, isSignedIn, subscription }:
       </header>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <PlanCard title="Free" description="Core ExamForge access" features={FREE_FEATURES} badge="Available" />
-        <PlanCard title="Plus" description="Additional access when a valid Plus entitlement is active" features={PLUS_FEATURES} badge={isExisting ? "Current subscription" : "Razorpay Test Mode"} premium />
+        <PlanCard title="Free" price="₹0" description="Core ExamForge access" features={FREE_FEATURES} badge="Available" />
+        <PlanCard title="Plus" price="From ₹149" description="More of the study tools you already use" features={PLUS_FEATURES} badge={isExisting ? "Current subscription" : "Plus"} premium />
       </div>
 
       <Card className="mx-auto max-w-3xl">
@@ -55,15 +63,23 @@ export function PricingPage({ offers, razorpayKeyId, isSignedIn, subscription }:
           <ul className="grid gap-4 sm:grid-cols-3" aria-label="Plus billing options">
             {offers.map((offer) => (
               <li key={offer.interval} className="space-y-3 rounded-lg border p-3">
-                <div><p className="text-sm font-medium">{offer.interval[0] + offer.interval.slice(1).toLowerCase()}</p><p className="text-muted-foreground mt-1 text-sm">{formatOfferPrice(offer)}</p></div>
+                <div>
+                  <p className="text-sm font-medium">{offerLabel(offer.interval)}</p>
+                  <p className="text-muted-foreground mt-1 text-sm">{formatOfferPrice(offer)}</p>
+                </div>
                 {isExisting ? (
                   <Button asChild size="sm" variant="outline" fullWidth><Link href="/profile">Manage subscription</Link></Button>
                 ) : !isSignedIn ? (
                   <Button asChild size="sm" variant="outline" fullWidth><Link href="/auth/login?next=%2Fplans">Sign in to upgrade</Link></Button>
-                ) : razorpayKeyId ? (
-                  <RazorpayCheckout keyId={razorpayKeyId} interval={offer.interval} />
+                ) : checkoutConfigured ? (
+                  <RazorpayCheckout keyId={razorpayKeyId!} interval={offer.interval} />
                 ) : (
-                  <p className="text-muted-foreground text-xs">Secure Test Mode checkout is not configured yet. Free access remains available.</p>
+                  <>
+                    <Button type="button" size="sm" variant="primary" fullWidth disabled aria-describedby={`checkout-unavailable-${offer.interval}`}>
+                      <CreditCard aria-hidden /> Upgrade to Plus
+                    </Button>
+                    <p id={`checkout-unavailable-${offer.interval}`} className="text-muted-foreground text-xs">Secure Test Mode checkout is not configured yet. Free access remains available.</p>
+                  </>
                 )}
               </li>
             ))}
@@ -75,11 +91,12 @@ export function PricingPage({ offers, razorpayKeyId, isSignedIn, subscription }:
   );
 }
 
-function PlanCard({ title, description, features, badge, premium = false }: { title: string; description: string; features: readonly string[]; badge: string; premium?: boolean }) {
+function PlanCard({ title, price, description, features, badge, premium = false }: { title: string; price: string; description: string; features: readonly string[]; badge: string; premium?: boolean }) {
   return (
     <Card className={premium ? "border-warning/50 bg-gradient-to-br from-warning-soft/40 to-card" : undefined}>
       <CardHeader>
         <div className="flex items-center justify-between gap-2"><CardTitle>{title}</CardTitle><Badge variant={premium ? "premium" : "secondary"}>{badge}</Badge></div>
+        <p className="text-2xl font-semibold tracking-tight">{price}</p>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>

@@ -29,7 +29,7 @@ function context(rpcRows: Record<string, unknown>, adapter: RazorpayAdapter, cal
 }
 
 const providerAdapter = (overrides: Partial<RazorpayAdapter> = {}): RazorpayAdapter => ({
-  fetchPlan: async () => ({ id: "plan_monthly1", amount: 14900, currency: "INR" }),
+  fetchPlan: async () => ({ id: "plan_monthly1", amount: 14900, currency: "INR", period: "monthly", interval: 1 }),
   createSubscription: async () => subscription,
   fetchSubscription: async () => subscription,
   cancelSubscription: async () => ({ ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }),
@@ -48,6 +48,25 @@ describe("billing server orchestration", () => {
     if (created.ok) assert.deepEqual(created.checkout, { keyId: config.keyId, checkoutSessionId: sessionId, subscriptionId: subscription.id, billingInterval: "MONTHLY", displayName: "ExamForge Plus", description: "Monthly Plus subscription", prefill: { email: "student@example.com" } });
     assert.deepEqual(calls.map((call) => call.name), ["billing_mutation_token_is_configured", "billing_claim_checkout", "billing_set_checkout_plan", "billing_attach_checkout_subscription"]);
     assert.deepEqual(calls[2]?.args, { p_checkout_session_id: sessionId, p_provider_plan_id: config.plans.MONTHLY });
+  });
+
+  it("releases only a new unprepared claim when plan validation fails before Razorpay creation", async () => {
+    const calls: Array<{ name: string; args: unknown }> = [];
+    let createCalls = 0;
+    const adapter = providerAdapter({
+      fetchPlan: async () => ({ id: "plan_monthly1", amount: 14900, currency: "INR", period: "monthly", interval: 6 }),
+      createSubscription: async () => { createCalls++; return subscription; },
+    });
+    const ctx = context({
+      billing_mutation_token_is_configured: true,
+      billing_claim_checkout: [{ checkout_session_id: sessionId, checkout_state: "CLAIMED", provider_subscription_id: null, subscription_status: null }],
+      billing_abandon_unprepared_checkout: true,
+    }, adapter, calls);
+    const result = await createCheckoutForUser(ctx, { billingInterval: "MONTHLY" });
+    assert.deepEqual(result, { ok: false, code: "unavailable", message: "We couldn't prepare secure checkout. Please try again." });
+    assert.equal(createCalls, 0);
+    assert.deepEqual(calls.map((call) => call.name), ["billing_mutation_token_is_configured", "billing_claim_checkout", "billing_abandon_unprepared_checkout"]);
+    assert.deepEqual(calls.at(-1)?.args, { p_checkout_session_id: sessionId });
   });
 
   it("does not create another provider subscription when a local checkout is already being created", async () => {

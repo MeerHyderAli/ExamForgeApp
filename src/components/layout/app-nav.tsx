@@ -24,6 +24,8 @@ export function AppNav() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
+                data-app-navigation
+                data-navigation-label={label}
                 className={cn(
                   "flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
                   "hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
@@ -55,6 +57,8 @@ export function MobileTabBar() {
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
+                data-app-navigation
+                data-navigation-label={label}
                 className={cn("relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[11px] font-medium outline-none transition-colors", "focus-visible:bg-accent", active ? "text-primary" : "text-muted-foreground")}
               >
                 {active ? <span aria-hidden="true" className="bg-primary absolute top-1 h-1 w-6 rounded-full" /> : null}

@@ -75,6 +75,8 @@ export function AppSidebar({ isAdmin = false }: { isAdmin?: boolean }) {
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
+                  data-app-navigation
+                  data-navigation-label={label}
                   title={collapsed ? label : undefined}
                   className={cn(
                     "group relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150 outline-none",

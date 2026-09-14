@@ -45,10 +45,15 @@ export type RazorpaySubscription = {
   createdAt: number | null;
 };
 
+export type RazorpayPlanPeriod = "daily" | "weekly" | "monthly" | "yearly";
+
 export type RazorpayPlan = {
   id: string;
   amount: number;
   currency: string;
+  /** Razorpay recurring cadence; this must match the offer shown to students. */
+  period: RazorpayPlanPeriod;
+  interval: number;
 };
 
 const configSchema = z.object({
@@ -135,11 +140,16 @@ function parseSubscription(value: unknown): RazorpaySubscription {
 }
 
 function parsePlan(value: unknown): RazorpayPlan {
-  const raw = value as { id?: unknown; item?: { amount?: unknown; currency?: unknown } };
+  // Razorpay exposes recurring cadence at the Plan entity level, separate from
+  // item.amount/currency. Reading both prevents a ₹299 monthly plan from being
+  // presented as a six-month Semester offer merely because its price matches.
+  const raw = value as { id?: unknown; period?: unknown; interval?: unknown; item?: { amount?: unknown; currency?: unknown } };
   return {
     id: planId.parse(raw.id),
     amount: z.number().int().positive().parse(raw.item?.amount),
     currency: z.string().length(3).parse(raw.item?.currency).toUpperCase(),
+    period: z.enum(["daily", "weekly", "monthly", "yearly"]).parse(raw.period),
+    interval: z.number().int().min(1).max(120).parse(raw.interval),
   };
 }
 
@@ -270,11 +280,27 @@ export function configuredPlanFor(interval: BillingInterval, config: RazorpayCon
   return config.plans[interval];
 }
 
+/** The exact recurring cadence expected for each displayed Plus billing option. */
+export function expectedRazorpayPlanCadence(interval: BillingInterval): Pick<RazorpayPlan, "period" | "interval"> {
+  switch (interval) {
+    case "MONTHLY": return { period: "monthly", interval: 1 };
+    case "SEMESTER": return { period: "monthly", interval: 6 };
+    case "ANNUAL": return { period: "yearly", interval: 1 };
+  }
+}
+
 /** Validate selected product metadata before a provider subscription is created. */
 export async function validateRazorpayPlan(adapter: RazorpayAdapter, offer: PlanOffer, configuredPlanId: string): Promise<void> {
   if (offer.amountInr === null) throw new RazorpayConfigurationError("The selected Plus offer has no published price.");
   const providerPlan = await adapter.fetchPlan(configuredPlanId);
-  if (providerPlan.id !== configuredPlanId || providerPlan.currency !== offer.currency || providerPlan.amount !== offer.amountInr * 100) {
+  const cadence = expectedRazorpayPlanCadence(offer.interval);
+  if (
+    providerPlan.id !== configuredPlanId ||
+    providerPlan.currency !== offer.currency ||
+    providerPlan.amount !== offer.amountInr * 100 ||
+    providerPlan.period !== cadence.period ||
+    providerPlan.interval !== cadence.interval
+  ) {
     throw new RazorpayConfigurationError("The selected Plus offer is not configured correctly. Please contact support.");
   }
 }

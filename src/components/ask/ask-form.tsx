@@ -6,6 +6,7 @@ import { AlertCircle, Loader2, Sparkles } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { UpgradeCta } from "@/components/entitlements/upgrade-cta";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -342,6 +343,13 @@ export function AskForm({
                       : null}
                 </p>
               </div>
+              {limitReached ? (
+                <UpgradeCta
+                  compact
+                  title="Need more AI answers today?"
+                  description="Plus removes the daily Ask AI limit. Your saved answers and Free access stay available."
+                />
+              ) : null}
             </CardContent>
           </Card>
 
