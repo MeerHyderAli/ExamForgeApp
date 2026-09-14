@@ -4,10 +4,12 @@ import { AlertCircle } from "lucide-react";
 import { AcademicInformation } from "@/components/profile/academic-information";
 import { AccountActions } from "@/components/profile/account-actions";
 import { PersonalInformation } from "@/components/profile/personal-information";
+import { PlanStatus } from "@/components/profile/plan-status";
 import { SecuritySettings } from "@/components/profile/security-settings";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { getProfileWithAcademics } from "@/lib/data/profiles";
+import { getMyEntitlements, getMySubscriptionSummary } from "@/lib/entitlements";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,7 +25,11 @@ export const metadata: Metadata = {
 export default async function ProfilePage() {
   const { user, profile } = await requireOnboardedUser();
   const supabase = await createClient();
-  const withAcademics = await getProfileWithAcademics(supabase, user.id).catch(() => null);
+  const [withAcademics, entitlements, subscription] = await Promise.all([
+    getProfileWithAcademics(supabase, user.id).catch(() => null),
+    getMyEntitlements(supabase),
+    getMySubscriptionSummary(supabase),
+  ]);
   const academicsFailed = withAcademics === null;
 
   return (
@@ -45,6 +51,7 @@ export default async function ProfilePage() {
         <AcademicInformation academic={withAcademics.academic} />
       )}
 
+      <PlanStatus entitlements={entitlements} subscription={subscription} />
       <SecuritySettings />
       <AccountActions memberSince={formatDate(profile.created_at)} />
     </div>

@@ -47,6 +47,7 @@ const doc = (o: Partial<StudentSafeDocument>): StudentSafeDocument => ({
   exam_year: null,
   source_type: "unknown",
   source_name: null,
+  resource_access: "CORE",
   created_at: `2026-01-0${n}T00:00:00Z`,
   updated_at: "2026-01-01T00:00:00Z",
   ...o,

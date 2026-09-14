@@ -70,6 +70,8 @@ npm run start   # serve the production build
 npm run lint    # ESLint
 npx tsc --noEmit  # type check
 npm run db:test   # run database migrations + RLS tests offline
+npm run monetization:test    # Phase 26 resolver and policy tests
+npm run monetization-ui:test # Phase 26 pricing/account SSR tests
 ```
 
 ## Project structure
@@ -186,3 +188,7 @@ components/assistant/       # AI Learning Assistant UI (chat, scope chips, link 
 - [x] **Phase 21** — Modern UI/UX redesign (ExamForge design system: semantic light/dark tokens, typography scale, shared primitives, collapsible sidebar + 6-tab mobile nav, redesigned pages; UI only — no logic, schema or dependency changes)
 - [x] **Phase 22** — Comprehensive testing & QA (layered suites + production-build HTTP smoke, security/XSS/RLS matrices, header hardening, `docs/QA.md` checklist; browser verification pending)
 - [x] **Phase 23** — Production infrastructure & deployment readiness (nonce-based CSP + HSTS, `/api/health`, GitHub Actions CI, Node pin, `docs/DEPLOYMENT.md`: environments, env inventory, Supabase/R2/AI production procedure, DNS/TLS, migration promotion, rollback, launch checklist; actual hosting/DNS/provider setup is manual and documented)
+- [x] **Phase 24** — VTU Academic Utilities (private manual results plus local SGPA/CGPA calculators for the explicit supported VTU scheme; no scraping or result import)
+- [x] **Phase 25** — Help, Support & Resource Requests (in-app owner-safe support workflow and admin queue; no email/chat/attachments/auto fulfilment)
+- [x] **Phase 26** — Monetization & Entitlement Architecture (`FREE`/`PLUS` authorization, fail-closed subscription resolver, Core/Premium resource enforcement, pricing/account information only; no payment, checkout, ads or billing)
+- [ ] **Phase 27** — Payments, billing, premium operations and advertising policy (explicitly deferred; see [`docs/MONETIZATION.md`](docs/MONETIZATION.md))

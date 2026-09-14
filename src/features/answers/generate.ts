@@ -7,6 +7,7 @@ import {
   checkAiUsage,
   generateAnswer,
   recordAiUsage,
+  recordAiUsageStatus,
   type AiUsageStatus,
   type AnswerResponse,
 } from "@/lib/ai";
@@ -159,8 +160,7 @@ export async function generateAnswerForUser(ctx: AskContext, raw: unknown): Prom
   }
   try {
     await recordAiUsage(db, user.id, "answer");
-    const used = usage.used + 1;
-    usage = { ...usage, used, remaining: Math.max(0, usage.limit - used), allowed: used < usage.limit };
+    usage = recordAiUsageStatus(usage);
   } catch (err) {
     // Never fail a successful generation on accounting; just log it.
     log("usage_record_failed", { userId: user.id, error: describe(err) });

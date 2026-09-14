@@ -41,7 +41,7 @@ import type {
 export * from "./errors";
 export type * from "./types";
 export { getAiConfig, describeAiConfig } from "./config";
-export { checkAiUsage, recordAiUsage, type AiUsageStatus } from "./usage";
+export { checkAiUsage, recordAiUsage, recordAiUsageStatus, type AiUsageStatus } from "./usage";
 export { IMPORTANT_QUESTIONS_PROMPT_VERSION } from "./prompts/important-questions";
 export { ASSISTANT_ACTION_KINDS, type AssistantActionKind } from "./schemas/assistant";
 

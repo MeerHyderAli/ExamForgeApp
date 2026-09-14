@@ -351,6 +351,242 @@ export type Database = {
           },
         ];
       };
+      academic_results: {
+        Row: {
+          id: string;
+          user_id: string;
+          scheme_id: string;
+          semester_number: number;
+          source: string;
+          status: string;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          scheme_id: string;
+          semester_number: number;
+          source?: string;
+          status?: string;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          scheme_id?: string;
+          semester_number?: number;
+          source?: string;
+          status?: string;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "academic_results_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "academic_results_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "schemes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      academic_result_subjects: {
+        Row: {
+          id: string;
+          result_id: string;
+          position: number;
+          course_code: string | null;
+          course_name: string;
+          credits: number;
+          grade: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          result_id: string;
+          position: number;
+          course_code?: string | null;
+          course_name: string;
+          credits: number;
+          grade: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          result_id?: string;
+          position?: number;
+          course_code?: string | null;
+          course_name?: string;
+          credits?: number;
+          grade?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "academic_result_subjects_result_id_fkey";
+            columns: ["result_id"];
+            isOneToOne: false;
+            referencedRelation: "academic_results";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      support_requests: {
+        Row: {
+          id: string;
+          user_id: string;
+          request_type: string;
+          title: string;
+          description: string;
+          status: string;
+          priority: string;
+          student_visible_response: string | null;
+          internal_note: string | null;
+          bug_expected_behavior: string | null;
+          bug_reproduction_details: string | null;
+          feature_why_useful: string | null;
+          resource_type: string | null;
+          scheme_id: string | null;
+          branch_id: string | null;
+          semester_id: string | null;
+          subject_id: string | null;
+          module_id: string | null;
+          requested_session: string | null;
+          requested_year: number | null;
+          resolved_at: string | null;
+          closed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          request_type: string;
+          title: string;
+          description: string;
+          status?: string;
+          priority?: string;
+          student_visible_response?: string | null;
+          internal_note?: string | null;
+          bug_expected_behavior?: string | null;
+          bug_reproduction_details?: string | null;
+          feature_why_useful?: string | null;
+          resource_type?: string | null;
+          scheme_id?: string | null;
+          branch_id?: string | null;
+          semester_id?: string | null;
+          subject_id?: string | null;
+          module_id?: string | null;
+          requested_session?: string | null;
+          requested_year?: number | null;
+          resolved_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          request_type?: string;
+          title?: string;
+          description?: string;
+          status?: string;
+          priority?: string;
+          student_visible_response?: string | null;
+          internal_note?: string | null;
+          bug_expected_behavior?: string | null;
+          bug_reproduction_details?: string | null;
+          feature_why_useful?: string | null;
+          resource_type?: string | null;
+          scheme_id?: string | null;
+          branch_id?: string | null;
+          semester_id?: string | null;
+          subject_id?: string | null;
+          module_id?: string | null;
+          requested_session?: string | null;
+          requested_year?: number | null;
+          resolved_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "support_requests_user_id_fkey"; columns: ["user_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_scheme_id_fkey"; columns: ["scheme_id"]; isOneToOne: false; referencedRelation: "schemes"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_branch_id_fkey"; columns: ["branch_id"]; isOneToOne: false; referencedRelation: "branches"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_semester_id_fkey"; columns: ["semester_id"]; isOneToOne: false; referencedRelation: "semesters"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_subject_id_fkey"; columns: ["subject_id"]; isOneToOne: false; referencedRelation: "subjects"; referencedColumns: ["id"]; },
+          { foreignKeyName: "support_requests_module_id_fkey"; columns: ["module_id"]; isOneToOne: false; referencedRelation: "modules"; referencedColumns: ["id"]; },
+        ];
+      };
+      subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          plan: string;
+          status: string;
+          provider: string;
+          provider_subscription_id: string;
+          starts_at: string;
+          ends_at: string;
+          cancel_at_period_end: boolean;
+          cancelled_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          plan: string;
+          status: string;
+          provider: string;
+          provider_subscription_id: string;
+          starts_at: string;
+          ends_at: string;
+          cancel_at_period_end?: boolean;
+          cancelled_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          plan?: string;
+          status?: string;
+          provider?: string;
+          provider_subscription_id?: string;
+          starts_at?: string;
+          ends_at?: string;
+          cancel_at_period_end?: boolean;
+          cancelled_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       generated_answers: {
         Row: {
           id: string;
@@ -574,6 +810,7 @@ export type Database = {
           publication_status: string;
           processing_status: string;
           analysis_enabled: boolean;
+          resource_access: string;
           error_message: string | null;
           uploaded_by: string;
           created_at: string;
@@ -604,6 +841,7 @@ export type Database = {
           publication_status?: string;
           processing_status?: string;
           analysis_enabled?: boolean;
+          resource_access?: string;
           error_message?: string | null;
           uploaded_by: string;
           created_at?: string;
@@ -634,6 +872,7 @@ export type Database = {
           publication_status?: string;
           processing_status?: string;
           analysis_enabled?: boolean;
+          resource_access?: string;
           error_message?: string | null;
           uploaded_by?: string;
           created_at?: string;
@@ -898,6 +1137,46 @@ export type Database = {
       };
     };
     Views: {
+      /** Phase 26 — safe projection of the caller's subscription lifecycle. */
+      my_subscription_status: {
+        Row: {
+          plan: string;
+          status: string;
+          starts_at: string;
+          ends_at: string;
+          cancel_at_period_end: boolean;
+          cancelled_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Relationships: [];
+      };
+      /** Phase 25 — safe projection for the request owner; no internal notes. */
+      student_support_requests: {
+        Row: {
+          id: string; request_type: string; title: string; description: string; status: string; priority: string;
+          student_visible_response: string | null; bug_expected_behavior: string | null; bug_reproduction_details: string | null;
+          feature_why_useful: string | null; resource_type: string | null; requested_session: string | null; requested_year: number | null;
+          resolved_at: string | null; closed_at: string | null; created_at: string; updated_at: string;
+          scheme_name: string | null; branch_name: string | null; semester_number: number | null;
+          subject_name: string | null; subject_code: string | null; module_name: string | null; module_number: number | null;
+        };
+        Relationships: [];
+      };
+      /** Phase 25 — admin-only projection, including internal working notes. */
+      admin_support_requests: {
+        Row: {
+          id: string; user_id: string; request_type: string; title: string; description: string; status: string; priority: string;
+          student_visible_response: string | null; internal_note: string | null; bug_expected_behavior: string | null;
+          bug_reproduction_details: string | null; feature_why_useful: string | null; resource_type: string | null;
+          scheme_id: string | null; branch_id: string | null; semester_id: string | null; subject_id: string | null; module_id: string | null;
+          requested_session: string | null; requested_year: number | null; resolved_at: string | null; closed_at: string | null;
+          created_at: string; updated_at: string; requester_name: string | null; requester_email: string | null;
+          scheme_name: string | null; branch_name: string | null; semester_number: number | null;
+          subject_name: string | null; subject_code: string | null; module_name: string | null; module_number: number | null;
+        };
+        Relationships: [];
+      };
       /** Phase 11A.1 — student-safe, self-authorizing projection of document_sources. */
       student_documents: {
         Row: {
@@ -918,6 +1197,7 @@ export type Database = {
           source_name: string | null;
           created_at: string;
           updated_at: string;
+          resource_access: string;
         };
         Relationships: [
           {
@@ -974,9 +1254,26 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      get_my_entitlement_state: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          subscription_plan: string | null;
+          subscription_status: string | null;
+          subscription_starts_at: string | null;
+          subscription_ends_at: string | null;
+        }[];
+      };
       get_student_document_key: {
         Args: { doc_id: string };
         Returns: string | null;
+      };
+      create_academic_result: {
+        Args: { p_scheme_id: string; p_semester_number: number; p_subjects: Json };
+        Returns: Database["public"]["Tables"]["academic_results"]["Row"];
+      };
+      update_academic_result: {
+        Args: { p_result_id: string; p_expected_version: number; p_scheme_id: string; p_semester_number: number; p_subjects: Json };
+        Returns: Database["public"]["Tables"]["academic_results"]["Row"] | null;
       };
     };
     Enums: Record<string, never>;

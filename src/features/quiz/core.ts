@@ -7,6 +7,7 @@ import {
   checkAiUsage,
   generateQuiz,
   recordAiUsage,
+  recordAiUsageStatus,
   type AiUsageStatus,
 } from "@/lib/ai";
 import { getAiRuntime, type AiRuntime } from "@/lib/ai/factory";
@@ -47,6 +48,8 @@ export interface QuizContext {
   profile: Profile;
   db: DbClient;
   runtime?: AiRuntime;
+  /** Selects an entitlement limit while retaining the shared quiz tracker. */
+  usageEntitlement?: "quiz" | "exam";
   log?: (event: string, data: Record<string, unknown>) => void;
 }
 
@@ -131,7 +134,7 @@ export async function generateQuizForUser(ctx: QuizContext, raw: unknown): Promi
   // --- usage limit ---------------------------------------------------------
   let usage: AiUsageStatus;
   try {
-    usage = await checkAiUsage(db, user.id, "quiz");
+    usage = await checkAiUsage(db, user.id, "quiz", undefined, ctx.usageEntitlement ?? "quiz");
   } catch (err) {
     log("usage_check_failed", { userId: user.id, error: describe(err) });
     return fail("unavailable");
@@ -178,8 +181,7 @@ export async function generateQuizForUser(ctx: QuizContext, raw: unknown): Promi
   }
   try {
     await recordAiUsage(db, user.id, "quiz");
-    const used = usage.used + 1;
-    usage = { ...usage, used, remaining: Math.max(0, usage.limit - used), allowed: used < usage.limit };
+    usage = recordAiUsageStatus(usage);
   } catch (err) {
     log("usage_record_failed", { userId: user.id, error: describe(err) });
   }

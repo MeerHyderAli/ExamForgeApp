@@ -5,10 +5,26 @@ deployed, verified and rolled back. Variable **names** only — never values.
 Local/dev setup lives in `docs/SETUP.md`; the QA recipe in `docs/QA.md`.
 
 > **Status honesty.** Everything in this document that says *repository
-> side* was implemented and verified in this repo. Everything marked
-> **MANUAL** is dashboard/DNS/account work that has **not** been performed
-> from this environment (no Vercel/Supabase/Cloudflare/DNS access). Nothing
-> below should be read as "already deployed".
+> side* was implemented and verified in this repo. The owner manually
+> confirmed the live state below; other items marked **MANUAL** remain
+> dashboard/DNS/account work not performed from this environment. Do not
+> infer completion of a manual item unless it is explicitly marked complete.
+
+## Live state (manually confirmed)
+
+- Production deploy: `https://examforge.vercel.app`, deployed from `main`.
+- Supabase project `examforge-prod` has all 12 migrations applied; its Site
+  URL and Redirect URLs point to the `vercel.app` deployment. The built-in
+  mailer was manually verified with test users (rate-limited to 2 emails/hr).
+- Cloudflare R2 bucket `examforge-prod` is private and uses a scoped token.
+- Gemini is live with `GEMINI_MODEL=gemini-3.6-flash`; Google retired
+  `gemini-2.5-flash` for new API projects (the production 404 was confirmed).
+- The real-deployment browser CSP check passed: console clean, with CSP and
+  HSTS present.
+- Custom domain, Resend SMTP, Vercel Pro, branch protection and a backup plan
+  remain deferred to launch. Preview deployments currently share production
+  Supabase; that is acceptable only while the owner is the sole user and a
+  separate staging project is required before launch.
 
 ---
 
@@ -278,23 +294,23 @@ or restore → smoke → communicate.
 Application
 - [x] production build passes · [x] tests pass · [x] TypeScript · [x] lint
 - [ ] canonical domain configured (MANUAL) · [ ] HTTPS verified (MANUAL) · [ ] redirects verified on real host (MANUAL)
-- [x] security headers · [x] CSP implemented and smoke-verified locally · [ ] CSP zero-violation check on the real deployment (MANUAL)
+- [x] security headers · [x] CSP implemented and smoke-verified locally · [x] CSP zero-violation check on the real deployment (manual; `https://examforge.vercel.app`)
 
 Supabase
-- [ ] production project · [ ] `supabase db push` · [x] RLS (86 automated) · [x] indexes reviewed · [ ] Site URL / Redirect URLs · [ ] backup plan chosen
+- [x] production project (`examforge-prod`) · [x] `supabase db push` (all 12 migrations) · [x] RLS (86 automated) · [x] indexes reviewed · [x] Site URL / Redirect URLs (current `vercel.app` host) · [ ] backup plan chosen
 
 R2
-- [ ] production bucket · [x] private model in code · [x] no CORS needed · [ ] signed URL real test · [x] credentials server-only · [x] deletion behaviour documented
+- [x] production bucket (`examforge-prod`) · [x] private model in code · [x] no CORS needed · [ ] signed URL real test · [x] credentials server-only · [x] deletion behaviour documented
 
 AI
-- [ ] production provider key set · [x] keys server-only · [x] timeout · [x] quotas · [x] failure behaviour tested (mock) · [ ] console spend caps
+- [x] production Gemini key set · [x] keys server-only · [x] timeout · [x] quotas · [x] failure behaviour tested (mock) · [ ] console spend caps
 
 CI/CD
-- [x] workflow committed · [ ] first green run on GitHub (verify after push) · [x] PR/preview/promotion/rollback documented · [ ] branch protection
+- [x] workflow committed · [x] first green run on GitHub · [x] PR/preview/promotion/rollback documented · [ ] branch protection
 
 Security (automated, all green): open redirect · XSS · prompt injection · RLS · service-role isolation · env exposure · Server-Action origin.
 
-Smoke (real deployment): all rows in §13 — **NOT TESTED** until a deployment exists.
+Smoke (real deployment): the CSP zero-violation console check is **PASS (manual)**. The remaining §13 rows are **NOT TESTED / not yet recorded**.
 
 ## 16. Logging baseline
 
@@ -316,7 +332,8 @@ cost dashboards are **Phase 27**.
 | 2–3 `auth/v1/user` calls per request | Caching backlog (Phase 22) | 27 |
 | Quota check-then-increment race | Phase 7 backlog | monetization phase |
 | R2 orphan on partial delete | Phase 11D backlog | later |
-| Real Supabase / R2 / AI / DNS / browser verification | No credentials/tooling in this environment | at deploy time |
+| Preview deployments currently share production Supabase | Temporary sole-owner exception; preview data can affect production and must not be used by other users | Create and use a separate staging Supabase project before launch |
+| Real Supabase / R2 / AI / DNS / browser verification | Most live verification remains manual; the production CSP zero-violation check is complete | at deploy time / launch |
 
 ## 18. Phase 27 handoff (observability)
 

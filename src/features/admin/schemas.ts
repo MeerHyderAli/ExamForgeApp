@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   DOCUMENT_TYPES,
   DOCX_MIME,
+  RESOURCE_ACCESS_LEVELS,
   type DocumentMimeType,
   type DocumentType,
   EXAM_SESSIONS,
@@ -29,6 +30,7 @@ export const PDF_MIME = "application/pdf";
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 export const documentTypeSchema = z.enum(DOCUMENT_TYPES);
+export const resourceAccessSchema = z.enum(RESOURCE_ACCESS_LEVELS);
 export const publicationStatusSchema = z.enum(PUBLICATION_STATUSES);
 export const processingStatusSchema = z.enum(PROCESSING_STATUSES);
 export const examSessionSchema = z.enum(EXAM_SESSIONS);
@@ -45,6 +47,7 @@ const optionalText = (max: number) =>
 export const uploadDocumentSchema = z
   .object({
     documentType: documentTypeSchema,
+    resourceAccess: z.preprocess(blankToUndefined, resourceAccessSchema.default("CORE")),
     schemeId: uuid,
     branchId: uuid,
     semesterId: uuid,
@@ -84,6 +87,7 @@ export const uploadDocumentSchema = z
   })
   .transform((v) => ({
     documentType: v.documentType,
+    resourceAccess: v.resourceAccess,
     schemeId: v.schemeId,
     branchId: v.branchId,
     semesterId: v.semesterId,
@@ -142,6 +146,7 @@ export type DocumentFiltersInput = z.infer<typeof documentFiltersSchema>;
 
 export interface UploadFieldErrors {
   documentType?: string;
+  resourceAccess?: string;
   schemeId?: string;
   branchId?: string;
   semesterId?: string;

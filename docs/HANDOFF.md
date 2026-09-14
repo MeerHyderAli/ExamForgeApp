@@ -2,11 +2,11 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (as of Phase 7 completion)
+## Session state (Phase 26 — Monetization & Entitlement Architecture)
 
-- **Branch:** `arena/01a0754c-examforgeapp` (PR #2 contains Phases 2–5
-  as separate commits). Phase 1 is merged in `main` (PR #1).
-- All work is pushed to GitHub — no local-only patches.
+- **Branch:** `arena/01a0958f-examforgeapp` (Arena working branch).
+- Phase 26 adds provider-neutral Free/Plus entitlement resolution only. The security model, plan vocabulary, subscription source boundary, resource enforcement, and explicit commercial deferrals are in [`MONETIZATION.md`](./MONETIZATION.md).
+- It does not add payments, checkout, Razorpay, webhooks, lifecycle jobs, fabricated subscriptions, ads/AdSense, or billing. Phase 25 support/resource requests remain Free-functional and no priority SLA is promised.
 
 ## Phase status
 
@@ -39,6 +39,10 @@
 | 18 — Long-term performance history (`/performance?trend=90`, weekly buckets, sample-size hints, subject → module progression, date-bounded history) | ✅ Done (same branch) |
 | 19 — Exam readiness system (`/readiness`, derived NOT_STARTED/INSUFFICIENT_DATA/NEEDS_REVISION/BUILDING/ALMOST_READY/READY per subject, next-action guidance) | ✅ Done (same branch) |
 | 20 — AI Learning Assistant (`/assistant`, grounded conversational layer over performance/readiness/planner/IQ/Student Corner) | ✅ Done (same branch) |
+| 24 — VTU Academic Utilities (`/results`, private manual result facts; public `/calculators/*`) | ✅ Done (this branch; rule/scope details in `docs/ACADEMIC-UTILITIES.md`) |
+| 25 — Help, Support & Resource Requests (`/support`, `/admin/support`) | ✅ Done (this branch; security/workflow details in `docs/SUPPORT.md`) |
+| 26 — Monetization & Entitlement Architecture (`/plans`, profile plan status) | ✅ Done (this branch; authorization details in `docs/MONETIZATION.md`) |
+| 27 — Payments, Billing & Monetization Operations | ⬜ Deferred (see `docs/MONETIZATION.md` §Phase 27 / launch backlog) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -1400,6 +1404,22 @@ the Phase 23 additions in DEPLOYMENT.md §17.
 
 Test totals after Phase 23: 28 suites / 766 assertions + 138 smoke checks.
 
+### Deployment status (manually confirmed after Phase 23)
+
+- Production is live from `main` at `https://examforge.vercel.app`.
+- `examforge-prod` has all 12 migrations applied; its Site URL and Redirect
+  URLs point at the `vercel.app` deployment. The built-in mailer was manually
+  confirmed with test users (2 emails/hr).
+- The private `examforge-prod` R2 bucket uses a scoped token. Gemini is live
+  with `GEMINI_MODEL=gemini-3.6-flash`; `gemini-2.5-flash` was retired for new
+  API projects and produced a confirmed production 404.
+- The real-deployment CSP check passed manually (browser console clean; CSP
+  and HSTS present). CI has had its first green GitHub run.
+- Preview deployments currently share production Supabase. This is acceptable
+  only while the owner is the sole user; a separate staging Supabase project
+  is a launch prerequisite. Custom domain, Resend SMTP, Vercel Pro, branch
+  protection and a backup plan remain deferred to launch.
+
 ## Sandbox-specific notes
 
 - `ui.shadcn.com` and `fonts.googleapis.com` are **blocked** in the dev
@@ -1432,3 +1452,87 @@ the phase instructions.
   `features/{auth,answers,quiz,profile}`, `lib/{supabase,ai}`, `hooks/`.
 - Academic data (schemes/branches/semesters/subjects/modules) comes from
   the database — never hardcoded in components.
+
+## Phase 24 — VTU Academic Utilities
+
+The complete authority, non-goals, supported/unsupported scheme boundary, and
+future-provider requirements are in [`ACADEMIC-UTILITIES.md`](./ACADEMIC-UTILITIES.md).
+
+- **Private facts and RLS:** migration `20260911000001_academic_results.sql`
+  adds `academic_results` plus `academic_result_subjects`, owner-only RLS,
+  schema constraints, and atomic SECURITY INVOKER create/update functions.
+  They derive the owner from `auth.uid()` and use optimistic `version`s; no
+  service-role key, marks, USN, grade-card file, or computed GPA is stored.
+- **Rule engine:** `src/features/results/{schemes,core}.ts` is a pure,
+  explicit registry. Only the exact seeded B.E./B.Tech. `2022 Scheme` row is
+  calculated. It maps official grade points, excludes audit/non-credit cases,
+  uses credit-weighted—not unweighted—CGPA, returns typed unavailable errors
+  for unsupported/unresolved rules, rounds displayed GPA to two decimals,
+  supports the clause 22OB 6.7 `CGPA × 10` conversion with its caveat, and
+  includes an unreachable-aware target planner.
+- **Data/actions/UI:** the injected RLS data layer is
+  `src/lib/data/academic-results.ts`; strict Zod and framework-free mutation
+  service are in `src/features/results/`; server actions independently require
+  `requireOnboardedUser()`. `/results` provides a minimal private history,
+  detail, edit, and delete flow. `/calculators/{sgpa,cgpa,cgpa-target}` are
+  public local calculators that do not save or fetch data. Results is desktop
+  navigation/"More tools" only, not a mobile tab or dashboard performance
+  section.
+- **Test adapter:** `supabase/tests/mock-supabase.mjs` now commits successful
+  RPC calls (matching PostgREST) and expands composite function returns once,
+  so transactional academic-result server-service tests are real rather than
+  mocked-out writes.
+
+### Phase 24 verification
+
+- `npm test` — **passed** (the full repository suite, including the Phase 24
+  database, calculation/service, UI, existing dashboard regression, and QA
+  suites). No manually started mock Supabase process was running for this run.
+- `npm run db:test` — **91 passed, 0 failed** (real migrations/PGlite; includes
+  atomic write/edit/delete, constraints, owner-only RLS, anonymous function and
+  table denial, stale, and cross-user cases).
+- `npm run results:test` — **16 tests passed** (pure calculation/validation and
+  real-migration mock-Supabase service tests, including zero-credit target
+  validation and active-scheme write lookup).
+- `npm run results-ui:test` — **4 tests passed** (labels, local-only calculator
+  boundaries, desktop-only nav, static history/summary, escaping, and preview
+  input contract).
+- `npm run typecheck`, `npm run lint`, and `npm run build` — **passed**. The
+  production build lists `/results`, `/results/[id]`, `/results/[id]/edit`,
+  `/results/new`, and all three `/calculators/*` routes.
+- `npm audit --audit-level=high` — **0 vulnerabilities**.
+- Production-build smoke against the local mock Supabase — **passed**:
+  anonymous `/results` redirected to login (307); each public calculator route
+  returned 200 with its 2022-scheme boundary and CSP; existing
+  `scripts/qa-smoke.mjs` completed **138 passed, 0 failed**. The mock and
+  production server were stopped afterward.
+- Browser, responsive/device-width, keyboard, screen-reader, and live-VTU
+  verification remain **BLOCKED** in this sandbox. The smoke used local mock
+  data only; it did not contact VTU, import a real result, or validate a real
+  grade card.
+
+## Phase 25 — Help, Support & Resource Requests
+
+The full product/security guide is [`SUPPORT.md`](./SUPPORT.md).
+
+- **Scope and routes:** authenticated/onboarded students use `/support`, request-specific screens (`/contact`, `/bug-report`, `/feature-request`, `/resource-request`), `/support/requests`, and owner-safe `/support/requests/[requestId]`. Help is available in the account menu only; it is not a permanent mobile tab or dashboard expansion. The FAQ is restricted to existing AI-limit, Exam Mode, Study Plan, Readiness, Saved Answers, manual VTU Results/SGPA/CGPA, resource-request, and bug-report functionality.
+- **Model:** `20260913000001_support_requests.sql` creates `support_requests` with closed type/status/priority vocabularies, timestamped lifecycle, staff-only internal note, student-visible response, bug/feature detail fields, and structured resource fields. The resource request service records the submitting profile's scheme/branch/semester; optional subject/module IDs are resolved against its currently authorized Phase 17 subject tree. FKs and validation reject foreign subject/module combinations. Scope references stay on the request if the profile later changes.
+- **Authorization:** RLS plus narrow column privileges permit a student to insert only their own initial request and to read only the `student_support_requests` safe view. That view omits `user_id`/`internal_note`; direct base-column access cannot read request bodies or staff notes. `admin_support_requests` is explicitly security-definer + `public.is_admin()` restricted and is the only admin read source. Every write action derives identity server-side; no service-role client or bypass exists. The database insert/lifecycle triggers enforce defaults, role-gated updates, legal transitions, and server-derived `resolved_at`/`closed_at`.
+- **Admin:** `/admin/support` uses the existing admin shell and bounded filterable list (100 rows) with fixed parallel status counts; `/admin/support/[requestId]` displays student facts/context and has a separate student-visible response plus private note. Both pages call `requireAdmin()`; every mutation calls `requireAdminActor()`.
+- **Verification:** `npm test` passed with **96/0** migration/RLS cases plus **710/0** Node-test cases across **31** runners (**806 total automated cases**); the new `support:test` has **5/0** and `support-ui:test` **4/0**. `npm run typecheck`, `npm run lint`, `npm run build`, and `npm audit --audit-level=high` all passed (0 audit vulnerabilities). The production-build mock-Supabase HTTP smoke passed **147/0** checks, including support owner/admin boundaries; processes were stopped afterward. See `docs/QA.md`.
+- **Manual verification still required:** student form submission for every request type; filters at mobile/desktop widths; student cross-account detail denial; admin role assignment + response/status transitions; text selection/keyboard focus/error announcements; screen-reader labels; live Supabase migration/policies; and the real document workflow after an admin decides to fulfill a request.
+- **New Phase 25 deferred items only:** student replies/threading while `WAITING_FOR_STUDENT`; attachment upload/virus scanning; email or in-app notifications; audited staff assignment/history; pagination/search beyond the 100-row administrative cap; resource-request fulfillment linking to a published Student Corner document. These require product/retention/notification/storage decisions and are not silently included here.
+
+## Phase 26 — Monetization & Entitlement Architecture
+
+Full security and product boundary: [`MONETIZATION.md`](./MONETIZATION.md).
+
+- **Scope:** provider-neutral `FREE` / `PLUS` authorization only. No payment provider, checkout, payment collection, webhook, subscription lifecycle worker, fake active subscription, Razorpay dependency, provider credential, ad network/script, or billing implementation was added.
+- **Source chain:** a future verified payment event may write a subscription; `public.subscriptions` is then the provider-neutral lifecycle source; `get_my_entitlement_state()` derives identity from `auth.uid()` and feeds `getMyEntitlements()`; all feature code consumes the resulting stable entitlement snapshot rather than raw provider/payment information. Any unavailable, unknown, malformed, expired, future-dated or non-entitling state resolves to `FREE`.
+- **Schema/RLS:** `20260914000001_monetization_entitlements.sql` adds `subscriptions` (`user_id`, plan/status/provider/provider subscription ID, current start/end/cancel fields, timestamps, constraints/indexes). RLS is enabled and anon/authenticated receive no base table privilege, so a student cannot read, insert, update, cancel, or forge a status. `my_subscription_status` is a limited owner-only account view without provider identifiers. No entitlement override table/bypass was added; a secure auditable override design is explicitly deferred.
+- **Entitlements:** `src/types/entitlements.ts` centralises `ADS_ENABLED`, `PREMIUM_RESOURCES`, `RESOURCE_ON_DEMAND`, `PRIORITY_RESOURCE_REQUESTS`, `PRIORITY_SUPPORT`, `ADVANCED_ANALYTICS`, `AI_ANSWER_LIMIT`, `AI_QUIZ_LIMIT`, `AI_ASSISTANT_LIMIT`, and `EXAM_SIMULATION_LIMIT`. `UNLIMITED` is an explicit literal, never a numeric sentinel. `shouldShowAds()` is policy-only and renders nothing. `supportEntitlementBoundary()` preserves Phase 25 Free behavior—there is no SLA/rerouting/fulfillment change.
+- **AI:** `ai_usage` remains the only tracker. The resolver supplies its limit: Ask uses answer, Assistant uses assistant while retaining the answer bucket, Quiz uses quiz, and Exam Simulation uses exam while retaining the quiz bucket. Free defaults remain `AI_MAX_ANSWERS_PER_DAY`/`AI_MAX_QUIZZES_PER_DAY`; Plus is unlimited. No second counter or usage table was introduced.
+- **Resources:** `document_sources.resource_access` is `CORE | PREMIUM`, with all pre-existing rows defaulted to `CORE`. The existing admin upload form has a small access selector for new records. Both `student_documents` and `get_student_document_key()` use the fail-closed database Plus predicate, preventing a Free user from listing premium metadata or obtaining a signed-key path. Student Corner only shows its Plus CTA based on server-resolved access; UI hiding is not relied upon for authorization.
+- **UI:** `/plans` is an informational comparison only; Profile gets a truthful plan/status card; `LockedFeatureCta` links only to `/plans`. Optional centralized, display-only INR price variables are `EXAMFORGE_PLUS_MONTHLY_PRICE_INR`, `EXAMFORGE_PLUS_SEMESTER_PRICE_INR`, and `EXAMFORGE_PLUS_ANNUAL_PRICE_INR`; all billing intervals map to Plus but cannot affect access.
+- **Tests:** `monetization:test` (**6/0**) and `monetization-ui:test` (**4/0**) cover plan vocabulary, the one-row PostgREST RPC adapter, resolver failures, explicit unlimited behavior, payment/price separation, ad/support seams, plans/locked/account UI. `db:test` adds subscription privilege/constraint, anonymous RPC, premium metadata/key, cross-user, and all end-state revocation coverage. Existing Admin test verifies Core default and Premium upload classification. Final `npm test` passed **99/0** real-migration/RLS cases plus **721/0** Node/SSR cases across **33** runners (**820 total**); `typecheck`, `lint`, `build`, and `npm audit --audit-level=high` passed (0 vulnerabilities). The production-build mock-Supabase smoke passed **149/0**, including `/plans` and the truthful Free account status; both mock processes were stopped afterward. See [`QA.md`](./QA.md).
+- **Deferred to Phase 27:** payment/provider choice; verified idempotent webhooks; checkout; subscription write/reconciliation/cancellation/refunds; audited operator override design; premium bulk/edit tooling; resource fulfilment/support operations and notifications; any priority policy/SLA; ad privacy/consent/placement; price/product rollout; GST/tax/invoice/ledger/refund retention; monitoring/audit logs/rate limits; real production DB/R2/provider and browser/a11y rollout checks.

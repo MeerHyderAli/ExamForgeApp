@@ -60,6 +60,7 @@ export async function uploadDocumentAction(formData: FormData): Promise<UploadRe
   const str = (k: string) => formData.get(k);
   const fields = {
     documentType: str("documentType"),
+    resourceAccess: str("resourceAccess"),
     schemeId: str("schemeId"),
     branchId: str("branchId"),
     semesterId: str("semesterId"),

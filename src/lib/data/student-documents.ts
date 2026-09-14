@@ -3,8 +3,10 @@ import "server-only";
 import type { Profile } from "@/types/user";
 import {
   DOCUMENT_TYPES,
+  RESOURCE_ACCESS_LEVELS,
   SOURCE_TYPES,
   type DocumentType,
+  type ResourceAccess,
   type SourceType,
   type StudentDocumentRow,
   type StudentSafeDocument,
@@ -62,7 +64,10 @@ function normalise(row: StudentDocumentRow): StudentSafeDocument {
   const source_type = (SOURCE_TYPES as readonly string[]).includes(row.source_type)
     ? (row.source_type as SourceType)
     : ("unknown" as SourceType);
-  return { ...row, document_type, source_type };
+  const resource_access = (RESOURCE_ACCESS_LEVELS as readonly string[]).includes(row.resource_access)
+    ? (row.resource_access as ResourceAccess)
+    : ("CORE" as ResourceAccess);
+  return { ...row, document_type, source_type, resource_access };
 }
 
 /**

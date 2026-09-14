@@ -168,6 +168,7 @@ describe("Admin documents (real migrations, student + admin)", () => {
     assert.equal(documentTypeSchema.safeParse("notes").success, false);
     assert.equal(documentTypeSchema.safeParse("question_paper").success, false);
     assert.equal(publicationStatusSchema.safeParse("live").success, false);
+    assert.equal(uploadDocumentSchema.safeParse(fields(subj, { resourceAccess: "PAYWALL_FORGED" })).success, false);
     assert.equal(uploadDocumentSchema.safeParse(fields(subj, { documentType: "notes" })).success, false);
     assert.equal(uploadDocumentSchema.safeParse(fields(subj, { title: "   " })).success, false);
     assert.equal(uploadDocumentSchema.safeParse(fields(subj, { sourceUrl: "javascript:alert(1)" })).success, false);
@@ -195,6 +196,7 @@ describe("Admin documents (real migrations, student + admin)", () => {
       assert.equal(ok.data.examYear, 2025);
       assert.equal(ok.data.analysisEnabled, true);
       assert.equal(ok.data.sourceType, "unknown");
+      assert.equal(ok.data.resourceAccess, "CORE");
     }
     const iq = uploadDocumentSchema.safeParse(iqFields(subj, { subjectId: subj.id, moduleId: mod1 }));
     assert.equal(iq.success, true);
@@ -310,6 +312,19 @@ describe("Admin documents (real migrations, student + admin)", () => {
     assert.equal(loaded?.subject, null);
     assert.equal(loaded?.module, null);
   });
+  it("13aa. admin may classify a new document as Premium; absence safely defaults to Core", async () => {
+    const mem = memoryStorage();
+    const premium = await uploadDocumentForAdmin(ctx(bob, mem.storage), pyqFields(subj, { title: "Premium PYQ", resourceAccess: "PREMIUM" }), file("premium.pdf", pdf("premium-pyq")));
+    assert.equal(premium.ok, true, JSON.stringify(premium));
+    if (premium.ok) assert.equal(premium.document.resource_access, "PREMIUM");
+    const core = await uploadDocumentForAdmin(ctx(bob, mem.storage), pyqFields(subj, { title: "Core PYQ" }), file("core.pdf", pdf("core-pyq")));
+    assert.equal(core.ok, true, JSON.stringify(core));
+    if (core.ok) assert.equal(core.document.resource_access, "CORE");
+    // Keep the suite's older aggregate/filter fixtures deterministic.
+    if (premium.ok) assert.ifError((await bob.db.from("document_sources").delete().eq("id", premium.document.id)).error);
+    if (core.ok) assert.ifError((await bob.db.from("document_sources").delete().eq("id", core.document.id)).error);
+  });
+
   it("13b. admin uploads a subject PYQ with exam metadata and a combined semester PYQ without subject", async () => {
     const mem = memoryStorage();
     const a = await uploadDocumentForAdmin(ctx(bob, mem.storage), pyqFields(subj, { title: "DSA – January 2025", examYear: "2025", examSession: "jan" }), file("qp1.pdf", pdf("qp-jan-2025")));

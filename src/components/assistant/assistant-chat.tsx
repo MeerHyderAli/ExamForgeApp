@@ -13,6 +13,7 @@ import { ASSISTANT_HISTORY_MAX, ASSISTANT_MESSAGE_MAX } from "@/features/assista
 import { messageProblem } from "@/features/assistant/schemas";
 import type { AssistantSelection } from "@/features/assistant/types";
 import type { AiUsageStatus } from "@/lib/ai";
+import { isUnlimited } from "@/types";
 
 import { AssistantMessage, type ChatMessage } from "./assistant-message";
 
@@ -172,7 +173,9 @@ export function AssistantChat({
                 {limitReached
                   ? "You've reached today's AI limit. Please try again tomorrow."
                   : usage
-                    ? `${usage.remaining} of ${usage.limit} AI requests left today (shared with Ask AI). Ctrl/⌘+Enter to send.`
+                    ? isUnlimited(usage.limit)
+                      ? "Unlimited AI requests on your current plan (shared with Ask AI). Ctrl/⌘+Enter to send."
+                      : `${usage.remaining} of ${usage.limit} AI requests left today (shared with Ask AI). Ctrl/⌘+Enter to send.`
                     : "Ctrl/⌘+Enter to send."}
               </span>
               <span aria-live="off">

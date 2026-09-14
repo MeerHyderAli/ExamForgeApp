@@ -963,6 +963,265 @@ await ok("users can delete (undo) only their own study_progress rows", async () 
 });
 
 
+console.log("\nAcademic results (Phase 24)");
+const resultSubjects = JSON.stringify([
+  { course_code: "BCS301", course_name: "Mathematics", credits: 4, grade: "A" },
+  { course_code: "BCS302", course_name: "Audit course", credits: 1, grade: "AU" },
+  { course_code: "BCS303", course_name: "Data Structures", credits: 3, grade: "F" },
+]);
+let academicResultId;
+let academicResultVersion;
+await ok("manual academic result functions atomically write owned facts with source/status/version defaults", async () => {
+  await asCommit(alice.id, async () => {
+    const [result] = await q(
+      "select * from public.create_academic_result($1, 1, $2::jsonb)",
+      [scheme_id, resultSubjects]
+    );
+    assert(result.user_id === alice.id && result.scheme_id === scheme_id, "owner/scheme stored");
+    assert(result.semester_number === 1 && result.source === "MANUAL" && result.status === "RECORDED" && result.version === 1, JSON.stringify(result));
+    academicResultId = result.id;
+    academicResultVersion = result.version;
+    const subjects = await q("select position, course_code, course_name, credits, grade from public.academic_result_subjects where result_id=$1 order by position", [result.id]);
+    assert(subjects.length === 3 && subjects[0].position === 1 && subjects[2].grade === "F", JSON.stringify(subjects));
+  });
+});
+await ok("academic result RLS is private; anon has no access", async () => {
+  await as(alice.id, async () => {
+    assert((await q("select id from public.academic_results where id=$1", [academicResultId])).length === 1);
+    assert((await q("select id from public.academic_result_subjects where result_id=$1", [academicResultId])).length === 3);
+  });
+  await as(bob.id, async () => {
+    assert((await q("select id from public.academic_results where id=$1", [academicResultId])).length === 0);
+    assert((await q("select id from public.academic_result_subjects where result_id=$1", [academicResultId])).length === 0);
+  });
+  await as(null, () => rejects("select * from public.academic_results", /permission denied/));
+  await as(null, () => rejects("select * from public.academic_result_subjects", /permission denied/));
+  await as(null, () => rejects("select * from public.create_academic_result($1,2,$2::jsonb)", /permission denied/, [scheme_id, resultSubjects]));
+});
+await ok("academic result constraints and policies reject forged ownership, derived-state edits, invalid grade shapes, and duplicate recorded terms", async () => {
+  await as(bob.id, () => rejects(
+    "insert into public.academic_results (user_id, scheme_id, semester_number) values ($1,$2,2)",
+    /row-level security/,
+    [alice.id, scheme_id]
+  ));
+  await as(bob.id, () => rejects(
+    "insert into public.academic_result_subjects (result_id, position, course_name, credits, grade) values ($1,1,'Forged',3,'A')",
+    /row-level security/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "update public.academic_results set source='PROVIDER' where id=$1",
+    /permission denied/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "insert into public.academic_result_subjects (result_id, position, course_name, credits, grade) values ($1,9,'Bad non-credit',1,'PP')",
+    /academic_result_subjects_credit_grade_shape_valid/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "insert into public.academic_result_subjects (result_id, position, course_name, credits, grade) values ($1,9,'Bad grade',3,'E')",
+    /academic_result_subjects_grade_valid/,
+    [academicResultId]
+  ));
+  await as(alice.id, () => rejects(
+    "select public.create_academic_result($1, 1, $2::jsonb)",
+    /academic_results_one_recorded_term_per_user_idx/,
+    [scheme_id, resultSubjects]
+  ));
+});
+await ok("atomic result edit replaces facts, increments the expected version, and stale/cross-user edits are safe no-ops", async () => {
+  const edited = JSON.stringify([
+    { course_code: "BCS301", course_name: "Mathematics", credits: 4, grade: "O" },
+    { course_code: "BCS303", course_name: "Data Structures", credits: 3, grade: "A+" },
+  ]);
+  await asCommit(alice.id, async () => {
+    const [result] = await q(
+      "select * from public.update_academic_result($1,$2,$3,1,$4::jsonb)",
+      [academicResultId, academicResultVersion, scheme_id, edited]
+    );
+    assert(result.id === academicResultId && result.version === 2, JSON.stringify(result));
+    academicResultVersion = result.version;
+    const subjects = await q("select course_code, grade from public.academic_result_subjects where result_id=$1 order by position", [academicResultId]);
+    assert(JSON.stringify(subjects.map((s) => [s.course_code, s.grade])) === JSON.stringify([["BCS301", "O"], ["BCS303", "A+"]]), JSON.stringify(subjects));
+  });
+  await as(alice.id, async () => {
+    const stale = await q("select public.update_academic_result($1,1,$2,1,$3::jsonb) as result", [academicResultId, scheme_id, edited]);
+    assert(stale[0].result === null, "stale version is no-op");
+  });
+  await as(bob.id, async () => {
+    const result = await q("select public.update_academic_result($1,$2,$3,1,$4::jsonb) as result", [academicResultId, academicResultVersion, scheme_id, edited]);
+    assert(result[0].result === null, "other user's id is indistinguishable from absent");
+    assert((await q("delete from public.academic_results where id=$1 returning id", [academicResultId])).length === 0);
+  });
+});
+await ok("deleting an owned result cascades only its private subject facts", async () => {
+  await asCommit(alice.id, async () => {
+    assert((await q("delete from public.academic_results where id=$1 returning id", [academicResultId])).length === 1);
+  });
+  assert((await q("select id from public.academic_result_subjects where result_id=$1", [academicResultId])).length === 0);
+});
+
+console.log("\nHelp, support & resource requests (Phase 25)");
+let supportRequestId;
+let resourceRequestId;
+await ok("students can submit only owned, default-open requests through the narrow insert contract", async () => {
+  await asCommit(alice.id, async () => {
+    const [created] = await q(
+      "insert into public.support_requests (user_id, request_type, title, description) values ($1,'GENERAL_HELP','Need help with Study Plan','Where can I review my plan?') returning id",
+      [alice.id]
+    );
+    supportRequestId = created.id;
+    const [safe] = await q("select request_type, status, priority, title, student_visible_response from public.student_support_requests where id=$1", [created.id]);
+    assert(safe.request_type === "GENERAL_HELP" && safe.status === "OPEN" && safe.priority === "NORMAL", JSON.stringify(safe));
+    assert(safe.student_visible_response === null, "no forged staff response");
+
+    const [resource] = await q(
+      `insert into public.support_requests
+        (user_id, request_type, title, description, resource_type, scheme_id, branch_id, semester_id, subject_id, module_id, requested_session, requested_year)
+       values ($1,'RESOURCE_REQUEST','Need Python notes','Please add concise notes for revision.','NOTES',$2,$3,$4,$5,$6,'dec',2025)
+       returning id`,
+      [alice.id, scheme_id, branch_id, semester_id, python.id, pyMod1.id]
+    );
+    resourceRequestId = resource.id;
+  });
+});
+await ok("student view is owner-only and never exposes internal notes or requester identity", async () => {
+  await as(alice.id, async () => {
+    const rows = await q("select id, resource_type, scheme_name, subject_name from public.student_support_requests where id in ($1,$2) order by id", [supportRequestId, resourceRequestId]);
+    assert(rows.length === 2 && rows.some((r) => r.resource_type === "NOTES" && r.subject_name), JSON.stringify(rows));
+  });
+  // Each expected error gets its own transaction because Postgres aborts the
+  // transaction after a privilege failure.
+  await as(alice.id, () => rejects("select internal_note from public.support_requests where id=$1", /permission denied/, [supportRequestId]));
+  await as(alice.id, () => rejects("select internal_note from public.student_support_requests where id=$1", /column .*internal_note.* does not exist/, [supportRequestId]));
+  await as(alice.id, () => rejects("select title from public.support_requests where id=$1", /permission denied/, [supportRequestId]));
+  await as(bob.id, async () => {
+    assert((await q("select id from public.student_support_requests where id=$1", [supportRequestId])).length === 0, "cross-user request hidden");
+  });
+  await as(null, () => rejects("select * from public.student_support_requests", /permission denied/));
+});
+await ok("students cannot forge status, priority, resolution, ownership, or a foreign resource hierarchy", async () => {
+  await as(alice.id, () => rejects(
+    "insert into public.support_requests (user_id, request_type, title, description, status) values ($1,'GENERAL_HELP','forged','x','CLOSED')",
+    /permission denied|staff fields/,
+    [alice.id]
+  ));
+  await as(bob.id, () => rejects(
+    "insert into public.support_requests (user_id, request_type, title, description) values ($1,'GENERAL_HELP','forged owner','x')",
+    /row-level security|ownership/,
+    [alice.id]
+  ));
+  await as(alice.id, async () => assert((await q("update public.support_requests set priority='HIGH', status='RESOLVED' where id=$1 returning id", [supportRequestId])).length === 0, "student update is a safe no-op"));
+  await as(alice.id, () => rejects(
+    `insert into public.support_requests
+      (user_id, request_type, title, description, resource_type, scheme_id, branch_id, semester_id, subject_id, module_id)
+     values ($1,'RESOURCE_REQUEST','Bad module','x','NOTES',$2,$3,$4,$5,$6)`,
+    /support_requests_module_matches_subject/,
+    [alice.id, scheme_id, branch_id, semester_id, python.id, osMod1.id]
+  ));
+});
+await ok("database-backed admins alone can read staff data and follow the explicit lifecycle", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  await as(bob.id, async () => {
+    const [before] = await q("select internal_note, requester_email, status from public.admin_support_requests where id=$1", [supportRequestId]);
+    assert(before.status === "OPEN" && before.requester_email === "alice@example.com", JSON.stringify(before));
+  });
+  await asCommit(bob.id, async () => {
+    const [updated] = await q(
+      "update public.support_requests set status='IN_PROGRESS', priority='HIGH', student_visible_response='We are checking this.', internal_note='Private triage detail' where id=$1 and status='OPEN' returning id",
+      [supportRequestId]
+    );
+    assert(updated.id === supportRequestId);
+    const [resolved] = await q(
+      "update public.support_requests set status='RESOLVED', student_visible_response='The study plan is available from the navigation.' where id=$1 and status='IN_PROGRESS' returning id",
+      [supportRequestId]
+    );
+    assert(resolved.id === supportRequestId);
+    const [state] = await q("select status, resolved_at, closed_at from public.admin_support_requests where id=$1", [supportRequestId]);
+    assert(state.status === "RESOLVED" && state.resolved_at && state.closed_at === null, JSON.stringify(state));
+    const [closed] = await q("update public.support_requests set status='CLOSED' where id=$1 returning id", [supportRequestId]);
+    assert(closed.id === supportRequestId);
+    const [closedState] = await q("select closed_at, resolved_at from public.admin_support_requests where id=$1", [supportRequestId]);
+    assert(closedState.closed_at && closedState.resolved_at, JSON.stringify(closedState));
+  });
+  await as(bob.id, () => rejects("update public.support_requests set status='OPEN' where id=$1", /invalid support request status transition/, [supportRequestId]));
+  await as(alice.id, async () => {
+    const [safe] = await q("select status, student_visible_response from public.student_support_requests where id=$1", [supportRequestId]);
+    assert(safe.status === "CLOSED" && safe.student_visible_response.includes("study plan"), JSON.stringify(safe));
+  });
+});
+await ok("resource context remains pinned after a later profile change", async () => {
+  await q("update public.profiles set scheme_id=(select scheme_id from public.semesters where id=$1), branch_id=(select branch_id from public.semesters where id=$1), semester_id=$1 where id=$2", [other_semester_id, alice.id]);
+  await as(alice.id, async () => {
+    const [pinned] = await q("select scheme_name, branch_name, semester_number, subject_name, module_name from public.student_support_requests where id=$1", [resourceRequestId]);
+    assert(pinned.scheme_name === "2022 Scheme" && pinned.branch_name === "Computer Science and Engineering" && pinned.semester_number === 3 && pinned.subject_name && pinned.module_name, JSON.stringify(pinned));
+  });
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+console.log("\nMonetization & entitlements (Phase 26)");
+let premiumDocumentId;
+await ok("subscription schema is provider-neutral and API users cannot read, create, or forge subscription state", async () => {
+  await as(alice.id, () => rejects("select * from public.subscriptions", /permission denied/));
+  await as(alice.id, () => rejects(
+    "insert into public.subscriptions (user_id, plan, status, provider, provider_subscription_id, starts_at, ends_at) values ($1,'PLUS','ACTIVE','forged','forged-sub',now(),now()+interval '1 day')",
+    /permission denied/,
+    [alice.id]
+  ));
+  await as(null, () => rejects("select public.get_my_entitlement_state()", /permission denied/));
+  await as(null, () => rejects("select public.has_plus_entitlement()", /permission denied/));
+  await rejects(
+    "insert into public.subscriptions (user_id, plan, status, provider, provider_subscription_id, starts_at, ends_at) values ($1,'PLUS','ACTIVE','provider','bad-range',now(),now())",
+    /subscriptions_dates_valid/,
+    [alice.id]
+  );
+});
+await ok("premium document metadata and storage keys are fail-closed until a current Plus subscription exists", async () => {
+  // Restore Alice to the CSE scope used by the document fixture after the Phase 25 pinned-scope test.
+  await q("update public.profiles set scheme_id=$1, branch_id=$2, semester_id=$3, onboarding_completed=true where id=$4", [scheme_id, branch_id, semester_id, alice.id]);
+  const [doc] = await q(
+    "insert into public.document_sources (scheme_id, branch_id, semester_id, subject_id, document_type, title, original_filename, storage_key, file_size, mime_type, publication_status, resource_access, uploaded_by) values ($1,$2,$3,$4,'pyq','Plus-only PYQ','plus.pdf','documents/plus/private.pdf',10,'application/pdf','published','PREMIUM',$5) returning id",
+    [scheme_id, branch_id, semester_id, python.id, bob.id]
+  );
+  premiumDocumentId = doc.id;
+  await as(alice.id, async () => {
+    assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, "Free user saw premium metadata");
+    const [key] = await q("select public.get_student_document_key($1) as key", [premiumDocumentId]);
+    assert(key.key === null, "Free user received premium storage key");
+    const [state] = await q("select * from public.get_my_entitlement_state()");
+    assert(state.subscription_plan === null && state.subscription_status === null, JSON.stringify(state));
+  });
+  await q(
+    "insert into public.subscriptions (user_id, plan, status, provider, provider_subscription_id, starts_at, ends_at) values ($1,'PLUS','ACTIVE','test-provider','alice-plus-1',now()-interval '1 hour',now()+interval '1 day')",
+    [alice.id]
+  );
+  await as(alice.id, async () => {
+    const [visible] = await q("select id, resource_access from public.student_documents where id=$1", [premiumDocumentId]);
+    assert(visible.id === premiumDocumentId && visible.resource_access === "PREMIUM", JSON.stringify(visible));
+    const [key] = await q("select public.get_student_document_key($1) as key", [premiumDocumentId]);
+    assert(key.key === "documents/plus/private.pdf", "current Plus user did not receive key");
+    const [status] = await q("select * from public.my_subscription_status");
+    assert(status.plan === "PLUS" && status.status === "ACTIVE" && !("provider" in status) && !("provider_subscription_id" in status), JSON.stringify(status));
+  });
+  await as(bob.id, async () => {
+    assert((await q("select * from public.my_subscription_status")).length === 0, "cross-user subscription status leaked");
+    assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, "cross-user premium document leaked");
+  });
+});
+await ok("expired, paused, past-due and cancelled Plus records cannot retain premium document access", async () => {
+  for (const status of ["EXPIRED", "PAUSED", "PAST_DUE", "CANCELLED"]) {
+    await q("update public.subscriptions set status=$1, cancelled_at=case when $1='CANCELLED' then now() else null end where user_id=$2", [status, alice.id]);
+    await as(alice.id, async () => {
+      assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, `${status} exposed premium metadata`);
+      const [key] = await q("select public.get_student_document_key($1) as key", [premiumDocumentId]);
+      assert(key.key === null, `${status} exposed premium key`);
+    });
+  }
+  await q("update public.subscriptions set status='ACTIVE', ends_at=now()-interval '1 minute' where user_id=$1", [alice.id]);
+  await as(alice.id, async () => assert((await q("select id from public.student_documents where id=$1", [premiumDocumentId])).length === 0, "expired period exposed premium metadata"));
+});
+
 console.log("\nPhase 22 QA — cross-user mutation matrix");
 await ok("bob cannot update/delete alice's quiz attempt, answer or bookmark (0 rows, no error leak); anon sees nothing", async () => {
   const attemptId = await asCommit(alice.id, async () => {

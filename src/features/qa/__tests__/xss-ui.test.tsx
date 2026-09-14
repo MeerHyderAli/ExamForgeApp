@@ -10,10 +10,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { readFile } from "node:fs/promises";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { Markdown } from "@/components/ask/markdown";
+import { QuickActions } from "@/components/dashboard/quick-actions";
 import { AssistantMessage } from "@/components/assistant/assistant-message";
 import { StudentQuestionList } from "@/components/important-questions/student-question-list";
 import { StudentResourceCard } from "@/components/student-corner/student-resource-card";
@@ -117,5 +119,32 @@ describe("study-streak preview (UI-only, derived)", () => {
     assert.equal(studyStreakFromDays(["2026-09-09", "2026-09-11", "2026-09-10", "2026-09-10"]), 3);
     assert.equal(studyStreakFromDays(["2026-09-11", "2026-09-09"]), 1);
     assert.equal(studyStreakFromDays(["2026-03-01", "2026-02-28"]), 2, "month boundary");
+  });
+});
+
+describe("dashboard and Ask AI layout regressions", () => {
+  it("prioritizes six dashboard actions and puts mobile context/settings before the question", async () => {
+    const dashboard = html(<QuickActions />);
+    const disclosureAt = dashboard.indexOf("<details");
+    assert.ok(disclosureAt > 0, "less-frequent dashboard actions are behind a native disclosure");
+    const primary = dashboard.slice(0, disclosureAt);
+    const more = dashboard.slice(disclosureAt);
+
+    for (const label of ["Ask AI", "Generate Quiz", "Student Corner", "Important Questions", "Study Plan", "Progress"]) {
+      assert.match(primary, new RegExp(`>${label}<`), `${label} is a primary action`);
+    }
+    for (const label of ["AI Learning Assistant", "Answers", "Results", "Performance", "Exam Prep", "Exam Readiness"]) {
+      assert.doesNotMatch(primary, new RegExp(`>${label}<`), `${label} is not in the initial action grid`);
+      assert.match(more, new RegExp(`>${label}<`), `${label} remains available in More tools`);
+    }
+    assert.match(more, /<summary[^>]*>.*More tools.*6 more/, "the disclosure names its purpose and count");
+
+    const askForm = await readFile("src/components/ask/ask-form.tsx", "utf8");
+    assert.ok(
+      askForm.indexOf("secondary column") < askForm.indexOf("primary column"),
+      "the form DOM order puts context and answer settings before the question"
+    );
+    assert.match(askForm, /order-1 space-y-6 lg:order-2/, "context/settings lead on small screens");
+    assert.match(askForm, /order-2 space-y-6 lg:order-1/, "the question remains in the left desktop column");
   });
 });
