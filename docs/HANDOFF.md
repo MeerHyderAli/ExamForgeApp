@@ -2,9 +2,30 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 28 — Advertising architecture & integration boundary)
+## Session state (Phase 29 — VTU academic ranking & data-source investigation)
 
-- **Branch:** `arena/01a0958f-examforgeapp` (Arena working branch).
+- **Branch:** `arena/01a09f82-examforgeapp` (Arena working branch; Phase 28 branch
+  `arena/01a0958f-examforgeapp` was fast-forwarded into it and deleted — old tip
+  preserved as tag `backup/arena-01a0958f`).
+- Phase 29 is **investigation-only and produced no code**. Decision: **NO-GO** for any
+  VTU rank (official, class, college, branch, or "estimated"); **CONDITIONAL GO
+  (deferred, prerequisites unmet)** for an opt-in anonymous ExamForge peer percentile.
+  Full findings, sources, and terminology policy: [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md).
+- Three independent blockers, each sufficient on its own: (1) `results.vtu.ac.in/robots.txt`
+  is `User-agent: * / Disallow: /` — automated access explicitly refused by the data owner;
+  (2) no official VTU API/bulk source exists, access is USN + CAPTCHA per student;
+  (3) ExamForge holds **no college, USN, marks, or cohort key**, so class rank is
+  *inexpressible*, not merely unpopulated.
+- **Standing architectural invariant (reaffirmed):** no USN, no marks, no college. Guarded
+  by `results-ui.test.tsx` (`assert.doesNotMatch(source, /USN|marks|password|CAPTCHA/i)`).
+  Do not add these fields without a documented authority/privacy review.
+- **Do not** implement ranking, leaderboards, portal automation, or CAPTCHA handling.
+  The only route to a genuine class rank is an institutional data partnership (BD/legal
+  track, not engineering).
+
+### Previous session state (Phase 28 — Advertising architecture & integration boundary)
+
+- **Branch:** `arena/01a0958f-examforgeapp` (superseded — see above).
 - Phase 28 reuses Phase 26's provider-neutral `ADS_ENABLED` entitlement and Phase 27's unchanged lifecycle. The advertising provider is never an authorization source and has no billing/payment coupling.
 - Implemented: server-only render decision, controlled placement vocabulary, `<AdSlot>`, no-network development preview, consent-gated/non-personalized AdSense adapter, lazy duplicate-safe script loading, narrow conditional CSP sources, and four limited study-surface integrations.
 - **Manual ad-provider/browser work remains NOT TESTED/BLOCKED:** provider account/policy approval, reviewed consent manager, real Free/Plus rendering/no-request guarantee, real no-fill/script/network/ad-blocker failure, deployed CSP, responsive/a11y/light/dark verification. No ad impressions, clicks, profiles, or academic targeting data are stored.
@@ -45,7 +66,7 @@
 | 26 — Monetization & Entitlement Architecture (`/plans`, profile plan status) | ✅ Done (this branch; authorization details in `docs/MONETIZATION.md`) |
 | 27 — Razorpay Test Mode Payments & Subscription Lifecycle (`/plans`, `/profile`, `/admin/billing`, webhook) | ✅ Implemented — automated verification; Dashboard/browser/provider/manual steps remain NOT TESTED (see `docs/PAYMENTS.md`) |
 | 28 — Advertising Architecture & Integration (`ADS_ENABLED`-gated slots) | ✅ Implemented — automated boundary/testing; real provider/CMP/browser work remains NOT TESTED (see `docs/ADVERTISING.md`) |
-| 29 — Academic Ranking / VTU Data Investigation | ⬜ Not started; requires separate authority/privacy/product review |
+| 29 — Academic Ranking / VTU Data Investigation | ✅ Done — investigation only, **NO-GO** for VTU rank; opt-in percentile CONDITIONAL/deferred. No code. See [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 
 ## Architecture decisions already made (do not redo)
@@ -1613,3 +1634,57 @@ Full boundary, configuration, CSP, privacy, and manual provider guide:
   observation; and any future measurement only after an explicit privacy,
   retention, security, and product review. Do not add custom targeting or
   academic-data sharing.
+
+## Phase 29 — VTU Academic Ranking & Data-Source Investigation
+
+- **Investigation-only phase. No code, no migration, no dependency, no UI.** The sole
+  deliverable is [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md)
+  (sources accessed 2026-09-14). Existing features were not modified.
+- **Decision: NO-GO** for any VTU rank — official, class, college, branch, university, or
+  "estimated". **CONDITIONAL GO (deferred, prerequisites unmet)** for an opt-in anonymous
+  ExamForge peer percentile; it must not be built until the §16 checklist is complete.
+- **Decisive findings** (each independently sufficient to block):
+  1. `https://results.vtu.ac.in/robots.txt` returns `User-agent: *` / `Disallow: /` — the
+     data owner explicitly refuses all automated access to every path. Note `vtu.ac.in`
+     disallows only `/wp-admin/`, so VTU has deliberately drawn a line between published
+     documents (open) and the result lookup system (closed).
+  2. No official VTU API or bulk/machine-readable result source exists. Access is a
+     per-student **USN + CAPTCHA** lookup returning a provisional grade card.
+  3. VTU publishes **no** per-semester, class, or branch rankings. The only official rank
+     data is the annual convocation PDF: top-N per branch, final-year only, and directly
+     identifying (USN + name + college + CGPA).
+  4. ExamForge holds **no college field anywhere in the data model**, no USN, no marks, and
+     no cohort key — so class rank is *inexpressible*, not merely unpopulated. Even a fully
+     open VTU API would not fix this.
+- **USN risk note:** because the portal needs no password, a USN is simultaneously an
+  identifier *and* the sole credential protecting that student's grade card, and USNs are
+  sequential/enumerable. Any USN-based lookup would make ExamForge an enumeration tool for
+  other students' records. USNs are also non-rotatable, so a USN table breach is permanent.
+- **Standing architectural invariant (reaffirmed, do not regress):** no USN, no marks, no
+  college. Enforced by `src/features/results/__tests__/results-ui.test.tsx`
+  (`assert.doesNotMatch(source, /USN|marks|password|CAPTCHA/i)`) and by the
+  `academic_results` migration header comment.
+- **Terminology policy (binding if any comparison feature ever ships):** `OFFICIAL VTU RANK`
+  only from an authoritative VTU source; `ESTIMATED RANK` only with published methodology +
+  disclosed dataset; `PEER PERCENTILE` only from a consented ExamForge dataset meeting a
+  minimum-cohort threshold; `PERSONAL PERFORMANCE` for own-history only (already shipped).
+  The bare word "rank" is banned unless the source is genuinely official — a number without
+  its population size and methodology shown at the same point in the UI is a defect.
+- **New master-backlog items** (all gated, none scheduled):
+  - Institutional data partnership (Option D) — the **only** route to a genuine class rank;
+    requires a college agreement + DPA. BD/legal track, not engineering.
+  - Legal review: DPDP 2023 lawful basis, obligations for **minors** (common in UG intake),
+    DPIA necessity, retention limits.
+  - Privacy review of re-identification risk in small cohorts (§9.3) — note the risk is
+    *highest when the product is smallest*, and scheme-partitioning (§11) shrinks cohorts
+    further.
+  - Consent model design (explicit, granular, default-OFF; retroactive opt-out) — design
+    only, build only after approval.
+  - Minimum-cohort threshold definition (suggest k ≥ 30) with **suppression** below it,
+    never a degraded number.
+  - Percentile methodology + scheme-partitioning rule.
+  - Ranking UI — **only** after data authority is established.
+- **Explicitly NOT added to the backlog, and must never be:** scraping, portal automation,
+  CAPTCHA handling/bypass, USN collection, credential storage, or any identifiable
+  leaderboard.
+- **Recommended next phase: Phase 12 — Deployment** (highest-value unblocked work).
