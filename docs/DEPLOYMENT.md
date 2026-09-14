@@ -89,6 +89,7 @@ read at build time, **T** = test/dev only.
 
 | Variable | Class | Required in prod | Notes |
 |---|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | P, B | **yes** | Absolute public origin (e.g. `https://examforge.example.com`). Drives canonical URLs, Open Graph, `sitemap.xml` and `robots.txt`. **Without it these fall back to `http://localhost:3000` and localhost canonicals get published to search engines.** Added in Phase 30 |
 | `NEXT_PUBLIC_SUPABASE_URL` | P, B | yes | Also used to build the CSP `connect-src` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | P, B | yes | RLS-scoped; safe to expose |
 | `SUPABASE_SERVICE_ROLE_KEY` | S | **no** | Not used by the app. Do not set on hosting unless a future server job needs it |
@@ -366,3 +367,39 @@ endpoint, a separately reviewed Live Mode payment decision, and—separately—a
 provider account approval, consent/CMP, legal review, no-fill/ad-blocker
 monitoring, and browser/CSP verification. See `PAYMENTS.md` for billing and
 `ADVERTISING.md` for the optional ad boundary/manual setup.
+
+
+## 19. SEO / indexing operations (Phase 30)
+
+Implemented in `src/lib/seo.ts`, `src/app/sitemap.ts`, `src/app/robots.ts`.
+
+**Indexing fails closed.** The root layout defaults to `robots: { index: false, follow:
+false }`; only pages using `publicMetadata()` are indexable. Most routes in this app are
+authenticated and carry academic data, so a new route is non-indexable until someone
+deliberately opts it in. Do not invert this default.
+
+**Single source of truth.** `PUBLIC_ROUTES` in `src/lib/seo.ts` drives both `sitemap.xml`
+and `robots.txt`. To publish a new public page, add it there — and nowhere else. It is a
+hand-maintained allowlist rather than a filesystem crawl precisely so that indexing stays
+a human decision.
+
+Currently public (5): `/`, `/plans`, `/calculators/sgpa`, `/calculators/cgpa`,
+`/calculators/cgpa-target`.
+
+**Post-deploy verification**
+
+```bash
+curl -s https://<domain>/robots.txt    # real origin; Disallow for all 20 private prefixes
+curl -s https://<domain>/sitemap.xml   # exactly the 5 public routes, absolute URLs
+curl -s https://<domain>/ | grep -o 'rel="canonical"[^>]*'
+curl -s https://<domain>/dashboard | grep -o 'content="noindex, nofollow"'
+```
+
+- [ ] Confirm `NEXT_PUBLIC_SITE_URL` is set (else canonicals say `localhost`)
+- [ ] Submit `sitemap.xml` to Google Search Console
+- [ ] Confirm no authenticated route appears in the index
+- [ ] Re-check JSON-LD renders with its CSP nonce (strict `script-src` blocks it otherwise)
+
+**`robots.txt` is not a security control.** It only asks well-behaved crawlers not to
+fetch those paths; authentication, server guards and RLS are what actually protect the
+data. Never rely on it to keep anything private.

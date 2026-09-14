@@ -306,6 +306,46 @@ await check("x-powered-by is not advertised", async () => {
   ok(!r.headers.get("x-powered-by"), "x-powered-by present");
 });
 
+console.log("\nPhase 30 — public SEO surface");
+await check("Phase 30: /robots.txt serves and disallows every protected prefix", async () => {
+  const r = await get("/robots.txt");
+  eq(r.status, 200);
+  const body = await r.text();
+  for (const prefix of ["/dashboard", "/results", "/performance", "/admin", "/support", "/profile", "/api"]) {
+    ok(body.includes(`Disallow: ${prefix}/`), `missing Disallow for ${prefix}`);
+  }
+  ok(/Sitemap:\s*https?:\/\/\S+\/sitemap\.xml/.test(body), "sitemap reference");
+});
+await check("Phase 30: /sitemap.xml lists only public routes, never academic data", async () => {
+  const r = await get("/sitemap.xml");
+  eq(r.status, 200);
+  const body = await r.text();
+  for (const path of ["/calculators/sgpa", "/calculators/cgpa", "/plans"]) {
+    ok(body.includes(path), `missing public route ${path}`);
+  }
+  for (const priv of ["/dashboard", "/results", "/performance", "/readiness", "/study-plan", "/admin", "/profile", "/saved", "/answers"]) {
+    ok(!new RegExp(`<loc>[^<]*${priv}(/|<)`).test(body), `sitemap exposes ${priv}`);
+  }
+});
+await check("Phase 30: landing page is indexable, canonical, and free of Phase 2 status text", async () => {
+  const r = await get("/");
+  eq(r.status, 200);
+  const h = await r.text();
+  ok(!/Phase\s*\d+\s*complete/i.test(h), "obsolete phase badge still rendered");
+  ok(!/authentication ready/i.test(h), "obsolete authentication-ready text still rendered");
+  ok(/rel="canonical"/.test(h), "canonical link missing");
+  ok(!/noindex/i.test(h), "landing page must not be noindex");
+  ok(/application\/ld\+json/.test(h), "structured data missing");
+  ok(!/aggregateRating|reviewCount|FAQPage/i.test(h), "fabricated structured data present");
+});
+await check("Phase 30: authenticated pages are noindex and leak no academic data to crawlers", async () => {
+  for (const p of ["/dashboard", "/results", "/performance"]) {
+    const h = await (await get(p, alice.cookie)).text();
+    ok(/noindex/i.test(h), `${p} is missing a noindex robots directive`);
+    ok(!/rel="canonical"/.test(h), `${p} must not publish a canonical URL`);
+  }
+});
+
 console.log("\nServer actions (CSRF / origin)");
 await check("server action POST from a foreign Origin is rejected", async () => {
   const r = await fetch(APP + "/dashboard", { method: "POST", redirect: "manual", headers: { cookie: alice.cookie, "next-action": "0".repeat(42), origin: "https://evil.example", "content-type": "text/plain;charset=UTF-8" }, body: "[]" });

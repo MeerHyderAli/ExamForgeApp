@@ -4,7 +4,7 @@ Repeatable QA matrix. Status values: **PASS** / **FAIL** / **BLOCKED** / **NOT T
 "Automated" = covered by `npm test` or `scripts/qa-smoke.mjs`. BLOCKED items need a real browser,
 device or production infrastructure that the sandbox does not have — they are **not** passes.
 
-**Phase 28 automated result (VERIFIED):** `npm test` passed **104/0** real-migration/RLS checks and **751/0** Node/SSR checks across **37** Node/SSR runners (**855/0 total**). Focused advertising coverage is **13/0**; focused payment coverage remains **13/0** server + **3/0** SSR. Production-build mock-Supabase HTTP smoke passed **151/0** checks, including opt-in/no-provider behavior. Real ad-provider/CMP/Free/Plus/browser testing is **BLOCKED/NOT TESTED**; Razorpay Dashboard/Checkout/webhook/cancellation/renewal, production Supabase/R2, real AI provider, and real email verification remain **NOT TESTED/BLOCKED** in this sandbox.
+**Phase 30 automated result (VERIFIED):** `npm test` passed **104/0** real-migration/RLS checks and **777/0** Node/SSR checks across **39** Node/SSR runners (**881/0 total**). Production-build mock-Supabase HTTP smoke passed **155/0** checks (4 new Phase 30 SEO checks: robots.txt prefixes, sitemap public-only, landing indexable/canonical/no-Phase-2-text, authenticated pages noindex). Focused new coverage: **13/0** SEO + **13/0** landing. Typecheck, lint, build and `npm audit --audit-level=high` (0 vulnerabilities) all pass. **Browser, Lighthouse, accessibility, responsive, Supabase, R2, Razorpay, AI and ad-provider validation remain BLOCKED** — no browser tooling and no credentials exist in this sandbox; SSR assertions are not browser verification. See `docs/PRODUCTION-READINESS.md`.
 
 ## How to run everything
 
@@ -22,7 +22,7 @@ npm run build
 printf 'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nNEXT_PUBLIC_SUPABASE_ANON_KEY=anon\nAI_PROVIDER=mock\n' > .env.local
 node supabase/tests/mock-supabase.mjs &      # mock GoTrue + PostgREST over the real migrations (stop it before `npm test` — the suites spawn their own on :54321)
 npm run build && npx next start -p 3000 &
-node scripts/qa-smoke.mjs                    # 151 checks; exit 1 on any failure
+node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
 ```
 
 ## Matrix
@@ -63,6 +63,8 @@ node scripts/qa-smoke.mjs                    # 151 checks; exit 1 on any failure
 | Support email/chat/attachments | product/manual | NOT IMPLEMENTED | Deliberately out of scope. Contact is in-app only; no support email delivery, support chat, reply thread, attachment, AI agent, or auto fulfillment exists. |
 | **Server actions / CSRF** | smoke+framework | PASS | Next.js Server Actions enforce `Origin` == `Host` (verified: foreign-origin POST aborted). The Razorpay webhook route is the sole lifecycle Route Handler; it verifies raw HMAC and persistent idempotency before mutation and is not browser-authenticated. |
 | **XSS** | UI (Phase 25) | PASS | Markdown, assistant turns, resource card highlight (regex metachars), IQ text, and support title/description/response content are rendered as escaped text; no raw support HTML injection. |
+| **Public SEO surface** | unit+smoke | PASS (automated) | 13 unit checks (allowlist/sitemap/robots/metadata safety/JSON-LD honesty) + 13 landing checks + 4 smoke checks. Verified over HTTP: public pages `index, follow`; `/dashboard` `/results` `/performance` `noindex, nofollow`; canonical + OG/Twitter present; JSON-LD nonced; no `USN/SGPA/CGPA/marks/payment` in metadata; no fabricated rating/review/FAQ markup; Phase 29 ranking claims absent. **Real crawler/Search Console behaviour: NOT TESTED.** |
+| **Landing page (Phase 2 cleanup)** | unit+smoke | PASS | Obsolete "Phase 2 complete — authentication ready" badge removed with its imports (not CSS-hidden); asserted absent in source and in served HTML. Server component, zero page-level client JS, no images. |
 | **Security headers** | smoke | PASS | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-DNS-Prefetch-Control`, no `X-Powered-By` (**added in Phase 22**). CSP deferred to Phase 23 |
 | **Dependency audit** | `npm audit` | PASS | 0 vulnerabilities (prod and dev) |
 | **Secrets audit** | grep | PASS | No key/JWT/PEM patterns in tracked files; `.env.local` git-ignored; service-role client never imported by app code (test-enforced) |

@@ -2,7 +2,42 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 29 — VTU academic ranking & data-source investigation)
+## Session state (Phase 30 — Production stabilization, frontend performance & SEO)
+
+- **Branch:** `arena/01a09f82-examforgeapp`.
+- Phase 30 is a **stabilization phase — no new product features**. Full findings,
+  measurements and the deployment checklist: [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md).
+- **Removed the obsolete Phase 2 "authentication ready" badge** from the landing page
+  (JSX, text and now-unused `Badge`/`Separator` imports), and rebuilt `/` as a real
+  product page. It stays a **server component with zero page-level client JS** and no
+  images — measured as the lightest route in the app (8.9 KB gzip HTML, 186 KB gzip JS,
+  which is the React/Next framework baseline).
+- **New SEO module `src/lib/seo.ts`.** The root layout now defaults to
+  `robots: { index: false, follow: false }` and public pages opt back in via
+  `publicMetadata()`. **This fail-closed direction is deliberate** — most routes are
+  authenticated and carry academic data, so a new route must be indexed by choice, never
+  by default. Verified over HTTP: public pages `index, follow`; `/dashboard`, `/results`,
+  `/performance` `noindex, nofollow`.
+- `sitemap.xml` and `robots.txt` are generated from the hand-maintained `PUBLIC_ROUTES`
+  allowlist in `src/lib/seo.ts` — **never a filesystem crawl**, so a route cannot become
+  indexable by accident. Add a public route there *and* nowhere else.
+- `NEXT_PUBLIC_SITE_URL` is new and **required in production**; without it canonicals and
+  the sitemap resolve to `http://localhost:3000`.
+- JSON-LD on `/` carries only truthful `WebSite` + `SoftwareApplication` nodes and **must**
+  keep its CSP `nonce` — the strict `script-src` has no `unsafe-inline`, so an un-nonced
+  inline script is silently blocked in production.
+- **Audited and deliberately left alone** (already correct): Razorpay Checkout is lazy
+  (verified 0 refs in anonymous `/plans` HTML), ads are entitlement-gated and lazy, Geist
+  fonts are self-hosted, `requireUser()`/`loadProfile()` are React-`cache()` memoised, and
+  there are no images to optimise. Duplicate `auth/user` + `profiles` reads per request
+  are the proxy + layout guard — architecturally required, not a defect.
+- **Verification:** 777/777 Node·SSR (39 runners), 104/104 DB·RLS, smoke **155/155**,
+  typecheck/lint/build/audit clean.
+- **BLOCKED (no tooling/credentials in this sandbox):** all browser, Lighthouse, a11y,
+  responsive, Supabase, R2, Razorpay, AI and ad-provider validation. SSR assertions are
+  **not** browser verification and are not recorded as such.
+
+### Previous session state (Phase 29 — VTU academic ranking & data-source investigation)
 
 - **Branch:** `arena/01a09f82-examforgeapp` (Arena working branch; Phase 28 branch
   `arena/01a0958f-examforgeapp` was fast-forwarded into it and deleted — old tip
@@ -68,6 +103,7 @@
 | 28 — Advertising Architecture & Integration (`ADS_ENABLED`-gated slots) | ✅ Implemented — automated boundary/testing; real provider/CMP/browser work remains NOT TESTED (see `docs/ADVERTISING.md`) |
 | 29 — Academic Ranking / VTU Data Investigation | ✅ Done — investigation only, **NO-GO** for VTU rank; opt-in percentile CONDITIONAL/deferred. No code. See [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
+| 30 — Production stabilization, frontend performance, SEO | ✅ Done — Phase 2 landing cleanup, SEO/sitemap/robots/canonical/JSON-LD, fail-closed noindex. Browser + real-infrastructure validation **BLOCKED**. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md) |
 
 ## Architecture decisions already made (do not redo)
 
@@ -1688,3 +1724,61 @@ Full boundary, configuration, CSP, privacy, and manual provider guide:
   CAPTCHA handling/bypass, USN collection, credential storage, or any identifiable
   leaderboard.
 - **Recommended next phase: Phase 12 — Deployment** (highest-value unblocked work).
+
+## Phase 30 — Production Stabilization, Frontend Performance & SEO
+
+- **Stabilization only — no new product feature.** Deliverable:
+  [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md). Code changed in 9 files
+  (5 modified, 4 added); no migration, no dependency, no schema change.
+- **Phase 2 landing cleanup (§2 of the brief):** the `<Badge>` reading "Phase 2 complete
+  — authentication ready" was fully deleted along with its now-unused `Badge` and
+  `Separator` imports — not CSS-hidden. Authentication functionality untouched.
+  `src/app/__tests__/landing-page.test.tsx` fails the build if `/Phase \d+ complete/i`,
+  `/authentication ready/i`, or a re-added `Badge` import ever returns.
+- **Landing page** rebuilt with hero/CTA, audience, six real capabilities, closing CTA.
+  Server component, no client JS, no images (inline lucide SVG → no image request, no
+  unsized-image CLS). Tests forbid fabricated social proof
+  (`testimonial|trusted by|N students|rated N|guarantee|partnership|endorsed`) and any
+  ranking claim, and require the "we do not look up official VTU results" disclaimer —
+  keeping the Phase 29 NO-GO enforced in user-facing copy.
+- **SEO architecture:** `src/lib/seo.ts` owns the public/private boundary.
+  `PUBLIC_ROUTES` (5 entries) is an explicit allowlist; `NON_INDEXABLE_PREFIXES` (20)
+  mirrors the proxy. **To publish a new public page you must add it to `PUBLIC_ROUTES` —
+  that is the single source of truth for both `sitemap.ts` and `robots.ts`.**
+- **Fail-closed indexing:** root layout defaults to `noindex, nofollow`; only
+  `publicMetadata()` opts a page back in. Do not remove this default — it is what stops a
+  future authenticated route leaking into search.
+- **Metadata is crawler-visible and must stay public-safe.** A test serialises generated
+  metadata + JSON-LD and fails on `USN|SGPA|CGPA|marks|grade card|subscription|razorpay|
+  payment`. Private pages carry no description at all.
+- **Structured data honesty:** only `WebSite` + `SoftwareApplication`. Tests reject
+  `aggregateRating|reviewCount|Review|FAQPage|award|accreditedBy`. `offers` is omitted on
+  purpose — asserting price structure is a commercial claim needing review.
+- **New env var `NEXT_PUBLIC_SITE_URL`** (documented in `.env.example`). Required in
+  production or canonicals/sitemap point at localhost.
+- **New test scripts** wired into `npm test`: `seo:test` (13 checks) and
+  `landing-ui:test` (13 checks). Smoke gained 4 SEO checks → **155/155**.
+- **Measured baseline** (real `next start`, gzip, sandbox — *not* Lighthouse):
+  landing 8.9 KB HTML / 186 KB JS / ~195 KB total, TTFB 8.8 ms; `/calculators/sgpa`
+  277 KB JS; `/auth/login` 190 KB JS; 2.14 MB static JS across 65 files; 51 routes, all
+  dynamic (nonce CSP — deliberate Phase 23 trade-off, not an oversight).
+- **Master backlog — categorised (nothing deleted, nothing silently completed):**
+  - **A. Code:** `opengraph-image` for richer social previews; Student Corner
+    pagination/server-side search (pre-existing); optional per-route bundle budget.
+  - **B. Manual/browser QA:** Lighthouse/Core Web Vitals; keyboard/focus/screen-reader;
+    contrast; responsive 320→1280 px; light/dark; back/forward/refresh. All **BLOCKED**
+    (no browser in sandbox).
+  - **C. Real infrastructure:** Supabase project + live RLS; R2 signed URLs + premium
+    gating; Razorpay Test end-to-end + webhook + duplicate delivery; real AI provider
+    quota/timeout; ad provider + CMP + deployed CSP. All **BLOCKED** (no credentials).
+  - **D. Legal/privacy:** privacy policy + terms pages; DPDP review incl. minors;
+    Phase 29 ranking **NO-GO remains a standing product/security invariant**.
+  - **E. Production ops:** error reporting with PII scrubbing; uptime monitoring on
+    `/api/health`; backups/PITR; alerting on webhook signature failures + AI quota.
+  - **F. Future product:** deferred opt-in anonymous percentile (Phase 29 §16 checklist
+    must be complete first — do not build).
+- **Open product question (not a defect, not changed here):** `docs/SPEC.md` §3 names the
+  app **"VTU Prep AI"** while the repo is `ExamForgeApp`. Renaming is a product decision
+  and would be spec drift, so Phase 30 left it alone. Needs product confirmation.
+- **Recommended next phase: Phase 12 — Deployment** (stand up staging, then burn down the
+  BLOCKED lists above against real infrastructure and a real browser).

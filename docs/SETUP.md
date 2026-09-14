@@ -339,6 +339,7 @@ To demote: `update public.profiles set role = 'student' where email = '…';`
 ## 3. Final `.env.local` shape
 
 ```dotenv
+NEXT_PUBLIC_SITE_URL=            # optional locally (defaults to http://localhost:3000); REQUIRED in production for canonical URLs/sitemap
 NEXT_PUBLIC_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 # No SUPABASE_SERVICE_ROLE_KEY: the app uses RLS/database-backed roles only.

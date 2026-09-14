@@ -7,8 +7,14 @@ import { getPlanOffers, hasCompleteValidPlanOffers } from "@/lib/entitlements/pr
 import { getRazorpayPublicConfig } from "@/lib/payments/razorpay";
 import { createClient } from "@/lib/supabase/server";
 import type { SubscriptionSummary } from "@/types";
+import { publicMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Plans" };
+export const metadata: Metadata = publicMetadata({
+  title: "Plans",
+  description:
+    "Compare the free and Plus plans for VTU Prep AI — AI answers, quizzes, exam simulation, performance analytics and study materials for VTU engineering students.",
+  path: "/plans",
+});
 export const dynamic = "force-dynamic";
 
 /** Public pricing; only signed-in/onboarded server actions may create checkout. */
