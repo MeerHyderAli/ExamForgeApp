@@ -44,6 +44,16 @@ export async function claimBillingCheckout(db: DbClient, interval: BillingInterv
   };
 }
 
+/**
+ * Removes a transient local claim only before any Razorpay subscription request
+ * was attempted. It is an availability cleanup, not a cancellation or a
+ * lifecycle write, and cannot affect an existing provider subscription.
+ */
+export async function abandonUnpreparedBillingCheckout(db: DbClient, checkoutSessionId: string): Promise<void> {
+  const { error } = await db.rpc("billing_abandon_unprepared_checkout", { p_checkout_session_id: checkoutSessionId });
+  if (error) throw new DataError(error.message, error.code);
+}
+
 export async function setBillingCheckoutPlan(db: DbClient, checkoutSessionId: string, providerPlanId: string): Promise<void> {
   const { data, error } = await db.rpc("billing_set_checkout_plan", { p_checkout_session_id: checkoutSessionId, p_provider_plan_id: providerPlanId });
   if (error || data !== true) throw new DataError(error?.message ?? "Unable to prepare the selected billing offer.", error?.code);

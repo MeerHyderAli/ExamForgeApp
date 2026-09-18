@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  abandonUnpreparedBillingCheckout,
   applyRazorpayProviderEvent,
   attachBillingCheckoutSubscription,
   claimBillingCheckout,
@@ -107,6 +108,8 @@ export async function createCheckoutForUser(ctx: BillingContext, raw: unknown): 
   const deps = dependencies(ctx);
   if (!deps || !(await readyForVerifiedWrites(ctx.db))) return { ok: false, code: "unavailable", message: BILLING_UNAVAILABLE };
 
+  let createdSessionId: string | null = null;
+  let providerCreationAttempted = false;
   try {
     const claim = await claimBillingCheckout(ctx.db, parsed.data.billingInterval);
     if (claim.state === "CREATING") return { ok: false, code: "pending", message: "Your checkout is being prepared. Please wait a moment and try again." };
@@ -130,11 +133,17 @@ export async function createCheckoutForUser(ctx: BillingContext, raw: unknown): 
       return { ok: true, checkout: checkoutInfo({ config: deps.config, sessionId: claim.checkoutSessionId, subscriptionId: provider.id, interval: owned.billingInterval, email: ctx.user.email }) };
     }
 
+    // A newly created local claim is safe to clean up only until a provider
+    // creation request begins. This avoids an invalid plan or a failed local
+    // plan write locking the student out for the claim's full 30-minute TTL,
+    // without ever deleting evidence of a possibly-created Razorpay record.
+    createdSessionId = claim.checkoutSessionId;
     const offer = selectedOffer(deps.offers, parsed.data.billingInterval);
     if (!offer) return { ok: false, code: "unavailable", message: BILLING_UNAVAILABLE };
     const providerPlanId = configuredPlanFor(parsed.data.billingInterval, deps.config);
     await validateRazorpayPlan(deps.adapter, offer, providerPlanId);
     await setBillingCheckoutPlan(ctx.db, claim.checkoutSessionId, providerPlanId);
+    providerCreationAttempted = true;
     const provider = await deps.adapter.createSubscription({
       planId: providerPlanId,
       totalCount: deps.config.totalCount,
@@ -145,6 +154,9 @@ export async function createCheckoutForUser(ctx: BillingContext, raw: unknown): 
     await attachBillingCheckoutSubscription(ctx.db, claim.checkoutSessionId, provider.id, provider.planId);
     return { ok: true, checkout: checkoutInfo({ config: deps.config, sessionId: claim.checkoutSessionId, subscriptionId: provider.id, interval: parsed.data.billingInterval, email: ctx.user.email }) };
   } catch {
+    if (createdSessionId && !providerCreationAttempted) {
+      await abandonUnpreparedBillingCheckout(ctx.db, createdSessionId).catch(() => undefined);
+    }
     return { ok: false, code: "unavailable", message: CHECKOUT_UNAVAILABLE };
   }
 }

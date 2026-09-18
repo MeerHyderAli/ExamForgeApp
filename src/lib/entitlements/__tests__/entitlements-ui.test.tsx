@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { LockedFeatureCta } from "@/components/entitlements/locked-feature-cta";
+import { UpgradeCta } from "@/components/entitlements/upgrade-cta";
 import { PricingPage } from "@/components/entitlements/pricing-page";
 import { PlanStatus } from "@/components/profile/plan-status";
 import { freeEntitlementSnapshot, planEntitlements } from "@/lib/entitlements/config";
@@ -14,6 +15,15 @@ describe("Phase 26 entitlement UI", () => {
     assert.match(html, /Plus feature/);
     assert.match(html, /Premium resources/);
     assert.match(html, /href="\/plans"/);
+    assert.doesNotMatch(html, /checkout|razorpay|payment/i);
+  });
+
+  it("reuses the centralized non-blocking upgrade prompt for real Free-plan limits", () => {
+    const html = renderToStaticMarkup(<UpgradeCta compact title="Need more AI answers today?" description="Plus removes the daily Ask AI limit." />);
+    assert.match(html, /Get more with Plus/);
+    assert.match(html, /Need more AI answers today/);
+    assert.match(html, /Upgrade to Plus/);
+    assert.match(html, /data-upgrade-cta/);
     assert.doesNotMatch(html, /checkout|razorpay|payment/i);
   });
 

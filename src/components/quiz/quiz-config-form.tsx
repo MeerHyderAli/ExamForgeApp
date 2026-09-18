@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { AlertCircle, ListChecks, Loader2 } from "lucide-react";
 
 import { NativeSelect } from "@/components/ask/native-select";
+import { UpgradeCta } from "@/components/entitlements/upgrade-cta";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -218,6 +219,13 @@ export function QuizConfigForm({
                     : null}
               </p>
             </div>
+            {limitReached ? (
+              <UpgradeCta
+                compact
+                title={isExam ? "Need more Exam Simulations today?" : "Need more quizzes today?"}
+                description={isExam ? "Plus removes the daily Exam Simulation generation limit." : "Plus removes the daily quiz-generation limit. Exam Simulation uses the same unlimited allowance."}
+              />
+            ) : null}
           </CardContent>
         </Card>
 

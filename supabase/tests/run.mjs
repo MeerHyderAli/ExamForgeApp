@@ -1243,6 +1243,21 @@ await ok("billing tables stay private while the account projection omits all pro
   });
 });
 
+await ok("only the owner can abandon a pre-provider checkout claim; it cannot touch a recorded subscription", async () => {
+  await as(null, () => rejects("select public.billing_abandon_unprepared_checkout(gen_random_uuid())", /permission denied/));
+  let abandonedId;
+  await asCommit(bob.id, async () => {
+    const [claim] = await q("select * from public.billing_claim_checkout('ANNUAL')");
+    abandonedId = claim.checkout_session_id;
+    const [abandoned] = await q("select public.billing_abandon_unprepared_checkout($1) as abandoned", [abandonedId]);
+    assert(abandoned.abandoned === true, JSON.stringify(abandoned));
+    const [newClaim] = await q("select * from public.billing_claim_checkout('ANNUAL')");
+    assert(newClaim.checkout_state === "CLAIMED" && newClaim.checkout_session_id !== abandonedId, JSON.stringify(newClaim));
+    const [notAbandoned] = await q("select public.billing_abandon_unprepared_checkout($1) as abandoned", [newClaim.checkout_session_id]);
+    assert(notAbandoned.abandoned === true);
+  });
+});
+
 await ok("authenticated checkout RPCs accept only the caller's valid interval and create a non-entitling pending record", async () => {
   await as(alice.id, () => rejects("select * from public.billing_claim_checkout('FORGED')", /invalid billing interval/));
   await asCommit(alice.id, async () => {

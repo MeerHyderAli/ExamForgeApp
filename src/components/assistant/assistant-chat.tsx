@@ -3,6 +3,7 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { AlertCircle, Bot, Loader2, SendHorizontal, Sparkles } from "lucide-react";
 
+import { UpgradeCta } from "@/components/entitlements/upgrade-cta";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -189,6 +190,13 @@ export function AssistantChat({
               Send
             </Button>
           </div>
+          {limitReached ? (
+            <UpgradeCta
+              compact
+              title="Need more AI Assistant requests today?"
+              description="Plus removes the daily limit shared by the AI Assistant and Ask AI."
+            />
+          ) : null}
         </form>
         <p className="text-muted-foreground border-t px-4 py-3 text-xs sm:px-5">
           The assistant explains and suggests; it never changes your quizzes, tasks, answers or profile. Numbers about your preparation come from ExamForge&apos;s own analytics, not from the model.

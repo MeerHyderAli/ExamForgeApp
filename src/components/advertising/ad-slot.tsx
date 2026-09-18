@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getAdvertisingConfig } from "@/lib/advertising/config";
-import { getAdRenderDecision } from "@/lib/advertising/decision";
+import { getAdRenderDecision, type AdvertisingEligibility } from "@/lib/advertising/decision";
 import { getMyEntitlementResolution } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
 import type { AdPlacement } from "@/lib/advertising/types";
@@ -13,11 +13,14 @@ import { AdSlotClient } from "./ad-slot-client";
  * Any auth, database, resolver, configuration or provider anomaly renders
  * nothing. The client never receives an entitlement object to override.
  */
-export async function AdSlot({ placement }: { placement: AdPlacement }) {
+export async function AdSlot({ placement, eligibility }: { placement: AdPlacement; eligibility?: AdvertisingEligibility }) {
   let decision;
   try {
-    const db = await createClient();
-    const entitlement = await getMyEntitlementResolution(db);
+    // A parent server component may provide the same trusted resolver output
+    // it already fetched for adjacent account UI. The prop type is server-only
+    // and pages never receive this data in a client component; callers cannot
+    // use it to override the provider/configuration decision.
+    const entitlement: AdvertisingEligibility = eligibility ?? (await createClient().then((db) => getMyEntitlementResolution(db)));
     decision = getAdRenderDecision(entitlement, placement, getAdvertisingConfig());
   } catch {
     return null;

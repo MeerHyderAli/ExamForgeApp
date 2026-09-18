@@ -1347,6 +1347,10 @@ export type Database = {
         Args: { p_billing_interval: string };
         Returns: { checkout_session_id: string; checkout_state: string; provider_subscription_id: string | null; subscription_status: string | null }[];
       };
+      billing_abandon_unprepared_checkout: {
+        Args: { p_checkout_session_id: string };
+        Returns: boolean;
+      };
       billing_set_checkout_plan: {
         Args: { p_checkout_session_id: string; p_provider_plan_id: string };
         Returns: boolean;

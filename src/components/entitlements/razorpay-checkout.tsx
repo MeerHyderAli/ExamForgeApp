@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { createBillingCheckoutAction, verifyBillingCheckoutAction } from "@/features/billing/actions";
 import type { BillingInterval } from "@/types/billing";
 
+import { ensureRazorpayCheckout, type RazorpayScriptDocument } from "./razorpay-loader";
+
 interface RazorpayResponse {
   razorpay_payment_id: string;
   razorpay_subscription_id: string;
@@ -28,22 +30,6 @@ declare global {
       theme?: { color?: string };
     }) => { open(): void };
   }
-}
-
-let checkoutScript: Promise<boolean> | null = null;
-function loadRazorpayCheckout(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  if (window.Razorpay) return Promise.resolve(true);
-  if (checkoutScript) return checkoutScript;
-  checkoutScript = new Promise((resolve) => {
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
-  });
-  return checkoutScript;
 }
 
 /** Browser adapter only: it gets a public Test Mode key + server-made subscription ID, never a secret or entitlement. */
@@ -66,7 +52,7 @@ export function RazorpayCheckout({ keyId, interval }: { keyId: string; interval:
         if (result.code === "pending") router.refresh();
         return;
       }
-      if (result.checkout.keyId !== keyId || !(await loadRazorpayCheckout()) || !window.Razorpay) {
+      if (result.checkout.keyId !== keyId || !(await ensureRazorpayCheckout(document as unknown as RazorpayScriptDocument, window)) || !window.Razorpay) {
         setMessage({ variant: "destructive", text: "Secure checkout could not be loaded. Please try again." });
         return;
       }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { RouteTransitionFeedback } from "@/components/layout/route-transition-feedback";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { isAdminProfile } from "@/types";
 
@@ -19,6 +20,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-svh">
       <AppSidebar isAdmin={isAdmin} />
+      <RouteTransitionFeedback />
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader email={user.email ?? profile.email ?? ""} name={profile.full_name} isAdmin={isAdmin} />
         {/* bottom padding keeps content clear of the floating mobile tab bar */}

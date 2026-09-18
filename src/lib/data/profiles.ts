@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import type { Profile, ProfileUpdate, ProfileWithAcademics } from "@/types";
 
 import { DataError, type DbClient } from "./types";
@@ -17,8 +19,12 @@ export async function getProfile(db: DbClient, userId: string): Promise<Profile 
   return data;
 }
 
-/** Profile joined with its scheme / branch / semester rows. */
-export async function getProfileWithAcademics(
+/**
+ * Profile joined with its scheme / branch / semester rows. React's request
+ * cache deduplicates repeated page/core reads of the same authenticated client
+ * and user without sharing data across requests or weakening the RLS query.
+ */
+export const getProfileWithAcademics = cache(async function getProfileWithAcademics(
   db: DbClient,
   userId: string
 ): Promise<ProfileWithAcademics | null> {
@@ -38,7 +44,7 @@ export async function getProfileWithAcademics(
     ...profile,
     academic: hasAcademics ? { scheme, branch, semester } : null,
   };
-}
+});
 
 /**
  * Updates the signed-in user's profile. Only the columns in `ProfileUpdate`

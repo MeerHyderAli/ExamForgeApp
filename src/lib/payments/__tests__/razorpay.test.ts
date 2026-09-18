@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { getPlanOffers } from "@/lib/entitlements/pricing";
 import {
   createRazorpayAdapter,
+  expectedRazorpayPlanCadence,
   getRazorpayConfig,
   normalizeRazorpayStatus,
   validateRazorpayPlan,
@@ -54,13 +55,13 @@ describe("Razorpay Test Mode adapter", () => {
     const request = async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
       const body = url.endsWith("/plans/plan_monthly1")
-        ? { id: "plan_monthly1", item: { amount: 14900, currency: "INR" } }
+        ? { id: "plan_monthly1", period: "monthly", interval: 1, item: { amount: 14900, currency: "INR" } }
         : { ...providerSubscription, status: url.includes("/cancel") ? "active" : "created" };
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     };
     const adapter = createRazorpayAdapter(config, request as typeof fetch);
     const plan = await adapter.fetchPlan(config.plans.MONTHLY);
-    assert.deepEqual(plan, { id: "plan_monthly1", amount: 14900, currency: "INR" });
+    assert.deepEqual(plan, { id: "plan_monthly1", amount: 14900, currency: "INR", period: "monthly", interval: 1 });
     const created = await adapter.createSubscription({ planId: config.plans.MONTHLY, totalCount: 10, userId: providerSubscription.notes.examforge_user_id, checkoutSessionId: providerSubscription.notes.examforge_checkout_session_id });
     assert.equal(created.id, providerSubscription.id);
     await adapter.fetchSubscription(providerSubscription.id);
@@ -92,9 +93,13 @@ describe("Razorpay Test Mode adapter", () => {
     assert.equal(normalizeRazorpayStatus("cancelled"), "CANCELLED");
     assert.equal(normalizeRazorpayStatus("completed"), "EXPIRED");
     const offer = getPlanOffers()[0]!;
-    const matchingAdapter = { fetchPlan: async () => ({ id: "plan_monthly1", amount: 14900, currency: "INR" }) } as unknown as RazorpayAdapter;
-    const mismatchedAdapter = { fetchPlan: async () => ({ id: "plan_monthly1", amount: 1, currency: "INR" }) } as unknown as RazorpayAdapter;
+    const matchingAdapter = { fetchPlan: async () => ({ id: "plan_monthly1", amount: 14900, currency: "INR", period: "monthly" as const, interval: 1 }) } as unknown as RazorpayAdapter;
+    const mismatchedAmountAdapter = { fetchPlan: async () => ({ id: "plan_monthly1", amount: 1, currency: "INR", period: "monthly" as const, interval: 1 }) } as unknown as RazorpayAdapter;
+    const mismatchedCadenceAdapter = { fetchPlan: async () => ({ id: "plan_monthly1", amount: 14900, currency: "INR", period: "monthly" as const, interval: 6 }) } as unknown as RazorpayAdapter;
     await validateRazorpayPlan(matchingAdapter, offer, "plan_monthly1");
-    await assert.rejects(() => validateRazorpayPlan(mismatchedAdapter, offer, "plan_monthly1"));
+    await assert.rejects(() => validateRazorpayPlan(mismatchedAmountAdapter, offer, "plan_monthly1"));
+    await assert.rejects(() => validateRazorpayPlan(mismatchedCadenceAdapter, offer, "plan_monthly1"));
+    assert.deepEqual(expectedRazorpayPlanCadence("SEMESTER"), { period: "monthly", interval: 6 });
+    assert.deepEqual(expectedRazorpayPlanCadence("ANNUAL"), { period: "yearly", interval: 1 });
   });
 });

@@ -1,19 +1,32 @@
-# ExamForge — QA checklist (Phase 28)
+# ExamForge — QA checklist (Phase 31)
 
-Repeatable QA matrix. Status values: **PASS** / **FAIL** / **BLOCKED** / **NOT TESTED**.
-"Automated" = covered by `npm test` or `scripts/qa-smoke.mjs`. BLOCKED items need a real browser,
-device or production infrastructure that the sandbox does not have — they are **not** passes.
+Repeatable QA matrix. Status values: **VERIFIED** (or historical **PASS**) /
+**FAIL** / **BLOCKED** / **NOT TESTED**. “Automated” means covered by `npm test` or
+`scripts/qa-smoke.mjs`. BLOCKED items need a real browser, device or production
+infrastructure unavailable in this sandbox — they are **not** passes.
 
-**Phase 30 automated result (VERIFIED):** `npm test` passed **104/0** real-migration/RLS checks and **777/0** Node/SSR checks across **39** Node/SSR runners (**881/0 total**). Production-build mock-Supabase HTTP smoke passed **155/0** checks (4 new Phase 30 SEO checks: robots.txt prefixes, sitemap public-only, landing indexable/canonical/no-Phase-2-text, authenticated pages noindex). Focused new coverage: **13/0** SEO + **13/0** landing. Typecheck, lint, build and `npm audit --audit-level=high` (0 vulnerabilities) all pass. **Browser, Lighthouse, accessibility, responsive, Supabase, R2, Razorpay, AI and ad-provider validation remain BLOCKED** — no browser tooling and no credentials exist in this sandbox; SSR assertions are not browser verification. See `docs/PRODUCTION-READINESS.md`.
+**Phase 31 verification result (VERIFIED):** `npm test` exited 0 on 2026-09-14;
+`npm run db:test` reported **105/0** on the real migration set, including the
+new owner-only pre-provider checkout recovery. `npm run typecheck`, `npm run
+lint`, production `npm run build`, and `npm audit --audit-level=high` (0
+vulnerabilities) also exited 0. Production-build mock-Supabase HTTP smoke
+passed **155/0**. Focused results: payments (cadence/recovery/SDK loader),
+advertising **13/0**, monetization UI **5/0**, and AI concurrency all passed.
+A corrected development-only no-network advertising fixture also passed:
+confirmed Free shows a labelled test slot on Dashboard and Student Corner,
+while Quiz and current Plus Dashboard show none. **Browser, Lighthouse,
+accessibility, deployed Supabase/R2, Razorpay lifecycle, real CMP and real
+ad-provider validation remain BLOCKED**. SSR/fixture assertions are not browser
+verification. See [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md).
 
 ## How to run everything
 
 ```bash
-npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 26 entitlement coverage
+npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 31 regressions
 npm run monetization:test    # resolver/config/ad-support policy tests
 npm run monetization-ui:test # locked CTA, pricing and account SSR tests
-npm run payments:test        # 13 server + 3 SSR Razorpay Test Mode tests
-npm run advertising:test     # 8 policy/config/CSP/consent + 5 SSR/provider-loader checks
+npm run payments:test        # Razorpay cadence, recovery, HMAC/core, pricing and SDK-loader checks
+npm run advertising:test     # policy/config/CSP/consent + SSR/provider-loader checks
 npm run typecheck            # next typegen + strict tsc
 npm run lint
 npm run build
@@ -32,7 +45,7 @@ node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
 | **Authentication** | smoke | PASS | 17 protected prefixes → 307 `/auth/login?next=`; garbage cookie = anonymous; logged-in user bounced from `/auth/login`; un-onboarded → `/onboarding`; bad password → 400 from GoTrue |
 | Session expiration | unit/smoke | PASS (partial) | Proxy refreshes tokens via `getUser()`; expired/invalid cookie treated as anonymous. Real token expiry against Supabase not exercised (BLOCKED: no live project) |
 | Open redirect (`?next=`) | unit+smoke | PASS | `safeRedirectPath` rejects absolute, `//`, backslash (**fixed in Phase 22**), CRLF, control chars, >2 KB |
-| **Authorization / RLS** | DB (PGlite, real migrations) | PASS | 104 checks including Phase 25 owner-safe views, Phase 26 entitlement boundaries, and Phase 27 private billing tables/token, owner-only checkout RPCs, cross-user denial, idempotent events, fail-closed state transitions, paid-through scheduled cancellation, and read-only admin diagnostics. |
+| **Authorization / RLS** | DB (PGlite, real migrations) | VERIFIED | **105** checks including Phase 25 owner-safe views, Phase 26 entitlement boundaries, Phase 27 private billing tables/token, owner-only checkout RPCs, cross-user denial, idempotent events, fail-closed state transitions, paid-through scheduled cancellation, read-only admin diagnostics, and Phase 31 owner-only pre-provider checkout recovery. |
 | Cross-user via server actions | integration | PASS | quiz/exam/answers/planner/assistant suites: bob never sees alice; forged ids → not_found |
 | **Academic scope** | unit+integration+DB | PASS | Foreign semester/branch/scheme subject → rejected or dropped; cross-subject module → module dropped, subject kept; malformed/nonexistent UUID → null (never broadens). Resource requests record the submitting profile scope and reject foreign subject/module pairs. |
 | **Navigation / canonical URLs** | unit+smoke | PASS | 8 context pages × 10 hostile query strings → 200, no error boundary, foreign module never in rendered links |
@@ -57,8 +70,8 @@ node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
 | Document security | integration | PASS | Invalid PDF/DOCX, DOC rejected, oversize, unpublished/deleted hidden, extraction admin-only |
 | **Storage (R2)** | integration | PASS (mock) | Signed-URL contract tested with in-memory storage; **real R2 not verified** (BLOCKED) |
 | **Monetization / entitlement authorization** | unit+DB/RLS+UI+smoke | PASS | Typed Free/Plus vocabulary and resolver remain provider-neutral; malformed/unknown/future/expired/paused/past-due/cancelled sources fail closed to Free; premium metadata/key access is DB-enforced; `UNLIMITED` is explicit. Razorpay Test Mode is isolated from authorization. |
-| **Razorpay Test Mode billing** | adapter+core+webhook+DB/RLS+SSR | PASS (automated) | 16 focused checks: Test-only config, provider request shape, Checkout/webhook HMAC, exact raw webhook boundary, forged client claims, duplicate checkout protection, retained-ID verification, cancellation ownership, and safe pricing UI. DB coverage adds lifecycle/idempotency/RLS. **Dashboard/real Checkout/webhook/cancel/renewal: NOT TESTED.** |
-| **Advertising architecture** | policy+SSR+loader+smoke | PASS (automated) | 13 focused checks: confirmed Free vs Plus/expired/malformed eligibility, controlled/prohibited placement, test/AdSense config, non-personalized/consent gating, no sensitive decision data, narrow CSP, labelled SSR slot, no-consent lazy behavior, duplicate-safe async script, retry cleanup and queue failure. Smoke confirms missing config renders no script/slot/placeholder on all four integrated pages. **Real provider/CMP/browser/network behavior: NOT TESTED.** |
+| **Razorpay Test Mode billing** | adapter+core+webhook+DB/RLS+SSR | VERIFIED (automated) | Focused payment tests cover Test-only config, provider shape, Checkout/webhook HMAC, raw body handling, forged claims, duplicate checkout protection, retained-ID verification, cancellation ownership, safe pricing UI, **exact plan cadence**, owner-only pre-provider recovery, and transient Checkout-SDK load retry. DB coverage adds lifecycle/idempotency/RLS. **Dashboard/real Checkout/webhook/cancel/renewal: BLOCKED / NOT TESTED.** |
+| **Advertising architecture** | policy+SSR+loader+mock integration | VERIFIED (automated/fixture) | **13** focused policy/SSR/loader checks cover Free vs Plus/expired/malformed eligibility, controlled/prohibited placement, test/AdSense config, non-personalized/consent gating, no sensitive decision data, narrow CSP, labelled SSR slot, lazy behavior and failure containment. A Phase 31 development-only no-network probe with verified fixture/RPC/HTTP status showed Free Dashboard + Student Corner test slots, and no Quiz/current-Plus markup. **Real provider/CMP/browser/network/deployed behavior: BLOCKED.** |
 | **Help & Support** | DB+service+UI+smoke | PASS | 5 support service tests + 4 static UI tests; the 99-case migration/RLS suite verifies anon/owner/cross-user/staff-field/admin-transition/pinned-context plus Phase 26 entitlement boundaries. Production smoke covers all support entry/list routes, owner detail denial, and admin queue/detail/internal-note visibility. Phase 26 preserves the existing Free behavior; priority eligibility has no SLA or queue behavior yet. |
 | Support email/chat/attachments | product/manual | NOT IMPLEMENTED | Deliberately out of scope. Contact is in-app only; no support email delivery, support chat, reply thread, attachment, AI agent, or auto fulfillment exists. |
 | **Server actions / CSRF** | smoke+framework | PASS | Next.js Server Actions enforce `Origin` == `Host` (verified: foreign-origin POST aborted). The Razorpay webhook route is the sole lifecycle Route Handler; it verifies raw HMAC and persistent idempotency before mutation and is not browser-authenticated. |

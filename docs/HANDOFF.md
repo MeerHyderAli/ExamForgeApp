@@ -2,40 +2,41 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 30 — Production stabilization, frontend performance & SEO)
+## Session state (Phase 31 — monetization, advertising, and performance diagnostics)
 
-- **Branch:** `arena/01a09f82-examforgeapp`.
-- Phase 30 is a **stabilization phase — no new product features**. Full findings,
-  measurements and the deployment checklist: [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md).
-- **Removed the obsolete Phase 2 "authentication ready" badge** from the landing page
-  (JSX, text and now-unused `Badge`/`Separator` imports), and rebuilt `/` as a real
-  product page. It stays a **server component with zero page-level client JS** and no
-  images — measured as the lightest route in the app (8.9 KB gzip HTML, 186 KB gzip JS,
-  which is the React/Next framework baseline).
-- **New SEO module `src/lib/seo.ts`.** The root layout now defaults to
-  `robots: { index: false, follow: false }` and public pages opt back in via
-  `publicMetadata()`. **This fail-closed direction is deliberate** — most routes are
-  authenticated and carry academic data, so a new route must be indexed by choice, never
-  by default. Verified over HTTP: public pages `index, follow`; `/dashboard`, `/results`,
-  `/performance` `noindex, nofollow`.
-- `sitemap.xml` and `robots.txt` are generated from the hand-maintained `PUBLIC_ROUTES`
-  allowlist in `src/lib/seo.ts` — **never a filesystem crawl**, so a route cannot become
-  indexable by accident. Add a public route there *and* nowhere else.
-- `NEXT_PUBLIC_SITE_URL` is new and **required in production**; without it canonicals and
-  the sitemap resolve to `http://localhost:3000`.
-- JSON-LD on `/` carries only truthful `WebSite` + `SoftwareApplication` nodes and **must**
-  keep its CSP `nonce` — the strict `script-src` has no `unsafe-inline`, so an un-nonced
-  inline script is silently blocked in production.
-- **Audited and deliberately left alone** (already correct): Razorpay Checkout is lazy
-  (verified 0 refs in anonymous `/plans` HTML), ads are entitlement-gated and lazy, Geist
-  fonts are self-hosted, `requireUser()`/`loadProfile()` are React-`cache()` memoised, and
-  there are no images to optimise. Duplicate `auth/user` + `profiles` reads per request
-  are the proxy + layout guard — architecturally required, not a defect.
-- **Verification:** 777/777 Node·SSR (39 runners), 104/104 DB·RLS, smoke **155/155**,
-  typecheck/lint/build/audit clean.
-- **BLOCKED (no tooling/credentials in this sandbox):** all browser, Lighthouse, a11y,
-  responsive, Supabase, R2, Razorpay, AI and ad-provider validation. SSR assertions are
-  **not** browser verification and are not recorded as such.
+- **Branch:** `arena/01a0a020-examforgeapp`.
+- **Primary dated record:** [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md).
+  It is the source for the VERIFIED/BLOCKED/NOT TESTED evidence, local-only
+  measurements, exact Razorpay Test setup, advertising gate and handoff backlog.
+- **Razorpay diagnosis/fixes:** missing complete Test Mode + protected writer setup
+  correctly blocks payment initiation; `/plans` now has explicit disabled Upgrade
+  controls instead of silently looking buttonless. The app validates the Test plan
+  amount/currency/**cadence** (Monthly `monthly/1`, Semester `monthly/6`, Annual
+  `yearly/1`), retries a transient public SDK failure on a later click, and can release
+  only an owner’s newly claimed pre-provider checkout after local/preflight failure.
+  No claim with a provider subscription ID is removed.
+- **Conversion scope:** `UpgradeCta` is the one presentational prompt. It appears at
+  genuine locked features or only after an actual configured Free AI quota is exhausted;
+  it links to `/plans`, does not grant access, and is never injected into auth, active
+  exams/questions, timers, submission or checkout. `/plans` claims implemented benefits
+  only; current Plus users see management rather than purchase prompts.
+- **Advertising diagnosis:** default/malformed configuration, absent/denied consent,
+  ambiguous entitlement, current Plus and prohibited routes render nothing. The corrected
+  dev-only no-network test fixture verified Free Dashboard/Student Corner labelled slots
+  and no Quiz/current-Plus Dashboard markup. `test` remains invalid in production; no
+  real ad network/CMP/provider account was enabled.
+- **Performance scope:** proxy auth refresh and the authoritative protected-layout guard
+  were investigated and intentionally retained. The targeted changes are request cache,
+  independent-read concurrency, entitlement reuse and honest route-loading feedback.
+  Local production-build mock timings are diagnostic only; there is no evidence that a
+  custom domain affects the reported latency.
+- **Verification:** `npm test` exited 0; `db:test` **105/0**; focused payment,
+  advertising (**13/0**), monetization UI (**5/0**) and AI tests passed; typecheck, lint,
+  production build and high-severity audit (0 vulnerabilities) passed; mock production
+  HTTP smoke **155/0**. See the diagnostic for constraints and command-level evidence.
+- **BLOCKED / NOT TESTED:** real Razorpay Test plans/Checkout/payment/webhook/cancellation/
+  renewal; real Supabase/R2/AI/deployment; real CMP/ad delivery; browser/a11y/responsive;
+  deployed TTFB/hydration/Core Web Vitals. Do not claim any of these until separately run.
 
 ### Previous session state (Phase 29 — VTU academic ranking & data-source investigation)
 
@@ -104,6 +105,7 @@
 | 29 — Academic Ranking / VTU Data Investigation | ✅ Done — investigation only, **NO-GO** for VTU rank; opt-in percentile CONDITIONAL/deferred. No code. See [`docs/VTU-RANKING-INVESTIGATION.md`](./VTU-RANKING-INVESTIGATION.md) |
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 | 30 — Production stabilization, frontend performance, SEO | ✅ Done — Phase 2 landing cleanup, SEO/sitemap/robots/canonical/JSON-LD, fail-closed noindex. Browser + real-infrastructure validation **BLOCKED**. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md) |
+| 31 — Monetization, advertising, and performance diagnostic/fixes | ✅ Implemented and offline/fixture verified — payment CTA clarity, Test-plan cadence/pre-provider recovery/SDK retry, safe conversion prompts, ad-policy fixture verification, concurrency/loading feedback. Live provider/browser/deployment work remains **BLOCKED**. See [`docs/PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md). |
 
 ## Architecture decisions already made (do not redo)
 

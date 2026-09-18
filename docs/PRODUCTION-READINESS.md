@@ -1,13 +1,15 @@
-# Production Readiness (Phase 30)
+# Production Readiness (Phase 31; Phase 30 baseline retained)
 
-> Stabilization, frontend performance, SEO and production-configuration status.
-> **No new product features were added.** Measurements in this document were taken
-> on **2026-09-14** against a real `next start` production build in the sandbox.
+> Stabilization, monetization/advertising diagnostics, frontend performance,
+> SEO and production-configuration status. Phase 31 adds targeted reliability
+> and conversion fixes; it is **not** a live-payment or real-advertising launch.
+> Measurements in this document were taken on **2026-09-14** in the sandbox.
 >
-> Honesty rule for this document: anything not actually executed is marked
-> **BLOCKED** or **NOT TESTED**. No Lighthouse score, browser result, or real
-> provider result is claimed anywhere, because no browser or credential was
-> available.
+> Honesty rule: anything not actually executed is **BLOCKED** or **NOT TESTED**.
+> No Lighthouse score, browser result, real provider result or deployed-domain
+> performance claim is made without the required tooling/credentials. The dated
+> Phase 31 evidence, exact external setup and backlog are in
+> [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md).
 
 ---
 
@@ -15,16 +17,16 @@
 
 | Area | Status |
 |---|---|
-| Obsolete Phase 2 landing content | ✅ Removed (component, text, import, guarded by tests) |
-| Landing page | ✅ Rebuilt as a real product page, fully server-rendered |
-| SEO (metadata, canonical, OG, JSON-LD) | ✅ Implemented for the 5 public routes |
-| `sitemap.xml` / `robots.txt` | ✅ Implemented, allowlist-driven, verified over HTTP |
-| Private-route indexing | ✅ Fail-closed `noindex` default; verified over HTTP |
-| Security posture | ✅ Re-verified; unchanged and not weakened |
-| Automated regression | ✅ 777/777 Node·SSR (39 runners) + 104/104 DB·RLS |
-| Production smoke | ✅ 155/155 (was 151; +4 SEO checks) |
-| Real infrastructure (Supabase/R2/Razorpay/AI) | ⛔ **BLOCKED** — no credentials in sandbox |
-| Browser / Lighthouse / a11y / responsive | ⛔ **BLOCKED** — no browser or tooling in sandbox |
+| Existing public landing/SEO/security controls | **VERIFIED** — retained and regression-tested |
+| Monetization conversion state | **VERIFIED** — truthful Free/Plus copy; visible unavailable checkout state; centralized contextual CTA |
+| Razorpay safety/reliability | **VERIFIED (offline)** — cadence validation, narrow pre-provider recovery, SDK retry; **BLOCKED** live Test lifecycle |
+| Advertising policy | **VERIFIED (offline/fixture)** — Free test slot, Plus/prohibited suppression; **BLOCKED** real CMP/provider/deployment |
+| Request concurrency/loading feedback | **VERIFIED (code/focused tests)** — targeted changes; no browser timing claim |
+| Automated regression | **VERIFIED** — `npm test` exited 0; DB/RLS **105/0** |
+| Production smoke | **VERIFIED** — mock HTTP **155/0** |
+| Build/type/lint/audit | **VERIFIED** — build, typecheck, lint pass; high-severity audit: 0 vulnerabilities |
+| Real infrastructure (Supabase/R2/Razorpay/AI) | **BLOCKED** — no credentials in sandbox |
+| Browser / Lighthouse / a11y / responsive | **BLOCKED** — no browser/tooling in sandbox |
 
 **Recommendation: technically ready to deploy to a staging environment.** The
 remaining gates are external (credentials, a browser, and a legal/privacy review),
@@ -169,46 +171,61 @@ mock-server log. Investigated and **not a defect**: one pair comes from the prox
 architecturally required and are already memoised *within* the render pass. Removing
 either would weaken authorization for a negligible gain.
 
-### 5.2 Changed
+### 5.2 Changed in Phase 31
 
-Only the landing page. It was a small client-free page already; the rebuild kept it
-server-rendered while adding real content, so it gained content **without** gaining
-client JS.
+- Dashboard starts independent academic-profile and readiness reads concurrently in a
+  streamed section, and reuses its server entitlement resolution for the Free conversion
+  CTA plus optional advertising decision.
+- AI quota checking starts the independent count and entitlement RPC together. This is
+  covered by a test which holds the count unresolved and observes the RPC start.
+- `getProfileWithAcademics()` is request-cached for equivalent server calls. The cache
+  does not cross requests and does not replace RLS.
+- Primary-navigation pending feedback and route `loading.tsx` skeletons provide honest
+  visual progress without delaying navigation or interfering with auth/exams/submission.
+- The optional Razorpay Checkout SDK is still lazy. Its failed-load path is now retryable,
+  rather than leaving an in-memory rejected promise until a page refresh.
 
 ### 5.3 Deliberately not done
 
-Per §33 of the brief: no Redis, no CDN redesign, no database rewrite, no speculative
-memoization, no prefetch disabling, no state-management library. None had evidence
-behind them.
+No Redis, CDN/domain change, database rewrite, auth-bypass, removal of proxy refresh,
+speculative cross-user caching, prefetch disabling, state-management library, payment
+architecture rewrite, or ad enablement was introduced. None is supported by the available
+evidence; removing the proxy or layout guard would weaken authentication. In particular,
+there is no evidence that the absence of a custom domain causes the reported latency.
 
 ---
 
 ## 6. Measured baseline (production build, sandbox)
 
-Real measurements against `next start`. **These are transfer/size measurements, not
-Lighthouse scores** — no browser was available.
+**VERIFIED only as local server measurement.** These requests used a production
+`next start` build, mock Supabase, and warm-ish local HTTP. They are neither
+browser performance nor deployed RUM/Core Web Vitals. Values are TTFB / total.
 
-| Metric | Value |
-|---|---|
-| Landing HTML (gzip) | **8.9 KB** |
-| Landing HTML (raw) | 40.7 KB |
-| Landing JS (gzip, 11 chunks) | **186 KB** |
-| Landing total transfer | **~195 KB** |
-| Landing TTFB (local) | 8.8 ms |
-| `/calculators/sgpa` JS (gzip) | 277 KB (12 chunks) |
-| `/auth/login` JS (gzip) | 190 KB (12 chunks) |
-| Total static JS emitted | 2.14 MB raw / 65 files |
-| Compression | gzip confirmed active |
-| Routes | 51, all dynamic (ƒ) |
+| Route / fixture | Result |
+| --- | --- |
+| `/api/health` anonymous | 200; **32.3 / 33.4 ms**; 11 bytes |
+| `/` anonymous | 200; **28.9 / 29.2 ms**; 40,606 bytes |
+| `/plans` anonymous | 200; **73.4 / 76.2 ms**; 37,897 bytes |
+| `/auth/login` anonymous | 200; **46.6 / 46.7 ms**; 19,605 bytes |
+| `/dashboard` authenticated fixture | 200; **39.8 / 73.2 ms**; 191,487 bytes |
+| `/student-corner` authenticated fixture | 200; **15.6 / 33.2 ms**; 90,172 bytes |
+| `/performance` authenticated fixture | 200; **19.5 / 33.9 ms**; 75,526 bytes |
+| `/results` authenticated fixture | 200; **15.2 / 18.2 ms**; 59,644 bytes |
+| `/study-plan` authenticated fixture | 200; **13.3 / 40.8 ms**; 85,220 bytes |
+| `/exam-prep` authenticated fixture | 200; **14.4 / 50.1 ms**; 92,274 bytes |
+| `/assistant` authenticated fixture | 200; **27.6 / 34.3 ms**; 76,913 bytes |
+| `/plans` authenticated fixture | 200; **12.7 / 13.8 ms**; 40,527 bytes |
 
-**Reading these numbers honestly:** 186 KB gzipped is the React 19 + Next 16 App
-Router framework baseline, not application bloat — the landing page contributes no
-page-level client code and is the *lightest* route in the app. The calculator's
-+91 KB is its interactive form, which is justified by the feature.
+The emitted `.next/static` JavaScript inventory was **2,133.9 KiB uncompressed**;
+the ten largest files totalled **1,410.2 KiB**. This is not a route-by-route
+compressed transfer, downloaded JavaScript, parsed/executed code, hydration cost,
+or attribution to a feature.
 
-All 51 routes are dynamic because nonce-based CSP requires a per-request nonce; a
-static shell cannot carry one. This is a deliberate, documented security-over-static
-trade-off from Phase 23, not an oversight.
+**Not measured / BLOCKED:** production-region latency, CDN/cache behavior,
+Supabase/Auth provider latency, DNS/TLS/custom-domain impact, throttled-device
+performance, client transitions, bundle coverage, LCP, INP, CLS and a browser
+waterfall. A domain purchase/change must not be proposed as a generic remedy
+without those measurements.
 
 ---
 
@@ -234,14 +251,16 @@ No security control was weakened for performance. Re-confirmed in this phase:
 
 ### ✅ VERIFIED (actually executed)
 
-- Automated regression: **777/777** Node·SSR across **39** runners; **104/104**
-  DB·RLS.
-- Typecheck, lint, production build, `npm audit --audit-level=high` (0 vulns).
-- Production-build HTTP smoke: **155/155** (4 new SEO checks).
-- Served-HTML checks: robots/sitemap contents, canonical, OG/Twitter tags, JSON-LD
-  nonce, public-vs-private robots directives, Razorpay absent from `/plans`,
-  no secret leakage.
-- Transfer-size baseline (§6).
+- Full automated regression: `npm test` exited 0; real-migration DB/RLS result
+  was **105/0**.
+- Focused monetization, payments, advertising and AI concurrency regression commands
+  passed; advertising policy/SSR/loader result was **13/0** and monetization UI **5/0**.
+- Typecheck, lint, production build, and `npm audit --audit-level=high` (0 vulns).
+- Production-build HTTP smoke: **155/155**.
+- Corrected development-only advertising fixture: confirmed Free dashboard/Student
+  Corner test slots; no Quiz or current-Plus dashboard advertising markup. No network
+  ad was loaded.
+- Served-HTML checks, local server timings and static-JS inventory (§6).
 
 ### ⛔ BLOCKED — no tooling in sandbox
 
@@ -278,7 +297,9 @@ Confirmed unset: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
 - [ ] Set `NEXT_PUBLIC_SITE_URL` to the real origin — **required**, or canonicals
       and the sitemap point at `localhost`
 - [ ] Set Supabase URL + anon key; keep service-role server-only
-- [ ] Apply all migrations (`supabase/migrations/`, 8 files) and verify RLS
+- [ ] Apply the complete ordered `supabase/migrations/` set, including
+      `20260914000002_razorpay_test_billing.sql` and
+      `20260914000003_billing_checkout_recovery.sql`, then verify RLS
 - [ ] Configure R2 bucket; confirm objects are **private**
 - [ ] Configure AI provider key (server-only)
 - [ ] Razorpay **Test Mode** only; secrets server-only; webhook endpoint + secret

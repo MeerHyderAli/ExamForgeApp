@@ -63,16 +63,22 @@ export async function checkAiUsage(
   entitlement: AiUsageEntitlement = operation
 ): Promise<AiUsageStatus> {
   const windowStart = new Date(Date.now() - WINDOW_MS).toISOString();
-  const { count, error } = await db
-    .from("ai_usage")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("operation", operation)
-    .gte("created_at", windowStart);
-  if (error) throw new DataError(error.message, error.code);
+  // The count and entitlement RPC are independent, authenticated server reads.
+  // Starting both together removes one Supabase round-trip from every initial
+  // AI usage display/check while retaining the same fail-closed resolver.
+  const [usageCount, snapshot] = await Promise.all([
+    db
+      .from("ai_usage")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("operation", operation)
+      .gte("created_at", windowStart),
+    getMyEntitlements(db, config),
+  ]);
+  if (usageCount.error) throw new DataError(usageCount.error.message, usageCount.error.code);
 
-  const used = count ?? 0;
-  const limit = quotaFor(entitlement, await getMyEntitlements(db, config));
+  const used = usageCount.count ?? 0;
+  const limit = quotaFor(entitlement, snapshot);
   return isUnlimited(limit)
     ? { operation, used, limit: UNLIMITED, remaining: UNLIMITED, allowed: true, windowStart }
     : { operation, used, limit, remaining: Math.max(0, limit - used), allowed: used < limit, windowStart };
