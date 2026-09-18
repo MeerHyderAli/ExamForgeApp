@@ -2037,3 +2037,21 @@ quiz/results suites):
 - Manual: `/admin/academics` renders 200 for an admin with the Delete controls
   present. Full server-action delete round-trip is covered by academics.test.ts
   against real migrations + RLS (not exercised through a real browser).
+
+---
+
+## Part A follow-up + Part D/E (DONE, verified)
+- `/student-corner` entitlement RPC collapsed 2→1: the page now resolves
+  entitlements once via `resolveMyEntitlementsForRequest()` and derives both the
+  premium-gating snapshot and the `<AdSlot eligibility>` from it (VERIFIED in the
+  mock request log: 1 profiles read + 1 get_my_entitlement_state per render).
+- **Part D end-to-end QA** (direct HTTP + real RLS) VERIFIED: admin dependency
+  counts; blocked subject-with-modules (400/23503, survives); student denied
+  counts+delete (401); safe delete of fresh scheme (200, gone); unknown kind +
+  missing id rejected (400); `/admin/academics` renders 200 with Delete controls.
+- **Part E final report:** `docs/PERF-AND-DELETE-REPORT.md` (17 sections, with
+  VERIFIED / BLOCKED / NOT TESTED / NOT APPLICABLE labels and BEFORE/AFTER
+  round-trip evidence). Real domain/Vercel/network + hosted-Supabase RTT
+  magnitude explicitly marked NOT TESTED.
+- Gates re-run after the student-corner change: qa-smoke 155/0, student-corner
+  suite 0-fail, typecheck/lint clean, build OK.

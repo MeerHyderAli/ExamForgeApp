@@ -10,7 +10,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { loadStudentCorner, type StudentContext } from "@/features/student-corner/core";
 import { parseResourceFilters } from "@/features/student-corner/filters";
-import { getMyEntitlements, hasEntitlement } from "@/lib/entitlements";
+import { hasEntitlement } from "@/lib/entitlements";
+import { resolveMyEntitlementsForRequest } from "@/lib/entitlements/request";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -38,11 +39,15 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
     storage: null, // presigning happens in the server action, not at page load
   };
 
-  const [data, entitlements, params] = await Promise.all([
+  // Resolve entitlements ONCE for the request: the resolution feeds both the
+  // page's premium gating (via .snapshot) and the ad slot's eligibility, so the
+  // page and the <AdSlot> share a single get_my_entitlement_state RPC.
+  const [data, eligibility, params] = await Promise.all([
     loadStudentCorner(ctx),
-    getMyEntitlements(db),
+    resolveMyEntitlementsForRequest(),
     searchParams,
   ]);
+  const entitlements = eligibility.snapshot;
 
   const subjects = data.subjects.ok ? data.subjects.items : [];
   const initialFilters = parseResourceFilters(params, subjects);
@@ -72,7 +77,7 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
         />
       ) : null}
       <ExamPrepLinkCard title="Preparing for an exam?" description="Combine these resources with important questions, quizzes and your performance for one subject at a time." cta="Prepare for exam" subjectId={initialFilters.subjectId} moduleId={initialFilters.moduleId} />
-      {data.resources.ok ? <AdSlot placement="STUDENT_CORNER" /> : null}
+      {data.resources.ok ? <AdSlot placement="STUDENT_CORNER" eligibility={eligibility} /> : null}
     </div>
   );
 }
