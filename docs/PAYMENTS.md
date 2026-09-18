@@ -126,6 +126,46 @@ Real Dashboard availability, plan creation fields, Checkout behavior, webhook
 delivery/retry, cancellation, renewal/retry simulation, and email/settlement
 behavior were **not tested in this sandbox**.
 
+### 3a. Test Mode payment methods and test credentials
+
+Payment-instrument validation is owned entirely by Razorpay. ExamForge never
+stores, validates, or hardcodes a card number, VPA, CVV, or OTP. When a student
+hits an in-checkout failure, the browser adapter surfaces Razorpay's sanitized
+`error.code`/`error.reason` as a safe, actionable message
+(`describeRazorpayCheckoutFailure`) and never claims the plan changed.
+
+**Recurring subscriptions accept a narrower set of methods than one-time
+orders.** Per Razorpay's Subscriptions FAQ, the eligible methods are:
+
+- **Cards** (credit/debit) — generally available; must be a *domestic* card on a
+  domestic account, and the issuing bank must be live for recurring mandates
+  (otherwise Razorpay shows *"card does not support recurring payments"*).
+- **UPI AutoPay** — **early access; must be enabled per-merchant by Razorpay
+  Support. It cannot be turned on from the Dashboard.** This is an external
+  account dependency, not an application setting — no Checkout option ExamForge
+  passes can force UPI to appear.
+- **eMandate / NetBanking** — limited access; also merchant-enabled by Razorpay.
+
+Documented Test Mode credentials (use **only** these, never a real card/VPA):
+
+| Method | Test credential | Notes |
+| --- | --- | --- |
+| UPI (if enabled) | `success@razorpay` / `failure@razorpay` | Documented test VPAs; a personal VPA returns `invalid_vpa`. |
+| Card — subscription auth (domestic Visa) | `4718 6091 0820 4366` | Any future expiry, any random CVV. |
+| Card — subscription auth (domestic MC debit) | `5104 0600 0000 0008` | Any future expiry, any random CVV. |
+
+> International cards (e.g. `5104 0155 5555 5558`, `4012 8888 8888 1881`) are
+> rejected on a domestic-only account with *"International cards are not
+> supported"*. `invalid_vpa` and provider `SERVER_ERROR` originate inside
+> Razorpay's hosted checkout (`api.razorpay.com/v1/standard_checkout/...`), not
+> in ExamForge. Console noise from `loader.min.js` probing `localhost:*` (device
+> fingerprinting / loopback CORS) is Razorpay's SDK and is harmless.
+
+**If UPI does not appear at checkout, mark it BLOCKED on the external Razorpay
+account** (request UPI-for-Subscriptions enablement from Razorpay Support and
+complete KYC) rather than modifying application code. Card-based subscription
+authentication remains the supported path meanwhile.
+
 ## 4. Checkout, verification, and cancellation flow
 
 1. A signed-in student chooses only `MONTHLY`, `SEMESTER`, or `ANNUAL`.

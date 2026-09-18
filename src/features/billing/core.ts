@@ -174,7 +174,8 @@ export async function createCheckoutForUser(ctx: BillingContext, raw: unknown): 
     if (!ownershipMatches(provider, ctx.user.id, claim.checkoutSessionId, providerPlanId)) return { ok: false, code: "unavailable", message: CHECKOUT_UNAVAILABLE };
     await attachBillingCheckoutSubscription(ctx.db, claim.checkoutSessionId, provider.id, provider.planId);
     return { ok: true, checkout: checkoutInfo({ config: deps.config, sessionId: claim.checkoutSessionId, subscriptionId: provider.id, interval: parsed.data.billingInterval, email: ctx.user.email }) };
-  } catch {
+  } catch (error) {
+    billingLogger(ctx)("checkout.create_failed", { providerCreationAttempted, ...safeFailureDetail(error) });
     if (createdSessionId && !providerCreationAttempted) {
       await abandonUnpreparedBillingCheckout(ctx.db, createdSessionId).catch(() => undefined);
     }
@@ -204,7 +205,8 @@ export async function verifyCheckoutForUser(ctx: BillingContext, raw: unknown): 
     return normalizeRazorpayStatus(provider.status) === "ACTIVE"
       ? { ok: true, status: "ACTIVE", message: "Payment verified. Plus is active for your current subscription period." }
       : { ok: true, status: "PENDING", message: "Payment was verified. We are waiting for Razorpay to activate the subscription." };
-  } catch {
+  } catch (error) {
+    billingLogger(ctx)("checkout.verify_failed", safeFailureDetail(error));
     return { ok: false, code: "unavailable", message: VERIFICATION_FAILED };
   }
 }
@@ -227,8 +229,14 @@ function idSuffix(id: string | null | undefined): string {
   return typeof id === "string" && id.length > 0 ? `…${id.slice(-6)}` : "none";
 }
 
-function cancelLogger(ctx: BillingContext): (event: string, details?: Record<string, unknown>) => void {
+function billingLogger(ctx: BillingContext): (event: string, details?: Record<string, unknown>) => void {
   return ctx.log ?? ((event, details) => console.error(`[billing] ${event}`, details ?? {}));
+}
+
+/** Sanitized diagnostic for a swallowed provider/DB failure — never secrets or full payloads. */
+function safeFailureDetail(error: unknown): Record<string, unknown> {
+  if (error instanceof RazorpayApiError) return { kind: "provider", status: error.status, providerCode: error.providerCode };
+  return { kind: "internal", error: describeError(error) };
 }
 
 /**
@@ -239,7 +247,7 @@ function cancelLogger(ctx: BillingContext): (event: string, details?: Record<str
  * with secret-free server diagnostics while the student sees a generic message.
  */
 export async function cancelSubscriptionForUser(ctx: BillingContext, current: SubscriptionSummary | null): Promise<CancelSubscriptionResult> {
-  const log = cancelLogger(ctx);
+  const log = billingLogger(ctx);
   if (current?.status === "CANCELLED" || current?.status === "EXPIRED") {
     return { ok: true, alreadyCancelled: true, message: "This subscription is already cancelled or ended." };
   }

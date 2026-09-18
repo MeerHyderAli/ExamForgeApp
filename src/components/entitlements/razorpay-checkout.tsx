@@ -9,7 +9,13 @@ import { Button } from "@/components/ui/button";
 import { createBillingCheckoutAction, verifyBillingCheckoutAction } from "@/features/billing/actions";
 import type { BillingInterval } from "@/types/billing";
 
-import { ensureRazorpayCheckout, type RazorpayScriptDocument } from "./razorpay-loader";
+import {
+  describeRazorpayCheckoutFailure,
+  ensureRazorpayCheckout,
+  isRazorpayTestKey,
+  type RazorpayCheckoutFailure,
+  type RazorpayScriptDocument,
+} from "./razorpay-loader";
 
 interface RazorpayResponse {
   razorpay_payment_id: string;
@@ -28,7 +34,7 @@ declare global {
       handler: (response: RazorpayResponse) => void;
       modal?: { ondismiss?: () => void };
       theme?: { color?: string };
-    }) => { open(): void };
+    }) => { open(): void; on(event: string, handler: (response: { error?: RazorpayCheckoutFailure }) => void): void };
   }
 }
 
@@ -78,6 +84,15 @@ export function RazorpayCheckout({ keyId, interval }: { keyId: string; interval:
             inFlight.current = false;
           }
         },
+      });
+      // Razorpay owns all card/UPI/VPA validation; a failure inside its hosted
+      // checkout (e.g. invalid_vpa, SERVER_ERROR) is surfaced as safe, actionable
+      // guidance without ever claiming the plan changed. Server verification
+      // remains the only path that can grant Plus.
+      checkoutWindow.on("payment.failed", (response) => {
+        inFlight.current = false;
+        setLoading(false);
+        setMessage({ variant: "destructive", text: describeRazorpayCheckoutFailure(response?.error, isRazorpayTestKey(checkout.keyId)) });
       });
       checkoutWindow.open();
       opened = true;

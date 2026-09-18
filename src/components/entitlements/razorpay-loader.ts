@@ -62,3 +62,40 @@ export function ensureRazorpayCheckout(
 export function resetRazorpayLoaderForTests(): void {
   loading = null;
 }
+
+/**
+ * Shape of the `error` object Razorpay Checkout passes to a `payment.failed`
+ * listener. Only the sanitized machine fields are read; descriptions and any
+ * card/VPA/OTP data are never inspected or surfaced.
+ */
+export interface RazorpayCheckoutFailure {
+  code?: unknown;
+  reason?: unknown;
+}
+
+/**
+ * Maps an in-checkout payment failure to a safe, actionable student message.
+ * Razorpay owns all VPA/card validation; this only translates its sanitized
+ * `code`/`reason` into guidance and never claims the plan changed. In Test Mode
+ * an invalid VPA is nudged toward the documented Razorpay test UPI ID without
+ * hardcoding that ID into the production UI.
+ */
+export function describeRazorpayCheckoutFailure(error: RazorpayCheckoutFailure | null | undefined, testMode: boolean): string {
+  const reason = typeof error?.reason === "string" ? error.reason : "";
+  const code = typeof error?.code === "string" ? error.code : "";
+  if (reason === "invalid_vpa") {
+    return testMode
+      ? "Razorpay rejected the UPI ID. In Test Mode, use the documented Razorpay test UPI ID."
+      : "Razorpay rejected the UPI ID. Please enter a valid UPI ID and try again.";
+  }
+  if (code === "SERVER_ERROR") {
+    return "Razorpay could not complete this payment. Please retry. Your plan has not changed.";
+  }
+  return "Razorpay could not complete this payment. Your plan has not changed. Please try again.";
+}
+
+/** A public Test Mode key ID always begins with this prefix; the key ID is not a secret. */
+export function isRazorpayTestKey(keyId: string): boolean {
+  return keyId.startsWith("rzp_test_");
+}
+
