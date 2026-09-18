@@ -1,13 +1,17 @@
 import {
+  type AcademicDependent,
+  type AcademicEntityKind,
   createBranch,
   createModule,
   createScheme,
   createSemester,
   createSubject,
+  deleteAcademicEntity,
   getBranch,
   getScheme,
   getSemester,
   getSubject,
+  listAcademicDependents,
   listModulesForAdmin,
   nextModuleNumber,
   reorderModules,
@@ -17,10 +21,11 @@ import {
   updateSemester,
   updateSubject,
 } from "@/lib/data/academic";
-import { DataError, type DbClient, UNIQUE_VIOLATION } from "@/lib/data/types";
+import { DataError, type DbClient, FOREIGN_KEY_VIOLATION, UNIQUE_VIOLATION } from "@/lib/data/types";
 import type { Branch, Module, Scheme, Semester, Subject } from "@/types";
 
 import {
+  academicEntitySchema,
   archiveSchema,
   type CatalogFieldErrors,
   createBranchSchema,
@@ -71,6 +76,10 @@ export const CATALOG_MESSAGES = {
   badBranch: "The selected branch is not available.",
   badSemester: "The selected semester is not available.",
   badSubject: "The selected subject is not available.",
+  deleteBlocked:
+    "This item has records that depend on it, so it can't be deleted. Archive it instead to hide it from students while keeping history intact.",
+  deleteFailed: "We couldn't delete this item. Please try again.",
+  deleteGone: "That item no longer exists.",
 } as const;
 
 export type CatalogResult<T> =
@@ -309,6 +318,45 @@ export async function setSchemeActive(db: DbClient, raw: unknown): Promise<Catal
   if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
   const item = await updateScheme(db, parsed.data.id, { is_active: parsed.data.isActive }).catch(() => null);
   return item ? { ok: true, item } : fail(CATALOG_MESSAGES.saveFailed);
+}
+
+// ===========================================================================
+// Delete (dependency-aware). Archive stays the primary path — see
+// docs/ACADEMIC-CATALOG-DELETE.md. A delete is only attempted when there are
+// zero dependents; the DB function re-checks transactionally regardless.
+// ===========================================================================
+
+export type CatalogDependents =
+  | { ok: true; deletable: boolean; dependents: AcademicDependent[] }
+  | { ok: false; message: string };
+
+/** Live dependency counts for a catalog entity (real DB counts, never cached). */
+export async function getEntityDependentsForAdmin(db: DbClient, raw: unknown): Promise<CatalogDependents> {
+  const parsed = academicEntitySchema.safeParse(raw);
+  if (!parsed.success) return fail(CATALOG_MESSAGES.notFound);
+  try {
+    const dependents = await listAcademicDependents(db, parsed.data.kind as AcademicEntityKind, parsed.data.id);
+    return { ok: true, deletable: dependents.length === 0, dependents };
+  } catch {
+    return fail(CATALOG_MESSAGES.unavailable);
+  }
+}
+
+/** Delete a catalog entity. Blocked (never destructive) when dependents exist. */
+export async function deleteEntityForAdmin(db: DbClient, raw: unknown): Promise<CatalogVoid> {
+  const parsed = academicEntitySchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    await deleteAcademicEntity(db, parsed.data.kind as AcademicEntityKind, parsed.data.id);
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof DataError) {
+      // 23503: our function's "dependents exist" guard OR a raw FK RESTRICT.
+      if (err.code === FOREIGN_KEY_VIOLATION) return fail(CATALOG_MESSAGES.deleteBlocked);
+      if (err.code === "P0002") return fail(CATALOG_MESSAGES.deleteGone);
+    }
+    return fail(CATALOG_MESSAGES.deleteFailed);
+  }
 }
 
 export { listModulesForAdmin, nextModuleNumber };

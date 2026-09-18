@@ -19,6 +19,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   tone = "danger",
   pending = false,
+  confirmDisabled = false,
   onConfirm,
 }: {
   open: boolean;
@@ -29,6 +30,7 @@ export function ConfirmDialog({
   cancelLabel?: string;
   tone?: "danger" | "default";
   pending?: boolean;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -73,7 +75,7 @@ export function ConfirmDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending} autoFocus>
               {cancelLabel}
             </Button>
-            <Button type="button" variant={tone === "danger" ? "destructive" : "default"} onClick={onConfirm} loading={pending}>
+            <Button type="button" variant={tone === "danger" ? "destructive" : "default"} onClick={onConfirm} loading={pending} disabled={confirmDisabled}>
               {confirmLabel}
             </Button>
           </div>

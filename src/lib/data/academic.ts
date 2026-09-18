@@ -317,6 +317,42 @@ export async function reorderModules(db: DbClient, subjectId: string, orderedIds
   if (error) throw new DataError(error.message, error.code);
 }
 
+// ---------------------------------------------------------------------------
+// Admin catalog delete (Phase 32 follow-up).
+//
+// Archive (is_active = false) remains the PRIMARY retire path. Delete is a
+// narrow, dependency-aware action for genuinely disposable rows. Both helpers
+// below go through admin-gated SECURITY-checked SQL functions
+// (see supabase/migrations/20260918000003_academic_catalog_delete.sql):
+//   * `academic_entity_dependents` returns real DB counts (never hardcoded);
+//   * `delete_academic_entity` re-checks the counts transactionally and only
+//     deletes when zero, so a delete can never destroy student/content data.
+// ---------------------------------------------------------------------------
+
+export type AcademicEntityKind = "scheme" | "branch" | "semester" | "subject" | "module";
+
+export type AcademicDependent = { dependent: string; count: number };
+
+/** Real dependency counts for a catalog entity. Empty array = safe to delete. */
+export async function listAcademicDependents(
+  db: DbClient,
+  kind: AcademicEntityKind,
+  id: string
+): Promise<AcademicDependent[]> {
+  const { data, error } = await db.rpc("academic_entity_dependents", { p_kind: kind, p_id: id });
+  if (error) throw new DataError(error.message, error.code);
+  return (data ?? []).map((r: { dependent: string; count: number | string }) => ({
+    dependent: String(r.dependent),
+    count: Number(r.count),
+  }));
+}
+
+/** Delete a catalog entity. Raises (throws DataError) if any dependent exists. */
+export async function deleteAcademicEntity(db: DbClient, kind: AcademicEntityKind, id: string): Promise<void> {
+  const { error } = await db.rpc("delete_academic_entity", { p_kind: kind, p_id: id });
+  if (error) throw new DataError(error.message, error.code);
+}
+
 /** Next available module number for a subject (max + 1, or 1 when empty). */
 export async function nextModuleNumber(db: DbClient, subjectId: string): Promise<number> {
   const { data, error } = await db

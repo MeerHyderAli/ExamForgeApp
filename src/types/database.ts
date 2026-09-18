@@ -1400,6 +1400,14 @@ export type Database = {
         Args: { p_subject_id: string; p_ordered_ids: string[] };
         Returns: undefined;
       };
+      academic_entity_dependents: {
+        Args: { p_kind: string; p_id: string };
+        Returns: { dependent: string; count: number }[];
+      };
+      delete_academic_entity: {
+        Args: { p_kind: string; p_id: string };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

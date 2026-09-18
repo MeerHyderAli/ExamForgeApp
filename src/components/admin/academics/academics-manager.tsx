@@ -28,6 +28,8 @@ import type { CatalogFieldErrors } from "@/features/admin/academics/schemas";
 import { cn } from "@/lib/utils";
 import type { Branch, Module, Scheme, Semester, Subject } from "@/types";
 
+import { DeleteEntityButton } from "./delete-entity-button";
+
 /**
  * Academic Catalog manager (Phase 32) — admin only.
  *
@@ -327,6 +329,7 @@ function SchemesPanel({ schemes, selectedId, onSelect, onChanged }: { schemes: S
                   {statusPill(s.is_active)}
                   <IconBtn label="Edit scheme" onClick={() => setEditing(s.id)}><Pencil className="size-4" /></IconBtn>
                   <ArchiveToggle active={s.is_active} onToggle={(next) => updateSchemeAction({ id: s.id, name: s.name, year: s.year, isActive: next }).then(onChanged)} />
+                  <DeleteEntityButton kind="scheme" id={s.id} label={s.name} onDeleted={onChanged} />
                 </>
               }
             >
@@ -410,6 +413,7 @@ function BranchesPanel({ branches, selectedId, onSelect, onChanged }: { branches
                   {statusPill(b.is_active)}
                   <IconBtn label="Edit branch" onClick={() => setEditing(b.id)}><Pencil className="size-4" /></IconBtn>
                   <ArchiveToggle active={b.is_active} onToggle={(next) => updateBranchAction({ id: b.id, name: b.name, code: b.code, isActive: next }).then(onChanged)} />
+                  <DeleteEntityButton kind="branch" id={b.id} label={b.name} onDeleted={onChanged} />
                 </>
               }
             >
@@ -519,6 +523,7 @@ function SemestersPanel({
                 Sem {s.number}
               </button>
               <ArchiveToggle active={s.is_active} onToggle={(next) => updateSemesterAction({ id: s.id, number: s.number, isActive: next }).then(onChanged)} />
+              <DeleteEntityButton kind="semester" id={s.id} label={`Semester ${s.number}`} onDeleted={onChanged} />
             </div>
           </li>
         ))}
@@ -588,6 +593,7 @@ function SubjectsPanel({
                     active={s.is_active}
                     onToggle={(next) => updateSubjectAction({ id: s.id, name: s.name, code: s.code, credits: s.credits, isActive: next }).then(onChanged)}
                   />
+                  <DeleteEntityButton kind="subject" id={s.id} label={s.name} onDeleted={onChanged} />
                 </>
               }
             >
@@ -751,6 +757,7 @@ function ModulesPanel({ subjectId, modules, onChanged }: { subjectId: string; mo
                     {statusPill(m.is_active)}
                     <IconBtn label="Edit module" onClick={() => setEditing(m.id)}><Pencil className="size-4" /></IconBtn>
                     <ArchiveToggle active={m.is_active} onToggle={(next) => updateModuleAction({ id: m.id, name: m.name, number: m.number, isActive: next }).then(onChanged)} />
+                    <DeleteEntityButton kind="module" id={m.id} label={m.name} onDeleted={onChanged} />
                   </>
                 )
               }

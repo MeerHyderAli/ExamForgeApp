@@ -140,6 +140,35 @@ export const reorderModulesSchema = z.object({
 
 export const archiveSchema = z.object({ id: uuid, isActive: z.coerce.boolean() });
 
+/** The five catalog entity kinds a delete/dependency check can target. */
+export const ACADEMIC_ENTITY_KINDS = ["scheme", "branch", "semester", "subject", "module"] as const;
+export type AcademicEntityKind = (typeof ACADEMIC_ENTITY_KINDS)[number];
+export const academicEntitySchema = z.object({
+  kind: z.enum(ACADEMIC_ENTITY_KINDS),
+  id: uuid,
+});
+export type AcademicEntityInput = z.infer<typeof academicEntitySchema>;
+
+/**
+ * Friendly labels for the dependent kinds returned by the DB dependency check.
+ * Kept here (client-safe, no server-only imports) so the admin delete dialog
+ * can render them without pulling the server data layer into the client bundle.
+ */
+export const DEPENDENT_LABELS: Record<string, string> = {
+  semesters: "semesters",
+  subjects: "subjects",
+  modules: "modules",
+  profiles: "student profiles",
+  documents: "resource documents",
+  question_generations: "question generation runs",
+  important_questions: "important questions",
+  academic_results: "student results",
+  support_requests: "support requests",
+  answers: "AI answers",
+  quizzes: "quizzes",
+  study_progress: "study progress records",
+};
+
 export type CreateSchemeInput = z.infer<typeof createSchemeSchema>;
 export type CreateBranchInput = z.infer<typeof createBranchSchema>;
 export type CreateSemesterInput = z.infer<typeof createSemesterSchema>;

@@ -263,10 +263,10 @@ await ok("authenticated users can read all academic tables", async () => {
 await ok("anon cannot read academic tables", async () => {
   await as(null, () => rejects("select * from public.schemes", /permission denied/));
 });
-await ok("regular users cannot insert/update/delete academic data (Phase 32: RLS-blocked writes, no delete grant)", async () => {
+await ok("regular users cannot insert/update/delete academic data (Phase 32: admin-only RLS on every write incl. delete)", async () => {
   // Phase 32 granted column-scoped INSERT/UPDATE to `authenticated`, but the
   // admin-only RLS policies reject a non-admin: the row-level policy fails,
-  // not the table privilege. DELETE was never granted → permission denied.
+  // not the table privilege.
   await as(alice.id, () => rejects(
     "insert into public.schemes (name) values ('hack')", /row-level security/));
   // UPDATE's USING clause simply matches no rows for a non-admin → 0 rows
@@ -283,9 +283,24 @@ await ok("regular users cannot insert/update/delete academic data (Phase 32: RLS
     "insert into public.subjects (scheme_id, branch_id, semester_id, name) values ($1,$2,$3,'Hack')", /row-level security/, [scheme_id, branch_id, semester_id]));
   await as(alice.id, () => rejects(
     "insert into public.modules (subject_id, number, name) values ($1,99,'Hack')", /row-level security/, [python.id]));
-  await as(alice.id, () => rejects("delete from public.subjects", /permission denied/));
-  await as(alice.id, () => rejects("delete from public.modules", /permission denied/));
-  await as(alice.id, () => rejects("delete from public.schemes", /permission denied/));
+  // Phase 32 follow-up: DELETE is granted to `authenticated` but the admin-only
+  // DELETE RLS policy matches NO rows for a non-admin → 0 rows deleted, no error
+  // and nothing destroyed. Prove the catalog rows survive a non-admin delete.
+  await as(alice.id, async () => {
+    await q("delete from public.modules");
+    await q("delete from public.subjects");
+    await q("delete from public.semesters");
+    await q("delete from public.branches");
+    await q("delete from public.schemes");
+    assert((await q("select 1 from public.schemes")).length > 0, "non-admin delete must not remove schemes");
+    assert((await q("select 1 from public.subjects")).length > 0, "non-admin delete must not remove subjects");
+    assert((await q("select 1 from public.modules")).length > 0, "non-admin delete must not remove modules");
+  });
+  // The guarded RPC also refuses a non-admin outright.
+  await as(alice.id, () => rejects(
+    "select public.delete_academic_entity('scheme', $1)", /admin privilege required/, [scheme_id]));
+  await as(alice.id, () => rejects(
+    "select * from public.academic_entity_dependents('scheme', $1)", /admin privilege required/, [scheme_id]));
 });
 await ok("inactive subjects are hidden from students", async () => {
   await q("update public.subjects set is_active=false where id=$1", [os.id]);
@@ -1542,6 +1557,88 @@ await ok("non-admin cannot reorder modules (RLS: 0 rows changed)", async () => {
   });
   const after = (await q("select id, number from public.modules where subject_id=$1 order by number", [python.id]));
   assert(JSON.stringify(before) === JSON.stringify(after), "non-admin reorder must change nothing");
+});
+
+// ---------------------------------------------------------------------------
+// Phase 32 follow-up — dependency-aware catalog DELETE. Archive stays primary;
+// delete is only allowed when zero dependents. See
+// supabase/migrations/20260918000003_academic_catalog_delete.sql.
+// ---------------------------------------------------------------------------
+await ok("academic_entity_dependents reports real DB counts and blocks in-use rows for an admin", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  await as(bob.id, async () => {
+    // `python` has 5 modules → subject blocked with a modules count.
+    const subjDeps = await q("select dependent, count from public.academic_entity_dependents('subject', $1) order by dependent", [python.id]);
+    const mods = subjDeps.find((d) => d.dependent === "modules");
+    assert(mods && Number(mods.count) === 5, `expected 5 module dependents, saw ${JSON.stringify(subjDeps)}`);
+    // The 2022/CSE scheme is used by profiles/subjects/semesters → blocked.
+    const schemeDeps = await q("select dependent, count from public.academic_entity_dependents('scheme', $1)", [scheme_id]);
+    assert(schemeDeps.length > 0, "in-use scheme must report dependents");
+  });
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("delete_academic_entity BLOCKS a subject that still has modules (nothing destroyed)", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  const beforeMods = (await q("select count(*)::int c from public.modules where subject_id=$1", [python.id]))[0].c;
+  await as(bob.id, () => rejects("select public.delete_academic_entity('subject', $1)", /dependent record|archive instead/, [python.id]));
+  const afterMods = (await q("select count(*)::int c from public.modules where subject_id=$1", [python.id]))[0].c;
+  assert(beforeMods === afterMods && afterMods === 5, "blocked subject delete must not touch modules");
+  assert((await q("select 1 from public.subjects where id=$1", [python.id])).length === 1, "blocked subject must survive");
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("delete_academic_entity BLOCKS a module referenced by a student's answer (history preserved)", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  // Give pyMod1 a student dependency: an owned answer.
+  const owned = await asCommit(alice.id, async () => {
+    const r = await q(
+      `insert into public.generated_answers (user_id, subject_id, module_id, question, answer, marks, mode)
+       values ($1,$2,$3,'q','a',5,'exam') returning id`, [alice.id, python.id, pyMod1.id]);
+    return r[0].id;
+  });
+  await as(bob.id, async () => {
+    const deps = await q("select dependent, count from public.academic_entity_dependents('module', $1)", [pyMod1.id]);
+    assert(deps.some((d) => d.dependent === "answers" && Number(d.count) >= 1), "module answer dependency must be counted");
+  });
+  await as(bob.id, () => rejects("select public.delete_academic_entity('module', $1)", /dependent record|archive instead/, [pyMod1.id]));
+  assert((await q("select 1 from public.modules where id=$1", [pyMod1.id])).length === 1, "blocked module must survive");
+  assert((await q("select 1 from public.generated_answers where id=$1", [owned])).length === 1, "student answer must be preserved");
+  await q("delete from public.generated_answers where id=$1", [owned]);
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("delete_academic_entity SAFELY deletes a fresh, dependency-free hierarchy for an admin", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  const created = await asCommit(bob.id, async () => {
+    const [sc] = await q("insert into public.schemes (name, year) values ('Delete Me Scheme', 2098) returning id");
+    const [br] = await q("insert into public.branches (name, code) values ('Delete Me Branch','DELME') returning id");
+    const [se] = await q("insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,1) returning id", [sc.id, br.id]);
+    const [su] = await q("insert into public.subjects (scheme_id, branch_id, semester_id, name) values ($1,$2,$3,'Delete Me Subject') returning id", [sc.id, br.id, se.id]);
+    const [mo] = await q("insert into public.modules (subject_id, number, name) values ($1,1,'Delete Me Module') returning id", [su.id]);
+    return { sc: sc.id, br: br.id, se: se.id, su: su.id, mo: mo.id };
+  });
+  // Delete bottom-up: module → subject → semester → branch → scheme.
+  await asCommit(bob.id, async () => {
+    await q("select public.delete_academic_entity('module', $1)", [created.mo]);
+    await q("select public.delete_academic_entity('subject', $1)", [created.su]);
+    await q("select public.delete_academic_entity('semester', $1)", [created.se]);
+    await q("select public.delete_academic_entity('branch', $1)", [created.br]);
+    await q("select public.delete_academic_entity('scheme', $1)", [created.sc]);
+  });
+  assert((await q("select 1 from public.modules where id=$1", [created.mo])).length === 0, "module should be deleted");
+  assert((await q("select 1 from public.subjects where id=$1", [created.su])).length === 0, "subject should be deleted");
+  assert((await q("select 1 from public.semesters where id=$1", [created.se])).length === 0, "semester should be deleted");
+  assert((await q("select 1 from public.branches where id=$1", [created.br])).length === 0, "branch should be deleted");
+  assert((await q("select 1 from public.schemes where id=$1", [created.sc])).length === 0, "scheme should be deleted");
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("delete_academic_entity rejects an unknown kind and a missing id", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  await as(bob.id, () => rejects("select public.delete_academic_entity('teacher', $1)", /unknown academic entity kind/, [scheme_id]));
+  await as(bob.id, () => rejects("select public.delete_academic_entity('scheme', $1)", /no longer exists/, ["00000000-0000-0000-0000-000000000000"]));
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
 });
 
 // ---------------------------------------------------------------------------

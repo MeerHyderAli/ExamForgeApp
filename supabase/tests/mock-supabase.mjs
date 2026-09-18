@@ -138,24 +138,38 @@ async function rpc(req, res, body, u, user) {
     // composite expression with `.*` can evaluate a volatile writer once per
     // field, which would break the atomic result RPC in this adapter.
     const { rows } = await db.query(`select * from public."${fn}"(${args})`, names.map((n) => body[n]));
+    // Set-returning functions (`returns table`/`setof`) surface as a JSON array
+    // on real PostgREST regardless of row count; scalar/single-composite
+    // functions surface as a single value. Mirror that so multi-row results
+    // (e.g. academic_entity_dependents) aren't lossily collapsed here.
+    const retset = await db.query(
+      "select p.proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname='public' and p.proname=$1 limit 1",
+      [fn]
+    );
+    const isSet = retset.rows[0]?.proretset === true;
     // PostgREST commits successful RPC calls. This matters for the atomic
     // result mutations and makes this test adapter match hosted Supabase.
     await db.exec("commit");
+    if (isSet) return send(200, rows);
     const one = rows[0] ?? null;
     const scalar = one && Object.keys(one).length === 1 && Object.prototype.hasOwnProperty.call(one, fn) ? one[fn] : one;
     return send(200, scalar);
   } catch (e) {
     await db.exec("rollback");
-    const code = /permission denied|row-level security/.test(e.message)
-      ? "42501"
-      : /unique constraint/.test(e.message)
-        ? "23505"
-        : /foreign key/.test(e.message)
-          ? "23503"
-          : /check constraint/.test(e.message)
-            ? "23514"
-            : "P0001";
-    console.log("  [rpc error]", fn, e.message.split("\n")[0]);
+    // Prefer the real SQLSTATE the function raised (matches hosted PostgREST);
+    // fall back to message sniffing only when PGlite didn't surface a code.
+    const code = e.code
+      ? e.code
+      : /permission denied|row-level security/.test(e.message)
+        ? "42501"
+        : /unique constraint/.test(e.message)
+          ? "23505"
+          : /foreign key/.test(e.message)
+            ? "23503"
+            : /check constraint/.test(e.message)
+              ? "23514"
+              : "P0001";
+    console.log("  [rpc error]", fn, code, e.message.split("\n")[0]);
     return send(code === "42501" ? 401 : 400, { code, message: e.message, details: null, hint: null });
   }
 }

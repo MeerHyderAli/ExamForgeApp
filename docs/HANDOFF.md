@@ -1960,3 +1960,80 @@ the "measurable BEFORE/AFTER only" rule.**
 - `npm test` full chain: **0 fail, 0 cancelled**. `db:test` 119/0,
   `academics:test` 7/0, `qa-smoke` 155/0.
 - `typecheck` clean, `lint` clean, `build` OK, `npm audit` 0 vulnerabilities.
+
+---
+
+## Safe academic catalog DELETE (Part B) — DONE, verified
+
+Archive/restore stays the PRIMARY action. Delete is a deliberate, secondary,
+dependency-aware path for genuinely disposable catalog rows. Full dependency
+inventory + design in `docs/ACADEMIC-CATALOG-DELETE.md`.
+
+### Migration `20260918000003_academic_catalog_delete.sql` (additive)
+- Admin-only DELETE RLS policy + `grant delete` on all five catalog tables
+  (`schemes/branches/semesters/subjects/modules`). Students have NO delete
+  policy → they can delete nothing (RLS matches 0 rows).
+- `academic_entity_dependents(kind, id)` → real DB dependency counts (never
+  hardcoded), the single source of truth for the "why blocked" UI. SECURITY
+  DEFINER + `search_path=''`, refuses non-admins, returns COUNTS ONLY (no row
+  data), so counts are complete across dependent tables an admin can't read
+  row-by-row.
+- `delete_academic_entity(kind, id)` → re-counts dependents transactionally and
+  RAISES (23503) if any exist, then deletes. SECURITY INVOKER + `search_path=''`
+  so the admin-only DELETE RLS policy AND the FK `ON DELETE RESTRICT` backstop
+  both still apply. Rejects unknown kind (22023), null id (22004), missing row
+  (P0002), non-admin (42501). NO `ON DELETE CASCADE` added anywhere.
+
+### Application layers
+- `src/lib/data/academic.ts`: `listAcademicDependents` / `deleteAcademicEntity`
+  (typed RPC wrappers; `AcademicEntityKind`, `AcademicDependent`).
+- `src/features/admin/academics/core.ts`: `getEntityDependentsForAdmin`
+  (returns `{deletable, dependents}`) + `deleteEntityForAdmin` (maps 23503 →
+  "archive instead", P0002 → gone, else generic). Delete messages in
+  `CATALOG_MESSAGES`.
+- `src/features/admin/academics/schemas.ts`: `academicEntitySchema`
+  (`kind` enum + UUID), `ACADEMIC_ENTITY_KINDS`, `AcademicEntityKind`,
+  client-safe `DEPENDENT_LABELS`.
+- `src/features/admin/academics/actions.ts`: `fetchEntityDependentsAction` +
+  `deleteEntityAction` (both `requireAdminActor()` via `withAdmin`, revalidate
+  on success).
+- `src/types/database.ts`: typed the two new RPCs.
+
+### UI (extends `/admin/academics`, no redesign)
+- `src/components/admin/academics/delete-entity-button.tsx`: secondary,
+  de-emphasised trash control on every scheme/branch/semester/subject/module
+  row (Archive/Restore stays primary). On open it fetches LIVE dependency
+  counts; if any exist the confirm is disabled with an "archive instead" message
+  listing real counts; only a dependency-free entity can be deleted behind an
+  explicit confirm. Wired into all five panels in `academics-manager.tsx`.
+- `ConfirmDialog` gained a `confirmDisabled` prop.
+- IMPORTANT: `DEPENDENT_LABELS` + `AcademicEntityKind` live in `schemas.ts`
+  (client-safe) — importing them from `core.ts`/`data/academic.ts` would pull
+  `server-only` into the client bundle and break the build.
+
+### Test harness fidelity fixes (`supabase/tests/mock-supabase.mjs`)
+Two changes so the offline mock matches hosted PostgREST (needed by the new
+set-returning + raising RPCs; verified they don't regress billing/entitlements/
+quiz/results suites):
+1. set-returning functions (`proretset`) now return a JSON array (were lossily
+   collapsed to a single object);
+2. RPC errors now surface the real SQLSTATE (`e.code`) instead of re-deriving it
+   from the message text.
+
+### Tests
+- `supabase/tests/run.mjs`: rewrote the non-admin academic-write test (DELETE is
+  now granted-but-RLS-gated → 0 rows, not "permission denied") and added 5
+  delete tests (dependency counts, blocked subject-with-modules, blocked
+  module-with-student-answer preserving history, safe bottom-up delete of a
+  fresh hierarchy, unknown-kind/missing-id). **`db:test` = 124/0.**
+- `academics.test.ts`: +4 (blocked-with-modules, safe delete, student can't
+  delete/read counts, malformed id + unknown kind). **`academics:test` = 11/0.**
+
+### Gates after Part B
+- `npm test` full chain: **40 suites, 0 fail, 0 cancelled**. `db:test` 124/0,
+  `academics:test` 11/0, `admin:test` 27/0, `qa-smoke` 155/0.
+- `typecheck` clean, `lint` clean, `build` OK (client bundle has no server-only
+  leak), `npm audit` 0 vulnerabilities.
+- Manual: `/admin/academics` renders 200 for an admin with the Delete controls
+  present. Full server-action delete round-trip is covered by academics.test.ts
+  against real migrations + RLS (not exercised through a real browser).

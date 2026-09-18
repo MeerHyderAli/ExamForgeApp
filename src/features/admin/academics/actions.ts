@@ -15,6 +15,7 @@ import type { Branch, Module, Scheme, Semester, Subject } from "@/types";
 
 import {
   CATALOG_MESSAGES,
+  type CatalogDependents,
   type CatalogResult,
   type CatalogVoid,
   createBranchForAdmin,
@@ -22,6 +23,8 @@ import {
   createSchemeForAdmin,
   createSemesterForAdmin,
   createSubjectForAdmin,
+  deleteEntityForAdmin,
+  getEntityDependentsForAdmin,
   reorderModulesForAdmin,
   updateBranchForAdmin,
   updateModuleForAdmin,
@@ -117,6 +120,20 @@ export async function updateModuleAction(raw: unknown): Promise<CatalogResult<Mo
 }
 export async function reorderModulesAction(raw: unknown): Promise<CatalogVoid> {
   const r = await withAdmin((db) => reorderModulesForAdmin(db, raw));
+  if ("ok" in r && r.ok) revalidateCatalog();
+  return r;
+}
+
+// -- Delete (dependency-aware; archive remains the primary action) --
+
+/** Live dependency counts for the delete confirm dialog (admin only). */
+export async function fetchEntityDependentsAction(raw: unknown): Promise<CatalogDependents> {
+  return withAdmin((db) => getEntityDependentsForAdmin(db, raw));
+}
+
+/** Delete a catalog entity. Blocked (never destructive) when dependents exist. */
+export async function deleteEntityAction(raw: unknown): Promise<CatalogVoid> {
+  const r = await withAdmin((db) => deleteEntityForAdmin(db, raw));
   if ("ok" in r && r.ok) revalidateCatalog();
   return r;
 }

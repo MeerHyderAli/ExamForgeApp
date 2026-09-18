@@ -23,6 +23,8 @@ import {
   createSchemeForAdmin,
   createSemesterForAdmin,
   createSubjectForAdmin,
+  deleteEntityForAdmin,
+  getEntityDependentsForAdmin,
   reorderModulesForAdmin,
   updateSchemeForAdmin,
   updateSubjectForAdmin,
@@ -170,5 +172,47 @@ describe("Academic Catalog admin (Phase 32)", () => {
     assert.equal(studentSees, null, "student cannot see archived subject");
     // restore
     await updateSubjectForAdmin(bob.db, { id: subs!.id, name: "Restored", code: null, credits: null, isActive: true });
+  });
+
+  it("delete is blocked (never destructive) when a subject still has modules", async () => {
+    const { data: py } = await bob.db.from("subjects").select("id").eq("code", "BPLCK105B").limit(1).single();
+    const deps = await getEntityDependentsForAdmin(bob.db, { kind: "subject", id: py!.id });
+    assert.equal(deps.ok, true);
+    assert.equal(deps.ok && deps.deletable, false, "subject with modules is not deletable");
+    assert.equal(deps.ok && deps.dependents.some((d) => d.dependent === "modules" && d.count > 0), true);
+    const del = await deleteEntityForAdmin(bob.db, { kind: "subject", id: py!.id });
+    assert.equal(del.ok, false, "blocked delete must fail");
+    assert.equal(!del.ok && del.message, CATALOG_MESSAGES.deleteBlocked);
+    const { data: still } = await bob.db.from("subjects").select("id").eq("id", py!.id).maybeSingle();
+    assert.notEqual(still, null, "blocked subject must survive");
+  });
+
+  it("delete safely removes a fresh, dependency-free entity for an admin", async () => {
+    const sc = await createSchemeForAdmin(bob.db, { name: "Disposable Scheme", year: 2097 });
+    assert.equal(sc.ok, true);
+    const id = sc.ok ? sc.item.id : "";
+    const deps = await getEntityDependentsForAdmin(bob.db, { kind: "scheme", id });
+    assert.equal(deps.ok && deps.deletable, true, "fresh scheme has no dependents");
+    const del = await deleteEntityForAdmin(bob.db, { kind: "scheme", id });
+    assert.equal(del.ok, true, "clean delete must succeed");
+    const { data: gone } = await bob.db.from("schemes").select("id").eq("id", id).maybeSingle();
+    assert.equal(gone, null, "deleted scheme must be gone");
+  });
+
+  it("a non-admin (student) cannot delete or read dependency counts", async () => {
+    const { data: anyScheme } = await bob.db.from("schemes").select("id").limit(1).single();
+    const del = await deleteEntityForAdmin(alice.db, { kind: "scheme", id: anyScheme!.id });
+    assert.equal(del.ok, false, "student delete must fail");
+    const deps = await getEntityDependentsForAdmin(alice.db, { kind: "scheme", id: anyScheme!.id });
+    assert.equal(deps.ok, false, "student cannot read dependency counts");
+    const { data: still } = await bob.db.from("schemes").select("id").eq("id", anyScheme!.id).maybeSingle();
+    assert.notEqual(still, null, "scheme must survive a student delete attempt");
+  });
+
+  it("delete rejects a malformed id and an unknown kind (fails safe)", async () => {
+    const badId = await deleteEntityForAdmin(bob.db, { kind: "scheme", id: "not-a-uuid" });
+    assert.equal(badId.ok, false, "malformed id must be rejected");
+    const badKind = await deleteEntityForAdmin(bob.db, { kind: "teacher", id: "00000000-0000-0000-0000-000000000000" } as never);
+    assert.equal(badKind.ok, false, "unknown kind must be rejected");
   });
 });
