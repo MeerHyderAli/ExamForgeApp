@@ -10,7 +10,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { loadStudentCorner, type StudentContext } from "@/features/student-corner/core";
 import { parseResourceFilters } from "@/features/student-corner/filters";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { getMyEntitlements, hasEntitlement } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
 
@@ -30,7 +29,8 @@ export const metadata: Metadata = {
  * failure shows an error state (distinct from "no resources").
  */
 export default async function StudentCornerPage({ searchParams }: PageProps<"/student-corner">) {
-  const { user, profile } = await requireOnboardedUser();
+  const { profile } = await requireOnboardedUser();
+  const academic = profile.academic;
   const db = await createClient();
   const ctx: StudentContext = {
     db,
@@ -38,10 +38,7 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
     storage: null, // presigning happens in the server action, not at page load
   };
 
-  const [academic, data, entitlements, params] = await Promise.all([
-    getProfileWithAcademics(db, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
+  const [data, entitlements, params] = await Promise.all([
     loadStudentCorner(ctx),
     getMyEntitlements(db),
     searchParams,

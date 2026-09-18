@@ -1894,3 +1894,69 @@ Migration `supabase/migrations/20260918000002_archived_content_visibility.sql`.
 - NOT performed: browser/manual UI testing of `/admin/academics` (requires a
   real admin session; automated coverage is the academics.test.ts integration
   suite against the real migrations + RLS).
+
+---
+
+## Performance investigation (Part A) — A2/A4 duplicate-read fix (DONE, verified)
+
+**Symptom investigated:** perceived lag on sign-in, post-login redirect, and
+navigation across Dashboard / Student Corner / Exam Prep / Results /
+Performance / Readiness / Study Plan.
+
+**Method:** production mode only (`next start`, never dev timings) against the
+offline mock Supabase (`supabase/tests/mock-supabase.mjs`). Two instruments:
+`/tmp/perf-measure.mjs` (TTFB+body, 8 warm samples/route) and a request-count
+harness that reads the mock's per-request log for a single isolated render.
+
+### Root causes found (evidence-backed, not speculative)
+1. **Duplicate profile read per authenticated page.** Every app-group render
+   issued TWO `GET /rest/v1/profiles`: the layout onboarding guard's plain
+   `select *` plus a second joined `select *,scheme,branch,semester` in the
+   page (`getProfileWithAcademics`). The `cache()` on
+   `getProfileWithAcademics(db, userId)` never deduplicated because each caller
+   passed a fresh `db` object, so the cache key never matched.
+2. **Duplicate entitlement RPC per page with ads.** `get_my_entitlement_state`
+   ran once for the dashboard monetization section and again inside each
+   self-fetching `<AdSlot>` (the resolver took `db` and was not memoised).
+
+### Fix (request-level memoisation only — no auth/RLS/caching-semantics change)
+- `src/features/profile/guards.ts`: new `loadProfileWithAcademics(userId)` is
+  the single React-`cache`d joined read, keyed ONLY by `userId` (it creates its
+  own RLS-scoped client internally so layout + page + header + actions share one
+  query). `loadProfile(userId)` now derives from it (strips `academic`, no extra
+  round-trip). `requireOnboardedUser()` returns `ProfileWithAcademics` (a strict
+  superset of `Profile`, so existing consumers are unaffected).
+- Pages dropped their second `getProfileWithAcademics` call and read
+  `profile.academic` directly: dashboard (HeroSection), profile, student-corner,
+  exam-prep, performance, readiness, study-plan, ask, assistant,
+  important-questions, quiz.
+- `src/lib/entitlements/request.ts`: new `resolveMyEntitlementsForRequest()` —
+  a React-`cache`d, self-clienting wrapper around `getMyEntitlementResolution`
+  so all self-fetching callers (dashboard section + every `<AdSlot>`) in one
+  render share ONE RPC. Per-request only; no authorization decision is cached
+  across requests. Used by `ad-slot.tsx` and the dashboard section.
+
+### Verified result (isolated single `/dashboard` render, mock request log)
+| Read | BEFORE | AFTER |
+|---|---|---|
+| `GET /rest/v1/profiles` | 2 | **1** |
+| `POST /rpc/get_my_entitlement_state` | 2 | **1** |
+| `GET /auth/v1/user` | 2 | 2 (intentional @supabase/ssr pattern — left alone) |
+
+On localhost + in-process mock DB (≈0ms RTT) the wall-clock medians are within
+noise (e.g. /dashboard 102→89ms); the win is one fewer profile round-trip and
+one fewer entitlement RPC per render, which on hosted Supabase is a real RTT
+saved per page. **Reported as a round-trip reduction, not a latency claim, per
+the "measurable BEFORE/AFTER only" rule.**
+
+### Explicitly NOT changed (left as intentional design)
+- Proxy `getUser()` + render `requireUser()` double auth check (@supabase/ssr
+  session-refresh pattern) — not a bug.
+- `requireUser`, `loadProfile` React-`cache` wrappers and the dashboard's
+  per-widget `Suspense` + `Promise.all` streaming — already optimal.
+- No server→client conversions, no speculative indexes, no RLS/auth weakening.
+
+### Gates after A2/A4
+- `npm test` full chain: **0 fail, 0 cancelled**. `db:test` 119/0,
+  `academics:test` 7/0, `qa-smoke` 155/0.
+- `typecheck` clean, `lint` clean, `build` OK, `npm audit` 0 vulnerabilities.

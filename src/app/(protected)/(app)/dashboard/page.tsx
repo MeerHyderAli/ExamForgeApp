@@ -16,11 +16,10 @@ import { getExamReadiness } from "@/features/readiness/core";
 import { getRecentProgressSummary } from "@/features/study-progress/core";
 import { listRecentAnswers } from "@/lib/data/answers";
 import { getDashboardStats } from "@/lib/data/dashboard";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { listRecentQuizzes } from "@/lib/data/quizzes";
-import { getMyEntitlementResolution } from "@/lib/entitlements";
+import { resolveMyEntitlementsForRequest } from "@/lib/entitlements/request";
 import { createClient } from "@/lib/supabase/server";
-import type { Profile } from "@/types";
+import type { Profile, ProfileWithAcademics } from "@/types";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -85,21 +84,14 @@ export default async function DashboardPage() {
 
 // --- async server sections (each isolated) ---------------------------------
 
-async function HeroSection({ fullName, userId, profile }: { fullName: string | null; userId: string; profile: Profile }) {
-  // Keep the initial dashboard shell streamable: academic labels and readiness
-  // are independent reads, so neither waits for the other before this section
-  // resolves. The app-layout onboarding/profile guard remains authoritative.
-  const [academic, readiness] = await Promise.all([
-    createClient()
-      .then((db) => getProfileWithAcademics(db, userId))
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
-    createClient()
-      .then((db) => getExamReadiness({ db, user: { id: userId }, profile }, {}))
-      .then((r) => (r.ok ? r.readiness : null))
-      .catch(() => null),
-  ]);
-  return <DashboardHero fullName={fullName} academic={academic} readiness={readiness} />;
+async function HeroSection({ fullName, userId, profile }: { fullName: string | null; userId: string; profile: ProfileWithAcademics }) {
+  // The academic labels already came from the guard's single cached profile
+  // read (no extra query here); only readiness is fetched for this section.
+  const readiness = await createClient()
+    .then((db) => getExamReadiness({ db, user: { id: userId }, profile }, {}))
+    .then((r) => (r.ok ? r.readiness : null))
+    .catch(() => null);
+  return <DashboardHero fullName={fullName} academic={profile.academic} readiness={readiness} />;
 }
 
 async function ContinueSection({ userId, profile }: { userId: string; profile: Profile }) {
@@ -132,8 +124,7 @@ async function RecentQuizzesSection({ userId }: { userId: string }) {
 
 /** One resolver read powers both the truthful Free-user prompt and ad decision. */
 async function DashboardMonetizationSection() {
-  const db = await createClient();
-  const eligibility = await getMyEntitlementResolution(db);
+  const eligibility = await resolveMyEntitlementsForRequest();
   const showUpgrade = eligibility.established && eligibility.snapshot.plan === "FREE";
   return (
     <>

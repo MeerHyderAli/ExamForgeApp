@@ -11,7 +11,6 @@ import { getExamPrepWorkspace } from "@/features/exam-prep/core";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { EXAM_PREP_RECENT_LIMIT } from "@/features/study-progress/constants";
 import { getRecentProgressSummary } from "@/features/study-progress/core";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -26,15 +25,11 @@ export const metadata: Metadata = {
  */
 export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-prep">) {
   const { user, profile } = await requireOnboardedUser();
+  const academic = profile.academic;
   const db = await createClient();
   const params = await searchParams;
 
-  const [academic, result] = await Promise.all([
-    getProfileWithAcademics(db, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
-    getExamPrepWorkspace({ db, user: { id: user.id }, profile }, params),
-  ]);
+  const result = await getExamPrepWorkspace({ db, user: { id: user.id }, profile }, params);
   // Phase 16: concise recent-progress card, scoped to the validated subject selection.
   const selectedSubject = result.ok ? result.workspace.selection.subject : null;
   const recent = result.ok && result.workspace.subjects.length > 0

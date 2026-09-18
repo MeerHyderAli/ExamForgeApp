@@ -5,7 +5,6 @@ import { requireOnboardedUser } from "@/features/profile/guards";
 import { listResumableExams } from "@/features/quiz/exam";
 import { checkAiUsage } from "@/lib/ai";
 import { listSubjectsWithModules } from "@/lib/data/academic";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { academicContextFromParams } from "@/lib/navigation/academic-context";
 import { createClient } from "@/lib/supabase/server";
 
@@ -28,10 +27,8 @@ export default async function QuizPage({ searchParams }: PageProps<"/quiz">) {
   const supabase = await createClient();
   const mode = first(params.mode) === "exam" ? "exam" : "practice";
 
-  const [academic, subjects, usage, resumable] = await Promise.all([
-    getProfileWithAcademics(supabase, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
+  const academic = profile.academic;
+  const [subjects, usage, resumable] = await Promise.all([
     profile.semester_id
       ? listSubjectsWithModules(supabase, { semesterId: profile.semester_id })
           .then((items) => ({ items, error: null as string | null }))

@@ -5,7 +5,6 @@ import { AssistantHeader } from "@/components/assistant/assistant-header";
 import { AssistantScope } from "@/components/assistant/assistant-scope";
 import { getAssistantPageModel } from "@/features/assistant/core";
 import { requireOnboardedUser } from "@/features/profile/guards";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -20,15 +19,11 @@ export const metadata: Metadata = {
  */
 export default async function AssistantPage({ searchParams }: PageProps<"/assistant">) {
   const { user, profile } = await requireOnboardedUser();
+  const academic = profile.academic;
   const db = await createClient();
   const params = await searchParams;
 
-  const [academic, model] = await Promise.all([
-    getProfileWithAcademics(db, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
-    getAssistantPageModel({ db, user: { id: user.id }, profile }, params),
-  ]);
+  const model = await getAssistantPageModel({ db, user: { id: user.id }, profile }, params);
 
   return (
     <div className="page-container max-w-4xl space-y-6">

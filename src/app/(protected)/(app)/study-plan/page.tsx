@@ -10,7 +10,6 @@ import { toSubjectOptions } from "@/features/exam-prep/selection";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { getMyStudyPlanWithProgress } from "@/features/study-progress/core";
 import { listSubjectsWithModules } from "@/lib/data/academic";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 import { academicContextFromParams } from "@/lib/navigation/academic-context";
 
@@ -31,14 +30,12 @@ export const metadata: Metadata = {
  */
 export default async function StudyPlanPage({ searchParams }: PageProps<"/study-plan">) {
   const [{ user, profile }, params] = await Promise.all([requireOnboardedUser(), searchParams]);
+  const academic = profile.academic;
   const db = await createClient();
 
-  const [academic, tree] = await Promise.all([
-    getProfileWithAcademics(db, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
-    profile.semester_id ? listSubjectsWithModules(db, { semesterId: profile.semester_id }).catch(() => []) : Promise.resolve([]),
-  ]);
+  const tree = profile.semester_id
+    ? await listSubjectsWithModules(db, { semesterId: profile.semester_id }).catch(() => [])
+    : [];
   const subjects = toSubjectOptions(tree);
   const { context } = academicContextFromParams(params, subjects);
   const result = await getMyStudyPlanWithProgress({ db, user: { id: user.id }, profile }, context);

@@ -6,7 +6,6 @@ import { ReadinessView } from "@/components/readiness/readiness-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { getExamReadiness } from "@/features/readiness/core";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -21,15 +20,11 @@ export const metadata: Metadata = {
  */
 export default async function ReadinessPage({ searchParams }: PageProps<"/readiness">) {
   const { user, profile } = await requireOnboardedUser();
+  const academic = profile.academic;
   const db = await createClient();
   const params = await searchParams;
 
-  const [academic, result] = await Promise.all([
-    getProfileWithAcademics(db, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
-    getExamReadiness({ db, user: { id: user.id }, profile }, params),
-  ]);
+  const result = await getExamReadiness({ db, user: { id: user.id }, profile }, params);
 
   return (
     <div className="page-container space-y-8">

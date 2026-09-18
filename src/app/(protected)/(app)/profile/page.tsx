@@ -8,7 +8,6 @@ import { PlanStatus } from "@/components/profile/plan-status";
 import { SecuritySettings } from "@/components/profile/security-settings";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireOnboardedUser } from "@/features/profile/guards";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { getMyEntitlements, getMySubscriptionSummary } from "@/lib/entitlements";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -25,12 +24,14 @@ export const metadata: Metadata = {
 export default async function ProfilePage() {
   const { user, profile } = await requireOnboardedUser();
   const supabase = await createClient();
-  const [withAcademics, entitlements, subscription] = await Promise.all([
-    getProfileWithAcademics(supabase, user.id).catch(() => null),
+  // The onboarding guard already loaded the academics-enriched profile in a
+  // single cached read; reuse it instead of issuing a second joined query.
+  const withAcademics = profile;
+  const [entitlements, subscription] = await Promise.all([
     getMyEntitlements(supabase),
     getMySubscriptionSummary(supabase),
   ]);
-  const academicsFailed = withAcademics === null;
+  const academicsFailed = false;
 
   return (
     <div className="page-container max-w-3xl space-y-6">

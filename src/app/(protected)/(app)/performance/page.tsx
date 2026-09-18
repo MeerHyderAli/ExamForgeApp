@@ -9,7 +9,6 @@ import { DEFAULT_TREND_WINDOW } from "@/features/performance/constants";
 import { getStudentPerformanceAnalytics } from "@/features/performance/core";
 import { parseTrendWindow } from "@/features/performance/trends";
 import { requireOnboardedUser } from "@/features/profile/guards";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -27,16 +26,12 @@ export const metadata: Metadata = {
  */
 export default async function PerformancePage({ searchParams }: PageProps<"/performance">) {
   const { user, profile } = await requireOnboardedUser();
+  const academic = profile.academic;
   const db = await createClient();
   const params = await searchParams;
   const trendWindow = parseTrendWindow(Array.isArray(params.trend) ? params.trend[0] : params.trend, DEFAULT_TREND_WINDOW);
 
-  const [academic, result] = await Promise.all([
-    getProfileWithAcademics(db, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
-    getStudentPerformanceAnalytics({ db, user: { id: user.id }, profile }, { trendWindow }),
-  ]);
+  const result = await getStudentPerformanceAnalytics({ db, user: { id: user.id }, profile }, { trendWindow });
 
   return (
     <div className="page-container space-y-8">

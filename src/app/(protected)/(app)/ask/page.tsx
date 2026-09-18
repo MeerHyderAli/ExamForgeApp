@@ -4,7 +4,6 @@ import { AskForm } from "@/components/ask/ask-form";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { checkAiUsage } from "@/lib/ai";
 import { listSubjects } from "@/lib/data/academic";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -22,12 +21,10 @@ export const metadata: Metadata = {
  */
 export default async function AskPage() {
   const { user, profile } = await requireOnboardedUser();
+  const academic = profile.academic;
   const supabase = await createClient();
 
-  const [academic, subjects, usage] = await Promise.all([
-    getProfileWithAcademics(supabase, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
+  const [subjects, usage] = await Promise.all([
     profile.semester_id
       ? listSubjects(supabase, { semesterId: profile.semester_id })
           .then((items) => ({ items, error: null as string | null }))

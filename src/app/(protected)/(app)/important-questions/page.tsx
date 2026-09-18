@@ -6,7 +6,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { listMyImportantQuestions, listMySubjectsWithModules, type StudentQuestionContext } from "@/features/important-questions/core";
-import { getProfileWithAcademics } from "@/lib/data/profiles";
 import { academicContextFromParams } from "@/lib/navigation/academic-context";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,14 +21,12 @@ export const metadata: Metadata = { title: "Important Questions" };
  * internal metadata exists on them).
  */
 export default async function ImportantQuestionsPage({ searchParams }: PageProps<"/important-questions">) {
-  const [{ user, profile }, params] = await Promise.all([requireOnboardedUser(), searchParams]);
+  const [{ profile }, params] = await Promise.all([requireOnboardedUser(), searchParams]);
   const db = await createClient();
   const ctx: StudentQuestionContext = { db, scope: { scheme_id: profile.scheme_id, branch_id: profile.branch_id, semester_id: profile.semester_id } };
 
-  const [academic, questions, subjects] = await Promise.all([
-    getProfileWithAcademics(db, user.id)
-      .then((p) => p?.academic ?? null)
-      .catch(() => null),
+  const academic = profile.academic;
+  const [questions, subjects] = await Promise.all([
     listMyImportantQuestions(ctx, { limit: 500 }),
     listMySubjectsWithModules(ctx),
   ]);
