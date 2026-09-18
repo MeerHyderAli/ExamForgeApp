@@ -1844,10 +1844,53 @@ Resources/IQ/Answers content tables are NOT merged; no `/study` shell;
   `npm run build` OK (`/admin/academics` registered). Older test fixtures
   updated for the new `subjects.credits` / `modules.is_active` fields.
 
-### Remaining (Stages 3–10)
-Student academic context verify (3); keep Resources/IQ/Answers separate but
-resolve through hierarchy (4); unified UX in Student Corner + Exam Prep (5);
-contextual nav preserving Phase 17 params + archived-fail-safe (6); do NOT touch
-`src/features/results/schemes.ts` / SGPA-CGPA / `academic_results.semester_number`
-(7); minimum dependent-system integration (8); security sweep (9); full test/
-typecheck/lint/build/`npm audit`/smoke + 16-section report (10).
+### Stages 3, 4, 5, 7, 8 — VERIFIED, no change required
+- **Stage 3 (student context):** `public.profiles` already carries canonical
+  `scheme_id`/`branch_id`/`semester_id` FKs plus the composite FK
+  `profiles_semester_matches_scheme_branch` (semester must belong to the chosen
+  scheme+branch) and `profiles_onboarding_requires_academics`. No text-scope
+  duplication anywhere; no migration needed. `on delete restrict` already
+  prevents deleting an in-use catalog row.
+- **Stage 4 (content domains):** Resources / Important Questions / Answers stay
+  separate tables that already FK to canonical academic UUIDs (with composite
+  FKs proving subject∈semester and module∈subject). No merge, no free-text.
+- **Stage 5 (unified UX):** `/exam-prep` already presents Resources +
+  Important Questions + Practice/Answers + Progress together per subject/module
+  via shared cascade selectors; `/student-corner` is the discovery surface with
+  the same academic context and an `ExamPrepLinkCard` carrying Phase 17
+  `?subject=&module=`. No `/study`, no route renames, no duplicated data.
+- **Stage 7 (results):** `src/features/results/schemes.ts`, SGPA/CGPA and
+  `academic_results.semester_number` (integer) untouched.
+- **Stage 8 (dependencies):** Planner / Exam Prep / Performance / Readiness /
+  AI Answers / AI Quiz / Assistant / Support all consume the catalog through
+  the existing data layer + RLS; the active-only tightening + view fail-safe
+  are transparent to them. No rewrites.
+
+### Stage 6 / Stage 9 — archived-content fail-safe (DONE)
+Migration `supabase/migrations/20260918000002_archived_content_visibility.sql`.
+- The two SECURITY DEFINER student views (`student_documents`,
+  `student_important_questions`) and the signed-URL key resolver
+  (`get_student_document_key`) BYPASS RLS, so published content whose
+  subject/module was later archived could still reach students via a Phase 17
+  deep link. Added an active-subject / active-module guard to all three
+  (NULL subject/module = semester-wide, stays visible).
+- **Preserved verbatim:** the Phase 26/14 premium gate (`resource_access` +
+  `has_plus_entitlement()`), scope predicates, column lists (CREATE OR REPLACE
+  VIEW forbids dropping columns — must match the monetization migration's
+  shape, which added `resource_access`), and all grants. No RLS weakened, no
+  signed-URL/entitlement mechanism changed.
+- App-layer belt-and-suspenders: `toSubjectOptions` (exam-prep) now also drops
+  archived modules, not just archived subjects.
+- Tests: +4 in `run.mjs` (archived subject/module hides its resource + IQ from
+  the student views AND the key resolver; semester-wide syllabus stays visible;
+  restore brings content back). **`npm run db:test` = 119 / 0.**
+
+### Stage 10 — gates (all green)
+- `npm test` (full chain incl. db:test 119/0 + academics:test 7/0): PASS.
+- `npm run typecheck`: clean. `npm run lint`: clean. `npm run build`: OK.
+- `npm audit`: 0 vulnerabilities.
+- `scripts/qa-smoke.mjs` against `next start` + mock Supabase: **155 / 0**
+  (anonymous + student paths; admin route not covered — needs a real session).
+- NOT performed: browser/manual UI testing of `/admin/academics` (requires a
+  real admin session; automated coverage is the academics.test.ts integration
+  suite against the real migrations + RLS).

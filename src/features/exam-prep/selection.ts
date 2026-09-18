@@ -6,7 +6,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type ParamValue = string | string[] | undefined;
 const first = (v: ParamValue) => (Array.isArray(v) ? v[0] : v);
 
-/** Student's authorised subjects → selector options (active only, deterministic order kept from the query). */
+/** Student's authorised subjects → selector options (active subjects + active modules only, deterministic order kept from the query). */
 export function toSubjectOptions(
   subjects: readonly SubjectWithModules[],
 ): ExamPrepSubjectOption[] {
@@ -17,6 +17,7 @@ export function toSubjectOptions(
       name: s.name,
       code: s.code,
       modules: [...s.modules]
+        .filter((m) => m.is_active)
         .sort((a, b) => a.number - b.number || a.name.localeCompare(b.name))
         .map((m) => ({ id: m.id, name: m.name, number: m.number })),
     }));

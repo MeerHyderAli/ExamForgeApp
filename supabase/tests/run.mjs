@@ -1544,6 +1544,71 @@ await ok("non-admin cannot reorder modules (RLS: 0 rows changed)", async () => {
   assert(JSON.stringify(before) === JSON.stringify(after), "non-admin reorder must change nothing");
 });
 
+// ---------------------------------------------------------------------------
+// Phase 32 — Stage 6/9: archived content is fail-safe behind the SECURITY
+// DEFINER student views + storage-key resolver (they bypass RLS, so they must
+// carry their own active-subject/active-module guard).
+// ---------------------------------------------------------------------------
+await ok("archived subject hides its published resource from the student view + key resolver", async () => {
+  // Publish a subject-scoped resource in Alice's exact scope on `python`.
+  const doc = await insertDoc({ type: "important_questions", subject: python.id });
+  await q("update public.document_sources set publication_status='published' where id=$1", [doc.id]);
+  await as(alice.id, async () => {
+    assert((await q("select 1 from public.student_documents where id=$1", [doc.id])).length === 1, "published resource visible while active");
+    assert((await q("select public.get_student_document_key($1) as k", [doc.id]))[0].k === doc.storage_key, "key resolves while active");
+  });
+  // Archive the subject: the resource must disappear from the view AND the key resolver.
+  await q("update public.subjects set is_active=false where id=$1", [python.id]);
+  await as(alice.id, async () => {
+    assert((await q("select 1 from public.student_documents where id=$1", [doc.id])).length === 0, "archived-subject resource leaked to student view");
+    assert((await q("select public.get_student_document_key($1) as k", [doc.id]))[0].k === null, "archived-subject key resolver leaked a storage key");
+  });
+  // Restore: content returns (archiving is reversible, nothing deleted).
+  await q("update public.subjects set is_active=true where id=$1", [python.id]);
+  await as(alice.id, async () => {
+    assert((await q("select 1 from public.student_documents where id=$1", [doc.id])).length === 1, "restore did not bring the resource back");
+  });
+  await q("delete from public.document_sources where id=$1", [doc.id]);
+});
+
+await ok("archived module hides its published resource from the student view", async () => {
+  const doc = await insertDoc({ type: "important_questions", subject: python.id, module: pyMod1.id });
+  await q("update public.document_sources set publication_status='published' where id=$1", [doc.id]);
+  await as(alice.id, async () => assert((await q("select 1 from public.student_documents where id=$1", [doc.id])).length === 1, "module resource visible while active"));
+  await q("update public.modules set is_active=false where id=$1", [pyMod1.id]);
+  await as(alice.id, async () => {
+    assert((await q("select 1 from public.student_documents where id=$1", [doc.id])).length === 0, "archived-module resource leaked");
+    assert((await q("select public.get_student_document_key($1) as k", [doc.id]))[0].k === null, "archived-module key leaked");
+  });
+  await q("update public.modules set is_active=true where id=$1", [pyMod1.id]);
+  await q("delete from public.document_sources where id=$1", [doc.id]);
+});
+
+await ok("archived subject/module hides its published important question from the student view", async () => {
+  const [iq] = await q(
+    `insert into public.important_questions
+       (scheme_id, branch_id, semester_id, subject_id, module_id, question, marks, priority, source_type, publication_status)
+     values ($1,$2,$3,$4,$5,'What is a B+ tree?',10,'important','admin_manual','published') returning id`,
+    [scheme_id, branch_id, semester_id, python.id, pyMod1.id]);
+  await as(alice.id, async () => assert((await q("select 1 from public.student_important_questions where id=$1", [iq.id])).length === 1, "IQ visible while active"));
+  await q("update public.subjects set is_active=false where id=$1", [python.id]);
+  await as(alice.id, async () => assert((await q("select 1 from public.student_important_questions where id=$1", [iq.id])).length === 0, "archived-subject IQ leaked"));
+  await q("update public.subjects set is_active=true where id=$1", [python.id]);
+  await q("update public.modules set is_active=false where id=$1", [pyMod1.id]);
+  await as(alice.id, async () => assert((await q("select 1 from public.student_important_questions where id=$1", [iq.id])).length === 0, "archived-module IQ leaked"));
+  await q("update public.modules set is_active=true where id=$1", [pyMod1.id]);
+  await q("delete from public.important_questions where id=$1", [iq.id]);
+});
+
+await ok("semester-wide resource (no subject/module) stays visible regardless of subject archive state", async () => {
+  const doc = await insertDoc({ type: "syllabus" });
+  await q("update public.document_sources set publication_status='published' where id=$1", [doc.id]);
+  await q("update public.subjects set is_active=false where id=$1", [python.id]);
+  await as(alice.id, async () => assert((await q("select 1 from public.student_documents where id=$1", [doc.id])).length === 1, "semester-wide doc wrongly hidden"));
+  await q("update public.subjects set is_active=true where id=$1", [python.id]);
+  await q("delete from public.document_sources where id=$1", [doc.id]);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.close();
 process.exit(failed ? 1 : 0);
