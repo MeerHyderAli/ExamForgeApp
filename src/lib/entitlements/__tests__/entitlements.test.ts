@@ -68,10 +68,12 @@ describe("Phase 26 entitlements", () => {
 
   it("reads the one-row PostgREST RPC result and fails closed for malformed result shapes", async () => {
     const rpc = async () => ({ data: [validPlus], error: null });
-    const plus = await getMyEntitlements({ rpc } as never, config);
+    // Keep the RPC-boundary test independent of the machine clock. Runtime
+    // entitlement callers still use the default current clock.
+    const plus = await getMyEntitlements({ rpc } as never, config, now);
     assert.equal(plus.plan, "PLUS");
 
-    const malformed = await getMyEntitlements({ rpc: async () => ({ data: [validPlus, validPlus], error: null }) } as never, config);
+    const malformed = await getMyEntitlements({ rpc: async () => ({ data: [validPlus, validPlus], error: null }) } as never, config, now);
     assert.equal(malformed.plan, "FREE");
   });
 

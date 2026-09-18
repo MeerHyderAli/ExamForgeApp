@@ -129,7 +129,8 @@ function isEstablishedEntitlementSource(source: unknown): source is EntitlementS
  */
 export async function getMyEntitlementResolution(
   db: DbClient,
-  config: AiConfig = getAiConfig()
+  config: AiConfig = getAiConfig(),
+  now: Date = new Date()
 ): Promise<EntitlementResolution> {
   const free = freeEntitlementSnapshot(freeLimits(config));
   try {
@@ -138,15 +139,23 @@ export async function getMyEntitlementResolution(
     // a one-row array. A scalar is accepted for the narrow test adapter only.
     const source = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
     if (error || !isEstablishedEntitlementSource(source)) return { snapshot: free, established: false };
-    return { snapshot: resolveEntitlements(source, config), established: true };
+    return { snapshot: resolveEntitlements(source, config, now), established: true };
   } catch {
     return { snapshot: free, established: false };
   }
 }
 
-/** Existing Phase 26 public resolver contract: unavailable data remains Free. */
-export async function getMyEntitlements(db: DbClient, config: AiConfig = getAiConfig()): Promise<EntitlementSnapshot> {
-  return (await getMyEntitlementResolution(db, config)).snapshot;
+/**
+ * Existing Phase 26 public resolver contract: unavailable data remains Free.
+ * `now` is injectable for deterministic server tests; production callers use
+ * the current clock by default.
+ */
+export async function getMyEntitlements(
+  db: DbClient,
+  config: AiConfig = getAiConfig(),
+  now: Date = new Date()
+): Promise<EntitlementSnapshot> {
+  return (await getMyEntitlementResolution(db, config, now)).snapshot;
 }
 
 /**
