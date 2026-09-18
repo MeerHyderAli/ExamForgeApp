@@ -43,8 +43,8 @@ const M = (n: number) => U(100 + n);
 
 // ------------------------------------------------------------------ A. pure
 const DS: SubjectWithModules = {
-  id: S_DS, name: "Data Structures", code: "BCS304", scheme_id: "sch", branch_id: "br", semester_id: "sem", is_active: true, created_at: daysAgo(300), updated_at: daysAgo(300),
-  modules: [3, 1, 2].map((n) => ({ id: M(n), subject_id: S_DS, number: n, name: ["", "Arrays", "Stacks", "Trees"][n], created_at: daysAgo(300), updated_at: daysAgo(300) })),
+  id: S_DS, name: "Data Structures", code: "BCS304", credits: null, scheme_id: "sch", branch_id: "br", semester_id: "sem", is_active: true, created_at: daysAgo(300), updated_at: daysAgo(300),
+  modules: [3, 1, 2].map((n) => ({ id: M(n), subject_id: S_DS, number: n, name: ["", "Arrays", "Stacks", "Trees"][n], is_active: true, created_at: daysAgo(300), updated_at: daysAgo(300) })),
 } as SubjectWithModules;
 const options = toSubjectOptions([DS]);
 const selAll: AssistantSelection = { subject: null, module: null };

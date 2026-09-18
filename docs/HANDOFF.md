@@ -1784,3 +1784,70 @@ Full boundary, configuration, CSP, privacy, and manual provider guide:
   and would be spec drift, so Phase 30 left it alone. Needs product confirmation.
 - **Recommended next phase: Phase 12 — Deployment** (stand up staging, then burn down the
   BLOCKED lists above against real infrastructure and a real browser).
+
+## Phase 32 — Academic Catalog Management & Unified Study Materials (in progress)
+
+Additive, non-destructive extension of the canonical 5-table hierarchy
+(schemes → branches → semesters → subjects → modules). No second hierarchy;
+Resources/IQ/Answers content tables are NOT merged; no `/study` shell;
+`/student-corner` and `/exam-prep` stay the primary experiences.
+
+### Stage 1 — model extension (DONE, VERIFIED via db:test)
+- Migration `supabase/migrations/20260918000001_academic_catalog.sql` (additive):
+  - `semesters.is_active` and `modules.is_active` (`boolean not null default true`)
+    — existing rows default active; `subjects.is_active`/`credits` already present.
+  - Widened the semester-number CHECK to a **sensible 1–12** (not removed).
+  - Tightened student SELECT on `semesters`/`modules` to **active rows only**
+    (were `using (true)`); added **admin-only** SELECT (via `public.is_admin()`)
+    so admins still see archived rows.
+  - Added **admin-only INSERT/UPDATE** RLS policies + column grants on all five
+    catalog tables. **No DELETE policy anywhere — archive over delete.**
+  - Added `public.reorder_subject_modules(subject_id, ordered_ids[])` — atomic,
+    admin-gated (raises `28000` w/o `auth.uid()`), offset-1000000 renumber,
+    raises `22023` on a wrong/partial id set.
+- `src/types/database.ts` updated with the new columns + the RPC signature.
+- `supabase/tests/run.mjs`: +10 Phase 32 tests. **`npm run db:test` = 115 / 0.**
+  NB: in `run.mjs`, once a statement errors inside an `as()` block the PGlite
+  txn is aborted — give **each `rejects()` its own `as(uid, …)` block.**
+
+### Stage 2 — `/admin/academics` CRUD (DONE)
+- Data layer `src/lib/data/academic.ts`: admin getters (`getScheme/getBranch/
+  getSemester`), create/update writers for all 5 entities, admin list helpers
+  (`listSemestersForAdmin/listSubjectsForAdmin/listModulesForAdmin` include
+  inactive), `reorderModules` RPC wrapper, `nextModuleNumber`. **No delete fn.**
+- Feature `src/features/admin/academics/`:
+  - `schemas.ts` — Zod create/update schemas + `reorderModulesSchema`,
+    `archiveSchema`; range constants (sem 1–12, credits 0–30, module 1–50,
+    year 2000–2100, `BRANCH_CODE_RE`); `toCatalogFieldErrors()`.
+  - `core.ts` — framework-free `*ForAdmin(db, raw)` returning
+    `CatalogResult<T>` / `CatalogVoid`; validates parent existence + active
+    state + hierarchy; maps UNIQUE_VIOLATION → friendly field errors
+    (`CATALOG_MESSAGES`); reorder pre-checks submitted id set == current set.
+  - `actions.ts` — `"use server"`; every action re-proves admin via
+    `requireAdminActor()` (the admin layout is NOT a security boundary) then
+    hands an RLS-scoped client to core; `revalidateCatalog()` on success; read
+    actions return `CatalogListResult<T>`.
+- UI: route `src/app/(admin)/admin/academics/page.tsx` (server, `requireAdmin()`)
+  + client `src/components/admin/academics/academics-manager.tsx` — drill-down
+  Scheme→Branch→Semester→Subject→Module with create/edit/archive/restore and
+  module reorder (up/down + Save order). Added **Academics** to `ADMIN_LINKS`
+  in `admin-shell.tsx`. Controlled selectors only — no free-text parents.
+  NB: lint rule `react-hooks/set-state-in-effect` forbids sync setState in
+  effects — the cascade loads data from **selection handlers**, not effects.
+- Tests: `src/features/admin/__tests__/academics.test.ts` (7 cases) against the
+  REAL migrations via mock Supabase (admin create end-to-end; duplicate
+  name/code/number field errors; invalid inputs; inactive-parent guard;
+  non-admin cannot mutate; atomic reorder + incomplete-list rejection; archive
+  hides from students but not admins). Script `npm run academics:test`; wired
+  into `npm test`. **7 / 0.**
+- Gates: `npm run typecheck` clean, `npm run lint` clean on new files,
+  `npm run build` OK (`/admin/academics` registered). Older test fixtures
+  updated for the new `subjects.credits` / `modules.is_active` fields.
+
+### Remaining (Stages 3–10)
+Student academic context verify (3); keep Resources/IQ/Answers separate but
+resolve through hierarchy (4); unified UX in Student Corner + Exam Prep (5);
+contextual nav preserving Phase 17 params + archived-fail-safe (6); do NOT touch
+`src/features/results/schemes.ts` / SGPA-CGPA / `academic_results.semester_number`
+(7); minimum dependent-system integration (8); security sweep (9); full test/
+typecheck/lint/build/`npm audit`/smoke + 16-section report (10).

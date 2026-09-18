@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { ArrowLeft, FileText, LayoutDashboard, LifeBuoy, ReceiptIndianRupee, Star, type LucideIcon } from "lucide-react";
+import { ArrowLeft, FileText, GraduationCap, LayoutDashboard, LifeBuoy, ReceiptIndianRupee, Star, type LucideIcon } from "lucide-react";
 
 import { UserMenu } from "@/components/layout/user-menu";
 import { isActivePath } from "@/components/layout/nav-links";
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
  */
 
 interface AdminLink {
-  href: "/admin" | "/admin/documents" | "/admin/important-questions" | "/admin/support" | "/admin/billing";
+  href: "/admin" | "/admin/academics" | "/admin/documents" | "/admin/important-questions" | "/admin/support" | "/admin/billing";
   label: string;
   icon: LucideIcon;
   exact?: boolean;
@@ -26,6 +26,7 @@ interface AdminLink {
 
 const ADMIN_LINKS: readonly AdminLink[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/admin/academics", label: "Academics", icon: GraduationCap },
   { href: "/admin/documents", label: "Documents", icon: FileText },
   { href: "/admin/important-questions", label: "Important Questions", icon: Star },
   { href: "/admin/support", label: "Support", icon: LifeBuoy },

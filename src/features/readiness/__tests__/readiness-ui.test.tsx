@@ -41,13 +41,14 @@ function subject(id: string, name: string, code: string, count: number): Subject
     id,
     name,
     code,
+    credits: null,
     scheme_id: "scheme",
     branch_id: "branch",
     semester_id: "sem",
     is_active: true,
     created_at: daysAgo(300),
     updated_at: daysAgo(300),
-    modules: Array.from({ length: count }, (_, i) => ({ id: M(id, i + 1), subject_id: id, number: i + 1, name: ["Arrays", "Stacks", "Trees", "Graphs", "Hashing"][i], created_at: daysAgo(300), updated_at: daysAgo(300) })),
+    modules: Array.from({ length: count }, (_, i) => ({ id: M(id, i + 1), subject_id: id, number: i + 1, name: ["Arrays", "Stacks", "Trees", "Graphs", "Hashing"][i], is_active: true, created_at: daysAgo(300), updated_at: daysAgo(300) })),
   } as SubjectWithModules;
 }
 const SUBJECTS = [subject(S_DS, "Data Structures", "BCS304", 5), subject(S_MATH, "Mathematics", "BMATS301", 5), subject(S_PHY, "Physics", "BPHY", 3)];

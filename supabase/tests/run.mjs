@@ -263,13 +263,29 @@ await ok("authenticated users can read all academic tables", async () => {
 await ok("anon cannot read academic tables", async () => {
   await as(null, () => rejects("select * from public.schemes", /permission denied/));
 });
-await ok("regular users cannot insert/update/delete academic data", async () => {
+await ok("regular users cannot insert/update/delete academic data (Phase 32: RLS-blocked writes, no delete grant)", async () => {
+  // Phase 32 granted column-scoped INSERT/UPDATE to `authenticated`, but the
+  // admin-only RLS policies reject a non-admin: the row-level policy fails,
+  // not the table privilege. DELETE was never granted → permission denied.
   await as(alice.id, () => rejects(
-    "insert into public.schemes (name) values ('hack')", /permission denied/));
+    "insert into public.schemes (name) values ('hack')", /row-level security/));
+  // UPDATE's USING clause simply matches no rows for a non-admin → 0 rows
+  // changed, no error and no data touched.
+  await as(alice.id, async () => {
+    const before = await q("select name from public.branches order by code");
+    await q("update public.branches set name='hack'");
+    const after = await q("select name from public.branches order by code");
+    assert(JSON.stringify(before) === JSON.stringify(after), "non-admin update must change nothing");
+  });
   await as(alice.id, () => rejects(
-    "update public.branches set name='hack'", /permission denied/));
+    "insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,4)", /row-level security/, [scheme_id, branch_id]));
+  await as(alice.id, () => rejects(
+    "insert into public.subjects (scheme_id, branch_id, semester_id, name) values ($1,$2,$3,'Hack')", /row-level security/, [scheme_id, branch_id, semester_id]));
+  await as(alice.id, () => rejects(
+    "insert into public.modules (subject_id, number, name) values ($1,99,'Hack')", /row-level security/, [python.id]));
   await as(alice.id, () => rejects("delete from public.subjects", /permission denied/));
   await as(alice.id, () => rejects("delete from public.modules", /permission denied/));
+  await as(alice.id, () => rejects("delete from public.schemes", /permission denied/));
 });
 await ok("inactive subjects are hidden from students", async () => {
   await q("update public.subjects set is_active=false where id=$1", [os.id]);
@@ -432,7 +448,8 @@ await ok("duplicate semester / subject / module combinations rejected", async ()
     /modules_subject_number_unique/, [python.id]);
 });
 await ok("invalid semester / module numbers and branch codes rejected", async () => {
-  await rejects("insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,9)",
+  // Phase 32 widened the semester range to 1..12; 13 is still rejected.
+  await rejects("insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,13)",
     /semesters_number_valid/, [scheme_id, branch_id]);
   await rejects("insert into public.modules (subject_id, number, name) values ($1,0,'x')",
     /modules_number_positive/, [python.id]);
@@ -1386,6 +1403,145 @@ await ok("bob cannot update/delete alice's quiz attempt, answer or bookmark (0 r
     assert(a.score === null || a.score === 0, "alice's attempt was not modified by bob");
     assert(a.completed_at === null);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 32 — Academic Catalog management
+// ---------------------------------------------------------------------------
+console.log("\nPhase 32 — Academic Catalog");
+
+await ok("new columns exist with active defaults and credits nullable", async () => {
+  const sem = await q("select is_active from public.semesters where id=$1", [semester_id]);
+  assert(sem[0].is_active === true, "semester default is_active");
+  const mod = await q("select is_active from public.modules where id=$1", [pyMod1.id]);
+  assert(mod[0].is_active === true, "module default is_active");
+  const sub = await q("select credits from public.subjects where id=$1", [python.id]);
+  assert(sub[0].credits === null, "subject credits default null");
+});
+
+await ok("semester range widened to 1..12 but still validated", async () => {
+  // 12 now allowed, 0 and 13 rejected. Use service role (bypasses RLS) to test
+  // the CHECK constraint itself, cleaning up afterwards.
+  const [s12] = await q("insert into public.semesters (scheme_id, branch_id, number, is_active) values ($1,$2,12,true) returning id", [scheme_id, branch_id]);
+  assert(s12.id, "semester 12 should insert");
+  await q("delete from public.semesters where id=$1", [s12.id]);
+  await rejects("insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,13)", /semesters_number_valid/, [scheme_id, branch_id]);
+  await rejects("insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,0)", /semesters_number_valid/, [scheme_id, branch_id]);
+});
+
+await ok("subject credits validated (0..30)", async () => {
+  await q("update public.subjects set credits=4 where id=$1", [python.id]);
+  const r = await q("select credits from public.subjects where id=$1", [python.id]);
+  assert(r[0].credits === 4);
+  await rejects("update public.subjects set credits=31 where id=$1", /subjects_credits_valid/, [python.id]);
+  await rejects("update public.subjects set credits=-1 where id=$1", /subjects_credits_valid/, [python.id]);
+  await q("update public.subjects set credits=null where id=$1", [python.id]);
+});
+
+await ok("students see only active semesters and modules", async () => {
+  await q("update public.semesters set is_active=false where id=$1", [other_semester_id]);
+  await q("update public.modules set is_active=false where id=$1", [osMod1.id]);
+  await as(alice.id, async () => {
+    assert((await q("select 1 from public.semesters where id=$1", [other_semester_id])).length === 0, "archived semester hidden");
+    assert((await q("select 1 from public.modules where id=$1", [osMod1.id])).length === 0, "archived module hidden");
+    // active ones still visible
+    assert((await q("select 1 from public.semesters where id=$1", [semester_id])).length === 1);
+    assert((await q("select 1 from public.modules where id=$1", [pyMod1.id])).length === 1);
+  });
+  await q("update public.semesters set is_active=true where id=$1", [other_semester_id]);
+  await q("update public.modules set is_active=true where id=$1", [osMod1.id]);
+});
+
+await ok("archiving a module never breaks a student's historical answer", async () => {
+  // Alice has a generated answer on pyMod1 (created earlier in the suite).
+  const owned = await asCommit(alice.id, async () => {
+    const [a] = await q(
+      "insert into public.generated_answers (user_id, subject_id, module_id, question, answer, marks, mode) values ($1,$2,$3,'Q','A',5,'exam') returning id",
+      [alice.id, python.id, pyMod1.id]);
+    return a.id;
+  });
+  await q("update public.modules set is_active=false where id=$1", [pyMod1.id]);
+  await as(alice.id, async () => {
+    // The module dropped out of catalog discovery...
+    assert((await q("select 1 from public.modules where id=$1", [pyMod1.id])).length === 0, "archived module hidden from discovery");
+    // ...but the owned answer row is still fully readable.
+    const r = await q("select id, module_id from public.generated_answers where id=$1", [owned]);
+    assert(r.length === 1 && r[0].module_id === pyMod1.id, "historical answer intact");
+  });
+  await q("update public.modules set is_active=true where id=$1", [pyMod1.id]);
+  await q("delete from public.generated_answers where id=$1", [owned]);
+});
+
+await ok("admins can insert, edit and archive catalog entities via RLS", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  await asCommit(bob.id, async () => {
+    // scheme
+    const [sc] = await q("insert into public.schemes (name, year) values ('2099 Test Scheme', 2099) returning id");
+    await q("update public.schemes set is_active=false where id=$1", [sc.id]);
+    // branch
+    const [br] = await q("insert into public.branches (name, code) values ('Test Branch','TST') returning id");
+    // semester for the new pair
+    const [se] = await q("insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,1) returning id", [sc.id, br.id]);
+    // subject in it
+    const [su] = await q("insert into public.subjects (scheme_id, branch_id, semester_id, name, code, credits) values ($1,$2,$3,'Test Subject','TST101',3) returning id", [sc.id, br.id, se.id]);
+    await q("update public.subjects set name='Renamed Subject' where id=$1", [su.id]);
+    // modules
+    const [m1] = await q("insert into public.modules (subject_id, number, name) values ($1,1,'M1') returning id", [su.id]);
+    const [m2] = await q("insert into public.modules (subject_id, number, name) values ($1,2,'M2') returning id", [su.id]);
+    assert(m1.id && m2.id);
+  });
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("admin duplicate/hierarchy validation still enforced by DB", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  // Each rejection runs in its own transaction (an error aborts the whole
+  // enclosing transaction), so wrap each `rejects` in its own `as` block.
+  await as(bob.id, () => rejects("insert into public.schemes (name) values ('2022 Scheme')", /schemes_name_unique/));
+  await as(bob.id, () => rejects("insert into public.branches (name, code) values ('Dup','CSE')", /branches_code_unique/));
+  await as(bob.id, () => rejects("insert into public.semesters (scheme_id, branch_id, number) values ($1,$2,3)", /semesters_scheme_branch_number_unique/, [scheme_id, branch_id]));
+  await as(bob.id, () => rejects("insert into public.subjects (scheme_id, branch_id, semester_id, name) values ($1,$2,$3,'Programming in Python')", /subjects_semester_name_unique/, [scheme_id, branch_id, semester_id]));
+  await as(bob.id, () => rejects("insert into public.modules (subject_id, number, name) values ($1,1,'dup')", /modules_subject_number_unique/, [python.id]));
+  // module of an unrelated subject cannot be smuggled
+  await as(bob.id, () => rejects("insert into public.subjects (scheme_id, branch_id, semester_id, name) values ($1,$2,$3,'Mismatch')", /subjects_semester_matches_scheme_branch/, [scheme_id, branch_id, other_semester_id]));
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("reorder_subject_modules renumbers atomically for an admin", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  const ids = (await q("select id from public.modules where subject_id=$1 order by number", [python.id])).map((r) => r.id);
+  assert(ids.length === 5, `expected 5 python modules, got ${ids.length}`);
+  const reversed = [...ids].reverse();
+  await asCommit(bob.id, async () => {
+    await q("select public.reorder_subject_modules($1, $2::uuid[])", [python.id, reversed]);
+  });
+  const after = (await q("select id from public.modules where subject_id=$1 order by number", [python.id])).map((r) => r.id);
+  assert(JSON.stringify(after) === JSON.stringify(reversed), "modules not reordered");
+  // restore original order
+  await asCommit(bob.id, async () => {
+    await q("select public.reorder_subject_modules($1, $2::uuid[])", [python.id, ids]);
+  });
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("reorder_subject_modules rejects an incomplete id list (no partial writes)", async () => {
+  await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+  const ids = (await q("select id from public.modules where subject_id=$1 order by number", [python.id])).map((r) => r.id);
+  const before = (await q("select id, number from public.modules where subject_id=$1 order by number", [python.id]));
+  await as(bob.id, () => rejects("select public.reorder_subject_modules($1, $2::uuid[])", /exactly once|did not match/, [python.id, ids.slice(0, 3)]));
+  const after = (await q("select id, number from public.modules where subject_id=$1 order by number", [python.id]));
+  assert(JSON.stringify(before) === JSON.stringify(after), "failed reorder must not change anything");
+  await q("update public.profiles set role='student' where id=$1", [bob.id]);
+});
+
+await ok("non-admin cannot reorder modules (RLS: 0 rows changed)", async () => {
+  const ids = (await q("select id from public.modules where subject_id=$1 order by number", [python.id])).map((r) => r.id);
+  const before = (await q("select id, number from public.modules where subject_id=$1 order by number", [python.id]));
+  await as(alice.id, async () => {
+    await q("select public.reorder_subject_modules($1, $2::uuid[])", [python.id, [...ids].reverse()]);
+  });
+  const after = (await q("select id, number from public.modules where subject_id=$1 order by number", [python.id]));
+  assert(JSON.stringify(before) === JSON.stringify(after), "non-admin reorder must change nothing");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

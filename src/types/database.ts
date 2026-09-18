@@ -80,6 +80,7 @@ export type Database = {
           number: number;
           scheme_id: string;
           branch_id: string;
+          is_active: boolean;
           created_at: string;
         };
         Insert: {
@@ -87,6 +88,7 @@ export type Database = {
           number: number;
           scheme_id: string;
           branch_id: string;
+          is_active?: boolean;
           created_at?: string;
         };
         Update: {
@@ -94,6 +96,7 @@ export type Database = {
           number?: number;
           scheme_id?: string;
           branch_id?: string;
+          is_active?: boolean;
           created_at?: string;
         };
         Relationships: [
@@ -118,6 +121,7 @@ export type Database = {
           id: string;
           name: string;
           code: string | null;
+          credits: number | null;
           scheme_id: string;
           branch_id: string;
           semester_id: string;
@@ -128,6 +132,7 @@ export type Database = {
           id?: string;
           name: string;
           code?: string | null;
+          credits?: number | null;
           scheme_id: string;
           branch_id: string;
           semester_id: string;
@@ -138,6 +143,7 @@ export type Database = {
           id?: string;
           name?: string;
           code?: string | null;
+          credits?: number | null;
           scheme_id?: string;
           branch_id?: string;
           semester_id?: string;
@@ -174,6 +180,7 @@ export type Database = {
           name: string;
           number: number;
           subject_id: string;
+          is_active: boolean;
           created_at: string;
         };
         Insert: {
@@ -181,6 +188,7 @@ export type Database = {
           name: string;
           number: number;
           subject_id: string;
+          is_active?: boolean;
           created_at?: string;
         };
         Update: {
@@ -188,6 +196,7 @@ export type Database = {
           name?: string;
           number?: number;
           subject_id?: string;
+          is_active?: boolean;
           created_at?: string;
         };
         Relationships: [
@@ -1386,6 +1395,10 @@ export type Database = {
       update_academic_result: {
         Args: { p_result_id: string; p_expected_version: number; p_scheme_id: string; p_semester_number: number; p_subjects: Json };
         Returns: Database["public"]["Tables"]["academic_results"]["Row"] | null;
+      };
+      reorder_subject_modules: {
+        Args: { p_subject_id: string; p_ordered_ids: string[] };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;

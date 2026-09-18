@@ -40,13 +40,14 @@ function subject(id: string, name: string, moduleCount: number): SubjectWithModu
     id,
     name,
     code: id.toUpperCase(),
+    credits: null,
     scheme_id: "scheme",
     branch_id: "branch",
     semester_id: "sem",
     is_active: true,
     created_at: daysAgo(300),
     updated_at: daysAgo(300),
-    modules: Array.from({ length: moduleCount }, (_, i) => ({ id: `${id}-m${i + 1}`, subject_id: id, number: i + 1, name: `Topic ${i + 1}`, created_at: daysAgo(300), updated_at: daysAgo(300) })),
+    modules: Array.from({ length: moduleCount }, (_, i) => ({ id: `${id}-m${i + 1}`, subject_id: id, number: i + 1, name: `Topic ${i + 1}`, is_active: true, created_at: daysAgo(300), updated_at: daysAgo(300) })),
   } as SubjectWithModules;
 }
 let seq = 0;

@@ -1,0 +1,314 @@
+import {
+  createBranch,
+  createModule,
+  createScheme,
+  createSemester,
+  createSubject,
+  getBranch,
+  getScheme,
+  getSemester,
+  getSubject,
+  listModulesForAdmin,
+  nextModuleNumber,
+  reorderModules,
+  updateBranch,
+  updateModule,
+  updateScheme,
+  updateSemester,
+  updateSubject,
+} from "@/lib/data/academic";
+import { DataError, type DbClient, UNIQUE_VIOLATION } from "@/lib/data/types";
+import type { Branch, Module, Scheme, Semester, Subject } from "@/types";
+
+import {
+  archiveSchema,
+  type CatalogFieldErrors,
+  createBranchSchema,
+  createModuleSchema,
+  createSchemeSchema,
+  createSemesterSchema,
+  createSubjectSchema,
+  reorderModulesSchema,
+  toCatalogFieldErrors,
+  updateBranchSchema,
+  updateModuleSchema,
+  updateSchemeSchema,
+  updateSemesterSchema,
+  updateSubjectSchema,
+} from "./schemas";
+
+/**
+ * Academic Catalog admin core (Phase 32) — framework-free so it runs against
+ * the real migrations in tests with an injected `DbClient`.
+ *
+ * Callers (server actions) have ALREADY proven the actor is an admin via
+ * `requireAdminActor()`; the database RE-checks via the Phase 32 admin-only
+ * RLS policies, so a non-admin client here still writes nothing. This core
+ * adds friendly validation + relationship integrity on top:
+ *
+ *   - Zod shape / range / format validation (field errors);
+ *   - parent existence + parent active-state checks (never attach a child to a
+ *     missing or archived parent);
+ *   - hierarchy proofs (semester ∈ scheme+branch, subject ∈ semester,
+ *     module ∈ subject) — mirrored by DB composite FKs;
+ *   - unique-violation mapping to a friendly field message.
+ *
+ * There is no destructive delete: entities are archived (is_active = false).
+ */
+
+export const CATALOG_MESSAGES = {
+  unavailable: "The academic catalog is temporarily unavailable. Please try again.",
+  saveFailed: "We couldn't save this change. Please try again.",
+  notFound: "That item no longer exists.",
+  inactiveParent: "The parent entity is archived. Restore it before adding or changing children.",
+  duplicateScheme: "A scheme with this name already exists.",
+  duplicateBranchCode: "A branch with this code already exists.",
+  duplicateSemester: "This semester number already exists for the selected scheme and branch.",
+  duplicateSubjectName: "A subject with this name already exists in this semester.",
+  duplicateSubjectCode: "A subject with this code already exists in this semester.",
+  duplicateModule: "A module with this number already exists in this subject.",
+  badScheme: "The selected scheme is not available.",
+  badBranch: "The selected branch is not available.",
+  badSemester: "The selected semester is not available.",
+  badSubject: "The selected subject is not available.",
+} as const;
+
+export type CatalogResult<T> =
+  | { ok: true; item: T }
+  | { ok: false; message?: string; fieldErrors?: CatalogFieldErrors };
+
+export type CatalogVoid = { ok: true } | { ok: false; message?: string; fieldErrors?: CatalogFieldErrors };
+
+function fail(message: string): { ok: false; message: string } {
+  return { ok: false, message };
+}
+function fieldFail(fieldErrors: CatalogFieldErrors): { ok: false; fieldErrors: CatalogFieldErrors } {
+  return { ok: false, fieldErrors };
+}
+
+/** Map a unique-constraint DataError to a friendly field message, else null. */
+function uniqueMessage(err: unknown): CatalogFieldErrors | null {
+  if (!(err instanceof DataError) || err.code !== UNIQUE_VIOLATION) return null;
+  const m = err.message.toLowerCase();
+  if (m.includes("schemes_name")) return { name: CATALOG_MESSAGES.duplicateScheme };
+  if (m.includes("branches_code")) return { code: CATALOG_MESSAGES.duplicateBranchCode };
+  if (m.includes("semesters_scheme_branch_number")) return { number: CATALOG_MESSAGES.duplicateSemester };
+  if (m.includes("subjects_semester_code")) return { code: CATALOG_MESSAGES.duplicateSubjectCode };
+  if (m.includes("subjects_semester_name")) return { name: CATALOG_MESSAGES.duplicateSubjectName };
+  if (m.includes("modules_subject_number")) return { number: CATALOG_MESSAGES.duplicateModule };
+  return { form: "That value must be unique." };
+}
+
+// ===========================================================================
+// Schemes
+// ===========================================================================
+
+export async function createSchemeForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Scheme>> {
+  const parsed = createSchemeSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    return { ok: true, item: await createScheme(db, { name: parsed.data.name, year: parsed.data.year ?? null, isActive: parsed.data.isActive }) };
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+export async function updateSchemeForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Scheme>> {
+  const parsed = updateSchemeSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    const item = await updateScheme(db, parsed.data.id, {
+      name: parsed.data.name,
+      year: parsed.data.year ?? null,
+      is_active: parsed.data.isActive,
+    });
+    return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+// ===========================================================================
+// Branches
+// ===========================================================================
+
+export async function createBranchForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Branch>> {
+  const parsed = createBranchSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    return { ok: true, item: await createBranch(db, parsed.data) };
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+export async function updateBranchForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Branch>> {
+  const parsed = updateBranchSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    const item = await updateBranch(db, parsed.data.id, {
+      name: parsed.data.name,
+      code: parsed.data.code,
+      is_active: parsed.data.isActive,
+    });
+    return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+// ===========================================================================
+// Semesters
+// ===========================================================================
+
+export async function createSemesterForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Semester>> {
+  const parsed = createSemesterSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  // Parents must exist and be active before we attach a semester.
+  let scheme: Scheme | null;
+  let branch: Branch | null;
+  try {
+    [scheme, branch] = await Promise.all([getScheme(db, parsed.data.schemeId), getBranch(db, parsed.data.branchId)]);
+  } catch {
+    return fail(CATALOG_MESSAGES.unavailable);
+  }
+  if (!scheme) return fieldFail({ schemeId: CATALOG_MESSAGES.badScheme });
+  if (!branch) return fieldFail({ branchId: CATALOG_MESSAGES.badBranch });
+  if (!scheme.is_active || !branch.is_active) return fail(CATALOG_MESSAGES.inactiveParent);
+  try {
+    return { ok: true, item: await createSemester(db, parsed.data) };
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+export async function updateSemesterForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Semester>> {
+  const parsed = updateSemesterSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    const item = await updateSemester(db, parsed.data.id, { number: parsed.data.number, is_active: parsed.data.isActive });
+    return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+// ===========================================================================
+// Subjects
+// ===========================================================================
+
+export async function createSubjectForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Subject>> {
+  const parsed = createSubjectSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  // Semester must exist, be active, and belong to the chosen scheme+branch.
+  let semester: Semester | null;
+  try {
+    semester = await getSemester(db, parsed.data.semesterId);
+  } catch {
+    return fail(CATALOG_MESSAGES.unavailable);
+  }
+  if (!semester || semester.scheme_id !== parsed.data.schemeId || semester.branch_id !== parsed.data.branchId) {
+    return fieldFail({ semesterId: CATALOG_MESSAGES.badSemester });
+  }
+  if (!semester.is_active) return fail(CATALOG_MESSAGES.inactiveParent);
+  try {
+    return {
+      ok: true,
+      item: await createSubject(db, {
+        schemeId: parsed.data.schemeId,
+        branchId: parsed.data.branchId,
+        semesterId: parsed.data.semesterId,
+        name: parsed.data.name,
+        code: parsed.data.code ?? null,
+        credits: parsed.data.credits ?? null,
+        isActive: parsed.data.isActive,
+      }),
+    };
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+export async function updateSubjectForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Subject>> {
+  const parsed = updateSubjectSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    const item = await updateSubject(db, parsed.data.id, {
+      name: parsed.data.name,
+      code: parsed.data.code ?? null,
+      credits: parsed.data.credits ?? null,
+      is_active: parsed.data.isActive,
+    });
+    return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+// ===========================================================================
+// Modules
+// ===========================================================================
+
+export async function createModuleForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Module>> {
+  const parsed = createModuleSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  let subject: Subject | null;
+  try {
+    subject = await getSubject(db, parsed.data.subjectId);
+  } catch {
+    return fail(CATALOG_MESSAGES.unavailable);
+  }
+  if (!subject) return fieldFail({ subjectId: CATALOG_MESSAGES.badSubject });
+  if (!subject.is_active) return fail(CATALOG_MESSAGES.inactiveParent);
+  try {
+    return { ok: true, item: await createModule(db, parsed.data) };
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+export async function updateModuleForAdmin(db: DbClient, raw: unknown): Promise<CatalogResult<Module>> {
+  const parsed = updateModuleSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  try {
+    const item = await updateModule(db, parsed.data.id, { name: parsed.data.name, number: parsed.data.number, is_active: parsed.data.isActive });
+    return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
+  } catch (err) {
+    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+export async function reorderModulesForAdmin(db: DbClient, raw: unknown): Promise<CatalogVoid> {
+  const parsed = reorderModulesSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  // The submitted set must be exactly the subject's current modules (the RPC
+  // also enforces this transactionally; we pre-check for a friendly message).
+  let current: Module[];
+  try {
+    current = await listModulesForAdmin(db, { subjectId: parsed.data.subjectId });
+  } catch {
+    return fail(CATALOG_MESSAGES.unavailable);
+  }
+  const currentIds = new Set(current.map((m) => m.id));
+  const submitted = parsed.data.orderedIds;
+  const submittedSet = new Set(submitted);
+  if (submitted.length !== current.length || submittedSet.size !== submitted.length || ![...currentIds].every((id) => submittedSet.has(id))) {
+    return fail("The module order didn't match this subject's modules. Reload and try again.");
+  }
+  try {
+    await reorderModules(db, parsed.data.subjectId, submitted);
+    return { ok: true };
+  } catch {
+    return fail(CATALOG_MESSAGES.saveFailed);
+  }
+}
+
+/** Archive / restore any entity by toggling is_active (thin wrappers). */
+export async function setSchemeActive(db: DbClient, raw: unknown): Promise<CatalogResult<Scheme>> {
+  const parsed = archiveSchema.safeParse(raw);
+  if (!parsed.success) return fieldFail(toCatalogFieldErrors(parsed.error));
+  const item = await updateScheme(db, parsed.data.id, { is_active: parsed.data.isActive }).catch(() => null);
+  return item ? { ok: true, item } : fail(CATALOG_MESSAGES.saveFailed);
+}
+
+export { listModulesForAdmin, nextModuleNumber };

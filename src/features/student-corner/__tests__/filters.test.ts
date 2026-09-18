@@ -26,8 +26,8 @@ const M2 = "44444444-4444-4444-8444-444444444444";
 const FOREIGN = "99999999-9999-4999-8999-999999999999";
 
 const subjects: SubjectWithModules[] = [
-  { id: S1, name: "Data Structures", code: "BCS304", scheme_id: "a", branch_id: "b", semester_id: "c", is_active: true, created_at: "", modules: [{ id: M1, name: "Trees", number: 3, subject_id: S1, created_at: "" }] },
-  { id: S2, name: "Operating Systems", code: null, scheme_id: "a", branch_id: "b", semester_id: "c", is_active: true, created_at: "", modules: [{ id: M2, name: "Scheduling", number: 2, subject_id: S2, created_at: "" }] },
+  { id: S1, name: "Data Structures", code: "BCS304", credits: null, scheme_id: "a", branch_id: "b", semester_id: "c", is_active: true, created_at: "", modules: [{ id: M1, name: "Trees", number: 3, subject_id: S1, is_active: true, created_at: "" }] },
+  { id: S2, name: "Operating Systems", code: null, credits: null, scheme_id: "a", branch_id: "b", semester_id: "c", is_active: true, created_at: "", modules: [{ id: M2, name: "Scheduling", number: 2, subject_id: S2, is_active: true, created_at: "" }] },
 ];
 
 let n = 0;
