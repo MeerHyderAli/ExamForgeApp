@@ -17,6 +17,7 @@ import {
   getRazorpayConfig,
   normalizeRazorpayStatus,
   razorpayEventBody,
+  RazorpayApiError,
   validateRazorpayPlan,
   verifyCheckoutSignature,
   type RazorpayAdapter,
@@ -31,7 +32,25 @@ import { createCheckoutSchema, verifyCheckoutSchema } from "./schemas";
 const BILLING_UNAVAILABLE = "Plus billing is not configured yet. Please try again later.";
 const CHECKOUT_UNAVAILABLE = "We couldn't prepare secure checkout. Please try again.";
 const VERIFICATION_FAILED = "We couldn't verify this payment. Your plan has not changed.";
-const CANCELLATION_FAILED = "We couldn't update your cancellation. Please try again.";
+const CANCELLATION_FAILED = "We couldn't cancel the subscription right now. Please try again.";
+const CANCELLATION_NOT_FOUND = "No manageable Plus subscription was found for this account.";
+
+/**
+ * Server-side diagnostic categories for a failed cancellation. These identify
+ * the real cause for logs and tests; the student always sees a generic,
+ * secret-free message. No category ever carries a credential, auth header,
+ * mutation token or full provider payload.
+ */
+export type CancelFailureCategory =
+  | "config_missing"
+  | "subscription_missing"
+  | "provider_subscription_id_missing"
+  | "ownership_mismatch"
+  | "provider_auth"
+  | "provider_not_found"
+  | "provider_error"
+  | "local_write_failed"
+  | "internal";
 
 export interface BillingContext {
   user: { id: string; email?: string | null };
@@ -39,6 +58,8 @@ export interface BillingContext {
   adapter?: RazorpayAdapter;
   config?: RazorpayConfig | null;
   offers?: readonly PlanOffer[];
+  /** Optional server-side diagnostic sink; defaults to console.error. Never receives secrets. */
+  log?: (event: string, details?: Record<string, unknown>) => void;
 }
 
 export type CheckoutInfo = {
@@ -188,25 +209,123 @@ export async function verifyCheckoutForUser(ctx: BillingContext, raw: unknown): 
   }
 }
 
-/** Cancel at the paid period end; ownership is resolved from auth.uid(), never from browser subscription ID. */
+/** Typed marker used only inside cancellation to attach a diagnostic category to a controlled failure. */
+class CancelFailure extends Error {
+  constructor(
+    readonly category: CancelFailureCategory,
+    readonly resultCode: "unavailable" | "not_found",
+    readonly userMessage: string,
+    readonly detail: Record<string, unknown> = {}
+  ) {
+    super(category);
+    this.name = "CancelFailure";
+  }
+}
+
+/** Last 6 characters only — enough to correlate in logs, never the full provider ID. */
+function idSuffix(id: string | null | undefined): string {
+  return typeof id === "string" && id.length > 0 ? `…${id.slice(-6)}` : "none";
+}
+
+function cancelLogger(ctx: BillingContext): (event: string, details?: Record<string, unknown>) => void {
+  return ctx.log ?? ((event, details) => console.error(`[billing] ${event}`, details ?? {}));
+}
+
+/**
+ * Cancel at the paid period end; ownership is resolved from auth.uid(), never
+ * from a browser-supplied subscription ID. The sequence is strict: authenticate
+ * → load and validate the owned subscription → cancel at Razorpay → ONLY THEN
+ * write the local lifecycle event. Every failure is mapped to a typed category
+ * with secret-free server diagnostics while the student sees a generic message.
+ */
 export async function cancelSubscriptionForUser(ctx: BillingContext, current: SubscriptionSummary | null): Promise<CancelSubscriptionResult> {
+  const log = cancelLogger(ctx);
   if (current?.status === "CANCELLED" || current?.status === "EXPIRED") {
     return { ok: true, alreadyCancelled: true, message: "This subscription is already cancelled or ended." };
   }
   const deps = dependencies(ctx);
-  if (!deps || !(await readyForVerifiedWrites(ctx.db))) return { ok: false, code: "unavailable", message: BILLING_UNAVAILABLE };
+  if (!deps || !(await readyForVerifiedWrites(ctx.db))) {
+    log("cancel.failed", { category: "config_missing" satisfies CancelFailureCategory });
+    return { ok: false, code: "unavailable", message: BILLING_UNAVAILABLE };
+  }
+
   try {
-    const owned = await getOwnedManageableSubscription(ctx.db);
-    if (!owned) return { ok: false, code: "not_found", message: "No manageable Plus subscription was found for this account." };
-    const before = await deps.adapter.fetchSubscription(owned.providerSubscriptionId);
-    if (before.planId !== owned.providerPlanId || before.notes.examforge_user_id !== ctx.user.id) return { ok: false, code: "not_found", message: "No manageable Plus subscription was found for this account." };
-    const cancelled = await deps.adapter.cancelSubscription(owned.providerSubscriptionId);
-    if (cancelled.id !== owned.providerSubscriptionId || cancelled.planId !== owned.providerPlanId || cancelled.notes.examforge_user_id !== ctx.user.id) {
-      return { ok: false, code: "unavailable", message: CANCELLATION_FAILED };
+    const owned = await getOwnedManageableSubscription(ctx.db).catch((error: unknown) => {
+      throw new CancelFailure("subscription_missing", "not_found", CANCELLATION_NOT_FOUND, { error: describeError(error) });
+    });
+    if (!owned) throw new CancelFailure("subscription_missing", "not_found", CANCELLATION_NOT_FOUND);
+    if (!owned.providerSubscriptionId) throw new CancelFailure("provider_subscription_id_missing", "not_found", CANCELLATION_NOT_FOUND);
+
+    // Confirm the server-owned record still maps to a provider subscription that
+    // belongs to this user before requesting any mutation at Razorpay.
+    const before = await providerCall(() => deps.adapter.fetchSubscription(owned.providerSubscriptionId), owned.providerSubscriptionId);
+    if (before.planId !== owned.providerPlanId || before.notes.examforge_user_id !== ctx.user.id) {
+      throw new CancelFailure("ownership_mismatch", "not_found", CANCELLATION_NOT_FOUND, { subscription: idSuffix(owned.providerSubscriptionId) });
     }
-    await applyRazorpayProviderEvent(ctx.db, `cancel:${cancelled.id}:${Date.now()}`, razorpayEventBody("subscription.updated", cancelled), deps.config.mutationToken);
-    return { ok: true, message: cancelled.status === "cancelled" ? "Your subscription was cancelled. Access follows the verified provider period." : "Cancellation is scheduled for the end of your current billing period." };
-  } catch {
+
+    // Idempotency: if Razorpay already has an end-of-cycle cancellation
+    // scheduled (or the subscription is already cancelled), re-sync local state
+    // instead of reporting a generic failure or re-issuing the cancel.
+    if (before.status === "cancelled" || before.hasScheduledChanges) {
+      await applyLifecycle(ctx, deps, before);
+      log("cancel.idempotent", { subscription: idSuffix(before.id), providerStatus: before.status, scheduled: before.hasScheduledChanges });
+      return { ok: true, alreadyCancelled: before.status === "cancelled", message: cancellationMessage(before.status) };
+    }
+
+    const cancelled = await providerCall(() => deps.adapter.cancelSubscription(owned.providerSubscriptionId), owned.providerSubscriptionId);
+    if (cancelled.id !== owned.providerSubscriptionId || cancelled.planId !== owned.providerPlanId || cancelled.notes.examforge_user_id !== ctx.user.id) {
+      throw new CancelFailure("ownership_mismatch", "unavailable", CANCELLATION_FAILED, { subscription: idSuffix(owned.providerSubscriptionId) });
+    }
+
+    // Provider cancellation succeeded. A local write failure here is a distinct,
+    // recoverable condition: never report success, and let a retry (or a webhook)
+    // reconcile the already-scheduled provider cancellation idempotently.
+    await applyLifecycle(ctx, deps, cancelled).catch((error: unknown) => {
+      throw new CancelFailure("local_write_failed", "unavailable", CANCELLATION_FAILED, {
+        subscription: idSuffix(cancelled.id),
+        providerStatus: cancelled.status,
+        error: describeError(error),
+      });
+    });
+    log("cancel.succeeded", { subscription: idSuffix(cancelled.id), providerStatus: cancelled.status, scheduled: cancelled.hasScheduledChanges });
+    return { ok: true, message: cancellationMessage(cancelled.status) };
+  } catch (error) {
+    if (error instanceof CancelFailure) {
+      log("cancel.failed", { category: error.category, ...error.detail });
+      return { ok: false, code: error.resultCode, message: error.userMessage };
+    }
+    log("cancel.failed", { category: "internal" satisfies CancelFailureCategory, error: describeError(error) });
     return { ok: false, code: "unavailable", message: CANCELLATION_FAILED };
   }
+}
+
+/** Wraps an adapter call, translating provider HTTP failures into typed cancellation categories with sanitized diagnostics. */
+async function providerCall(op: () => Promise<RazorpaySubscription>, providerSubscriptionId: string): Promise<RazorpaySubscription> {
+  try {
+    return await op();
+  } catch (error) {
+    if (error instanceof RazorpayApiError) {
+      const detail = { subscription: idSuffix(providerSubscriptionId), status: error.status, providerCode: error.providerCode };
+      if (error.status === 401 || error.status === 403) throw new CancelFailure("provider_auth", "unavailable", CANCELLATION_FAILED, detail);
+      if (error.status === 404) throw new CancelFailure("provider_not_found", "not_found", CANCELLATION_NOT_FOUND, detail);
+      throw new CancelFailure("provider_error", "unavailable", CANCELLATION_FAILED, detail);
+    }
+    throw error;
+  }
+}
+
+/** Persists the verified provider snapshot through the token-protected idempotent DB writer. */
+async function applyLifecycle(ctx: BillingContext, deps: { config: RazorpayConfig }, subscription: RazorpaySubscription): Promise<void> {
+  await applyRazorpayProviderEvent(ctx.db, `cancel:${subscription.id}:${Date.now()}`, razorpayEventBody("subscription.updated", subscription), deps.config.mutationToken);
+}
+
+function cancellationMessage(providerStatus: string): string {
+  return providerStatus === "cancelled"
+    ? "Your subscription was cancelled. Access follows the verified provider period."
+    : "Cancellation is scheduled for the end of your current billing period.";
+}
+
+/** Secret-free error summary for server logs only. */
+function describeError(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : String(error).slice(0, 200);
 }

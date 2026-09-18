@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { describe, it } from "node:test";
 
 import { cancelSubscriptionForUser, createCheckoutForUser, verifyCheckoutForUser, type BillingContext } from "@/features/billing/core";
-import type { RazorpayAdapter, RazorpayConfig, RazorpaySubscription } from "@/lib/payments/razorpay";
+import { RazorpayApiError, type RazorpayAdapter, type RazorpayConfig, type RazorpaySubscription } from "@/lib/payments/razorpay";
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const sessionId = "22222222-2222-4222-8222-222222222222";
@@ -121,5 +121,189 @@ describe("billing server orchestration", () => {
     assert.equal(scheduled.ok, true);
     assert.equal(cancelCalls, 1);
     assert.equal(calls.at(-1)?.name, "billing_apply_razorpay_event");
+  });
+});
+
+describe("subscription cancellation (Razorpay end-of-cycle)", () => {
+  const manageableRows = (status = "ACTIVE") => ({
+    billing_mutation_token_is_configured: true,
+    billing_get_manageable_subscription: [{ provider_subscription_id: subscription.id, provider_plan_id: subscription.planId, billing_interval: "MONTHLY", subscription_status: status }],
+    billing_apply_razorpay_event: "APPLIED",
+  });
+
+  function cancelContext(rpcRows: Record<string, unknown>, adapter: RazorpayAdapter, options: {
+    calls?: Array<{ name: string; args: unknown }>;
+    logs?: Array<{ event: string; details?: Record<string, unknown> }>;
+    user?: { id: string; email?: string | null };
+  } = {}): BillingContext {
+    const calls = options.calls ?? [];
+    return {
+      user: options.user ?? { id: userId, email: "student@example.com" },
+      config,
+      adapter,
+      log: (event, details) => options.logs?.push({ event, details }),
+      db: { rpc: (name: string, args?: unknown) => { calls.push({ name, args }); return response(rpcRows[name]); } } as never,
+    };
+  }
+
+  // 1. Owner triggers a clean end-of-cycle cancellation.
+  it("cancels at cycle end for the owner and applies the verified lifecycle event", async () => {
+    const calls: Array<{ name: string; args: unknown }> = [];
+    let cancelledId: string | null = null;
+    const adapter = providerAdapter({ cancelSubscription: async (id) => { cancelledId = id; return { ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }; } });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { calls }), null);
+    assert.deepEqual(result, { ok: true, message: "Cancellation is scheduled for the end of your current billing period." });
+    assert.equal(cancelledId, subscription.id);
+    assert.equal(calls.at(-1)?.name, "billing_apply_razorpay_event");
+  });
+
+  // 2. Unauthenticated requests never reach cancellation (guarded by the action layer).
+  it("reports the config category and never touches the provider when billing is unconfigured", async () => {
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    let cancelCalls = 0;
+    const adapter = providerAdapter({ cancelSubscription: async () => { cancelCalls++; return subscription; } });
+    const ctx: BillingContext = { user: { id: userId }, config: null, adapter, log: (event, details) => logs.push({ event, details }), db: { rpc: () => response(true) } as never };
+    const result = await cancelSubscriptionForUser(ctx, null);
+    assert.deepEqual(result, { ok: false, code: "unavailable", message: "Plus billing is not configured yet. Please try again later." });
+    assert.equal(cancelCalls, 0);
+    assert.equal(logs.at(-1)?.details?.category, "config_missing");
+  });
+
+  // 3. A non-owner (provider notes mismatch) is refused before any cancel call.
+  it("refuses to cancel when provider notes do not match the authenticated user", async () => {
+    let cancelCalls = 0;
+    const adapter = providerAdapter({
+      fetchSubscription: async () => ({ ...subscription, notes: { ...subscription.notes, examforge_user_id: "33333333-3333-4333-8333-333333333333" } }),
+      cancelSubscription: async () => { cancelCalls++; return subscription; },
+    });
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { logs }), null);
+    assert.deepEqual(result, { ok: false, code: "not_found", message: "No manageable Plus subscription was found for this account." });
+    assert.equal(cancelCalls, 0);
+    assert.equal(logs.at(-1)?.details?.category, "ownership_mismatch");
+  });
+
+  // 4. No manageable subscription record — safe not_found, no provider call.
+  it("returns not_found safely when no manageable subscription exists", async () => {
+    let fetchCalls = 0;
+    const adapter = providerAdapter({ fetchSubscription: async () => { fetchCalls++; return subscription; } });
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    const rows = { billing_mutation_token_is_configured: true, billing_get_manageable_subscription: [] };
+    const result = await cancelSubscriptionForUser(cancelContext(rows, adapter, { logs }), null);
+    assert.deepEqual(result, { ok: false, code: "not_found", message: "No manageable Plus subscription was found for this account." });
+    assert.equal(fetchCalls, 0);
+    assert.equal(logs.at(-1)?.details?.category, "subscription_missing");
+  });
+
+  // 5. Provider authentication failure (401) → provider_auth, generic user message, no local write.
+  it("maps a provider auth failure to provider_auth with a generic message and no local write", async () => {
+    const calls: Array<{ name: string; args: unknown }> = [];
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    const adapter = providerAdapter({ cancelSubscription: async () => { throw new RazorpayApiError(401, "Authentication failed", "BAD_REQUEST_ERROR"); } });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { calls, logs }), null);
+    assert.deepEqual(result, { ok: false, code: "unavailable", message: "We couldn't cancel the subscription right now. Please try again." });
+    assert.equal(logs.at(-1)?.details?.category, "provider_auth");
+    assert.equal(logs.at(-1)?.details?.status, 401);
+    assert.equal(calls.some((c) => c.name === "billing_apply_razorpay_event"), false);
+  });
+
+  // 6. Provider not-found (404) → provider_not_found.
+  it("maps a provider 404 to provider_not_found", async () => {
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    const adapter = providerAdapter({ cancelSubscription: async () => { throw new RazorpayApiError(404, "not found"); } });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { logs }), null);
+    assert.deepEqual(result, { ok: false, code: "not_found", message: "No manageable Plus subscription was found for this account." });
+    assert.equal(logs.at(-1)?.details?.category, "provider_not_found");
+  });
+
+  // 7. Generic provider validation/error (400) → provider_error.
+  it("maps a provider validation error to provider_error", async () => {
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    const adapter = providerAdapter({ cancelSubscription: async () => { throw new RazorpayApiError(400, "cannot cancel", "BAD_REQUEST_ERROR"); } });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { logs }), null);
+    assert.deepEqual(result, { ok: false, code: "unavailable", message: "We couldn't cancel the subscription right now. Please try again." });
+    assert.equal(logs.at(-1)?.details?.category, "provider_error");
+    assert.equal(logs.at(-1)?.details?.providerCode, "BAD_REQUEST_ERROR");
+  });
+
+  // 8. Successful cancel writes local state via the token-protected event writer.
+  it("updates local state through the mutation-token event writer on success", async () => {
+    const calls: Array<{ name: string; args: unknown }> = [];
+    const adapter = providerAdapter({ cancelSubscription: async () => ({ ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }) });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { calls }), null);
+    assert.equal(result.ok, true);
+    const applied = calls.find((c) => c.name === "billing_apply_razorpay_event");
+    assert.ok(applied);
+    assert.equal((applied?.args as { p_mutation_token: string }).p_mutation_token, config.mutationToken);
+  });
+
+  // 9. Provider cancels but the local DB write fails → distinct local_write_failed, never a false success.
+  it("does not report success when the local write fails after a provider cancel", async () => {
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    let cancelCalls = 0;
+    const adapter = providerAdapter({ cancelSubscription: async () => { cancelCalls++; return { ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }; } });
+    const rows = { billing_mutation_token_is_configured: true, billing_get_manageable_subscription: [{ provider_subscription_id: subscription.id, provider_plan_id: subscription.planId, billing_interval: "MONTHLY", subscription_status: "ACTIVE" }], billing_apply_razorpay_event: "unexpected" };
+    const ctx: BillingContext = { user: { id: userId }, config, adapter, log: (event, details) => logs.push({ event, details }), db: { rpc: (name: string) => name === "billing_apply_razorpay_event" ? Promise.resolve({ data: null, error: { message: "db down" } }) : response((rows as Record<string, unknown>)[name]) } as never };
+    const result = await cancelSubscriptionForUser(ctx, null);
+    assert.deepEqual(result, { ok: false, code: "unavailable", message: "We couldn't cancel the subscription right now. Please try again." });
+    assert.equal(cancelCalls, 1);
+    assert.equal(logs.at(-1)?.details?.category, "local_write_failed");
+  });
+
+  // 10. Plus persists through the paid period: cancel schedules end-of-cycle, provider stays active.
+  it("keeps the provider active (Plus persists) when cancellation is only scheduled", async () => {
+    const adapter = providerAdapter({ cancelSubscription: async () => ({ ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }) });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter), null);
+    assert.deepEqual(result, { ok: true, message: "Cancellation is scheduled for the end of your current billing period." });
+  });
+
+  // 11. Repeated cancel is idempotent: already-scheduled provider state re-syncs, no second cancel.
+  it("handles an already-scheduled cancellation idempotently without re-cancelling", async () => {
+    let cancelCalls = 0;
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    const adapter = providerAdapter({
+      fetchSubscription: async () => ({ ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }),
+      cancelSubscription: async () => { cancelCalls++; return subscription; },
+    });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { logs }), null);
+    assert.equal(result.ok, true);
+    assert.equal(cancelCalls, 0);
+    assert.equal(logs.at(-1)?.event, "cancel.idempotent");
+  });
+
+  // 12. Immediate cancellation is never requested — the adapter always sends cancel_at_cycle_end:true.
+  it("never requests immediate cancellation (cancel_at_cycle_end body only)", async () => {
+    const bodies: unknown[] = [];
+    const request = async (url: string, init?: RequestInit) => {
+      if (url.includes("/cancel")) bodies.push(JSON.parse(String(init?.body)));
+      const body = url.includes("/cancel") ? { ...subscription, status: "active", current_start: 1, current_end: 2, has_scheduled_changes: true, notes: subscription.notes, plan_id: subscription.planId } : { id: subscription.id, plan_id: subscription.planId, status: "created", notes: subscription.notes };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const { createRazorpayAdapter } = await import("@/lib/payments/razorpay");
+    const liveAdapter = createRazorpayAdapter(config, request as typeof fetch);
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), liveAdapter), null);
+    assert.equal(result.ok, true);
+    assert.deepEqual(bodies, [{ cancel_at_cycle_end: true }]);
+  });
+
+  // 13. Secrets never appear in the result or in diagnostics.
+  it("never returns or logs the key secret, webhook secret or mutation token", async () => {
+    const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
+    const adapter = providerAdapter({ cancelSubscription: async () => { throw new RazorpayApiError(401, `secret ${config.keySecret}`, "BAD_REQUEST_ERROR"); } });
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { logs }), null);
+    const serialized = JSON.stringify(result) + JSON.stringify(logs);
+    for (const secret of [config.keySecret, config.webhookSecret, config.mutationToken]) {
+      assert.equal(serialized.includes(secret), false, `leaked ${secret}`);
+    }
+  });
+
+  // 14. Already cancelled/expired summary short-circuits as idempotent success.
+  it("treats an already cancelled subscription summary as idempotent success", async () => {
+    let fetchCalls = 0;
+    const adapter = providerAdapter({ fetchSubscription: async () => { fetchCalls++; return subscription; } });
+    const summary = { plan: "PLUS", billingInterval: "MONTHLY", status: "CANCELLED", startsAt: "2026-01-01T00:00:00.000Z", endsAt: "2026-02-01T00:00:00.000Z", cancelledAt: "2026-01-15T00:00:00.000Z", cancelAtPeriodEnd: true } as const;
+    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter), summary);
+    assert.deepEqual(result, { ok: true, alreadyCancelled: true, message: "This subscription is already cancelled or ended." });
+    assert.equal(fetchCalls, 0);
   });
 });

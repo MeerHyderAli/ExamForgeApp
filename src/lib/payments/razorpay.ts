@@ -19,7 +19,12 @@ export class RazorpayConfigurationError extends Error {
 }
 
 export class RazorpayApiError extends Error {
-  constructor(readonly status: number, message = "Razorpay could not complete this request.") {
+  constructor(
+    readonly status: number,
+    message = "Razorpay could not complete this request.",
+    /** Sanitized provider error code (e.g. BAD_REQUEST_ERROR); never a secret. */
+    readonly providerCode: string | null = null
+  ) {
     super(message);
     this.name = "RazorpayApiError";
   }
@@ -117,6 +122,17 @@ function safeProviderMessage(value: unknown): string {
   return typeof error?.description === "string" && error.description.trim()
     ? error.description.slice(0, 240)
     : "Razorpay could not complete this request.";
+}
+
+/**
+ * Razorpay's machine-readable error code (e.g. BAD_REQUEST_ERROR). Only a short
+ * uppercase token is retained; descriptions, credentials and any free-form
+ * provider text are never surfaced through this path.
+ */
+function safeProviderCode(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const code = (value as { error?: { code?: unknown } }).error?.code;
+  return typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? code : null;
 }
 
 function stringNotes(value: unknown): Record<string, string> {
@@ -238,7 +254,7 @@ export function createRazorpayAdapter(config: RazorpayConfig, request: typeof fe
       throw new RazorpayApiError(0, "Razorpay is temporarily unavailable. Please try again.");
     }
     const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) throw new RazorpayApiError(response.status, safeProviderMessage(body));
+    if (!response.ok) throw new RazorpayApiError(response.status, safeProviderMessage(body), safeProviderCode(body));
     return body;
   }
 
