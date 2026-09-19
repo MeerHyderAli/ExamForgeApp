@@ -234,7 +234,7 @@ export interface RazorpayAdapter {
   createSubscription(input: { planId: string; totalCount: number; userId: string; checkoutSessionId: string }): Promise<RazorpaySubscription>;
   fetchSubscription(id: string): Promise<RazorpaySubscription>;
   fetchPlan(id: string): Promise<RazorpayPlan>;
-  cancelSubscription(id: string): Promise<RazorpaySubscription>;
+  cancelSubscription(id: string, cancelAtCycleEnd: boolean): Promise<RazorpaySubscription>;
 }
 
 /**
@@ -279,13 +279,18 @@ export function createRazorpayAdapter(config: RazorpayConfig, request: typeof fe
     async fetchSubscription(id) {
       return parseSubscription(await call(`/subscriptions/${encodeURIComponent(subscriptionId.parse(id))}`));
     },
-    async cancelSubscription(id) {
-      // The user-facing policy is cancel at the period end. Razorpay keeps an
-      // active paid period active and emits lifecycle events; no client can set
-      // this field or cancel a foreign provider subscription.
+    async cancelSubscription(id, cancelAtCycleEnd) {
+      // The default user-facing policy is cancel at the paid period end, which
+      // keeps an ACTIVE paid period running and lets Razorpay emit lifecycle
+      // events. Razorpay REJECTS `cancel_at_cycle_end: true` (HTTP 400) when the
+      // subscription has no running billing cycle (created/authenticated/pending/
+      // halted) — those states do not grant Plus, so the caller cancels them
+      // immediately instead. No client can set this field or cancel a foreign
+      // provider subscription; the boolean is decided server-side from the
+      // verified provider status.
       return parseSubscription(await call(`/subscriptions/${encodeURIComponent(subscriptionId.parse(id))}/cancel`, {
         method: "POST",
-        body: JSON.stringify({ cancel_at_cycle_end: true }),
+        body: JSON.stringify({ cancel_at_cycle_end: cancelAtCycleEnd }),
       }));
     },
   };

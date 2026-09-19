@@ -131,6 +131,17 @@ describe("subscription cancellation (Razorpay end-of-cycle)", () => {
     billing_apply_razorpay_event: "APPLIED",
   });
 
+  // A subscription with a running billing cycle (Plus is entitled). Only this
+  // state supports Razorpay cycle-end cancellation.
+  const activeSub: RazorpaySubscription = { ...subscription, status: "active", currentStart: 1, currentEnd: 2 };
+  // Adapter whose fetch returns an ACTIVE subscription so the core selects
+  // cycle-end cancellation, and whose cancel echoes the scheduled result.
+  const activeAdapter = (overrides: Partial<RazorpayAdapter> = {}): RazorpayAdapter => providerAdapter({
+    fetchSubscription: async () => activeSub,
+    cancelSubscription: async () => ({ ...activeSub, hasScheduledChanges: true }),
+    ...overrides,
+  });
+
   function cancelContext(rpcRows: Record<string, unknown>, adapter: RazorpayAdapter, options: {
     calls?: Array<{ name: string; args: unknown }>;
     logs?: Array<{ event: string; details?: Record<string, unknown> }>;
@@ -146,15 +157,34 @@ describe("subscription cancellation (Razorpay end-of-cycle)", () => {
     };
   }
 
-  // 1. Owner triggers a clean end-of-cycle cancellation.
+  // 1. Owner triggers a clean end-of-cycle cancellation on an ACTIVE subscription.
   it("cancels at cycle end for the owner and applies the verified lifecycle event", async () => {
     const calls: Array<{ name: string; args: unknown }> = [];
     let cancelledId: string | null = null;
-    const adapter = providerAdapter({ cancelSubscription: async (id) => { cancelledId = id; return { ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }; } });
+    let cancelAtCycleEnd: boolean | null = null;
+    const adapter = activeAdapter({ cancelSubscription: async (id, flag) => { cancelledId = id; cancelAtCycleEnd = flag; return { ...activeSub, hasScheduledChanges: true }; } });
     const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { calls }), null);
     assert.deepEqual(result, { ok: true, message: "Cancellation is scheduled for the end of your current billing period." });
     assert.equal(cancelledId, subscription.id);
+    assert.equal(cancelAtCycleEnd, true, "ACTIVE subscription is cancelled at cycle end");
     assert.equal(calls.at(-1)?.name, "billing_apply_razorpay_event");
+  });
+
+  // 1b. THE BUG: a non-active cancellable subscription (created/authenticated/
+  // pending/halted) has no running billing cycle, so Razorpay rejects
+  // cancel_at_cycle_end:true (HTTP 400). It must be cancelled IMMEDIATELY. These
+  // states never grant Plus, so no paid access is lost.
+  it("cancels immediately (not at cycle end) when the subscription has no running billing cycle", async () => {
+    for (const providerStatus of ["created", "authenticated", "pending", "halted"]) {
+      let cancelAtCycleEnd: boolean | null = null;
+      const adapter = providerAdapter({
+        fetchSubscription: async () => ({ ...subscription, status: providerStatus }),
+        cancelSubscription: async (_id, flag) => { cancelAtCycleEnd = flag; return { ...subscription, status: "cancelled" }; },
+      });
+      const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter), null);
+      assert.equal(result.ok, true, `${providerStatus} cancels`);
+      assert.equal(cancelAtCycleEnd, false, `${providerStatus} is cancelled immediately`);
+    }
   });
 
   // 2. Unauthenticated requests never reach cancellation (guarded by the action layer).
@@ -229,7 +259,7 @@ describe("subscription cancellation (Razorpay end-of-cycle)", () => {
   // 8. Successful cancel writes local state via the token-protected event writer.
   it("updates local state through the mutation-token event writer on success", async () => {
     const calls: Array<{ name: string; args: unknown }> = [];
-    const adapter = providerAdapter({ cancelSubscription: async () => ({ ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }) });
+    const adapter = activeAdapter();
     const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter, { calls }), null);
     assert.equal(result.ok, true);
     const applied = calls.find((c) => c.name === "billing_apply_razorpay_event");
@@ -241,7 +271,7 @@ describe("subscription cancellation (Razorpay end-of-cycle)", () => {
   it("does not report success when the local write fails after a provider cancel", async () => {
     const logs: Array<{ event: string; details?: Record<string, unknown> }> = [];
     let cancelCalls = 0;
-    const adapter = providerAdapter({ cancelSubscription: async () => { cancelCalls++; return { ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }; } });
+    const adapter = activeAdapter({ cancelSubscription: async () => { cancelCalls++; return { ...activeSub, hasScheduledChanges: true }; } });
     const rows = { billing_mutation_token_is_configured: true, billing_get_manageable_subscription: [{ provider_subscription_id: subscription.id, provider_plan_id: subscription.planId, billing_interval: "MONTHLY", subscription_status: "ACTIVE" }], billing_apply_razorpay_event: "unexpected" };
     const ctx: BillingContext = { user: { id: userId }, config, adapter, log: (event, details) => logs.push({ event, details }), db: { rpc: (name: string) => name === "billing_apply_razorpay_event" ? Promise.resolve({ data: null, error: { message: "db down" } }) : response((rows as Record<string, unknown>)[name]) } as never };
     const result = await cancelSubscriptionForUser(ctx, null);
@@ -252,7 +282,7 @@ describe("subscription cancellation (Razorpay end-of-cycle)", () => {
 
   // 10. Plus persists through the paid period: cancel schedules end-of-cycle, provider stays active.
   it("keeps the provider active (Plus persists) when cancellation is only scheduled", async () => {
-    const adapter = providerAdapter({ cancelSubscription: async () => ({ ...subscription, status: "active", currentStart: 1, currentEnd: 2, hasScheduledChanges: true }) });
+    const adapter = activeAdapter();
     const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), adapter), null);
     assert.deepEqual(result, { ok: true, message: "Cancellation is scheduled for the end of your current billing period." });
   });
@@ -271,19 +301,28 @@ describe("subscription cancellation (Razorpay end-of-cycle)", () => {
     assert.equal(logs.at(-1)?.event, "cancel.idempotent");
   });
 
-  // 12. Immediate cancellation is never requested — the adapter always sends cancel_at_cycle_end:true.
-  it("never requests immediate cancellation (cancel_at_cycle_end body only)", async () => {
-    const bodies: unknown[] = [];
-    const request = async (url: string, init?: RequestInit) => {
-      if (url.includes("/cancel")) bodies.push(JSON.parse(String(init?.body)));
-      const body = url.includes("/cancel") ? { ...subscription, status: "active", current_start: 1, current_end: 2, has_scheduled_changes: true, notes: subscription.notes, plan_id: subscription.planId } : { id: subscription.id, plan_id: subscription.planId, status: "created", notes: subscription.notes };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-    };
+  // 12. End-to-end body check against the real adapter: an ACTIVE subscription
+  // sends cancel_at_cycle_end:true; a non-active one sends false (the fix for the
+  // observed HTTP 400 "no billing cycle" rejection).
+  it("sends cancel_at_cycle_end true only for an active subscription, false otherwise", async () => {
     const { createRazorpayAdapter } = await import("@/lib/payments/razorpay");
-    const liveAdapter = createRazorpayAdapter(config, request as typeof fetch);
-    const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), liveAdapter), null);
-    assert.equal(result.ok, true);
-    assert.deepEqual(bodies, [{ cancel_at_cycle_end: true }]);
+    async function bodyFor(fetchedStatus: string): Promise<unknown> {
+      const bodies: unknown[] = [];
+      const request = async (url: string, init?: RequestInit) => {
+        if (url.includes("/cancel")) bodies.push(JSON.parse(String(init?.body)));
+        const base = { id: subscription.id, plan_id: subscription.planId, notes: subscription.notes };
+        const body = url.includes("/cancel")
+          ? { ...base, status: "cancelled" }
+          : { ...base, status: fetchedStatus, current_start: 1, current_end: 2 };
+        return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      };
+      const liveAdapter = createRazorpayAdapter(config, request as typeof fetch);
+      const result = await cancelSubscriptionForUser(cancelContext(manageableRows(), liveAdapter), null);
+      assert.equal(result.ok, true);
+      return bodies[0];
+    }
+    assert.deepEqual(await bodyFor("active"), { cancel_at_cycle_end: true });
+    assert.deepEqual(await bodyFor("authenticated"), { cancel_at_cycle_end: false });
   });
 
   // 13. Secrets never appear in the result or in diagnostics.

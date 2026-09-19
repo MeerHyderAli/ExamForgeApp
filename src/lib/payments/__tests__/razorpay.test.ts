@@ -65,13 +65,16 @@ describe("Razorpay Test Mode adapter", () => {
     const created = await adapter.createSubscription({ planId: config.plans.MONTHLY, totalCount: 10, userId: providerSubscription.notes.examforge_user_id, checkoutSessionId: providerSubscription.notes.examforge_checkout_session_id });
     assert.equal(created.id, providerSubscription.id);
     await adapter.fetchSubscription(providerSubscription.id);
-    await adapter.cancelSubscription(providerSubscription.id);
+    await adapter.cancelSubscription(providerSubscription.id, true);
     assert.match(new Headers(calls[1].init?.headers).get("Authorization") ?? "", /^Basic /);
     assert.deepEqual(JSON.parse(String(calls[1].init?.body)), {
       plan_id: "plan_monthly1", total_count: 10, quantity: 1, customer_notify: true,
       notes: providerSubscription.notes,
     });
+    // The adapter forwards the caller's cycle-end decision verbatim (no hardcoding).
     assert.deepEqual(JSON.parse(String(calls[3].init?.body)), { cancel_at_cycle_end: true });
+    await adapter.cancelSubscription(providerSubscription.id, false);
+    assert.deepEqual(JSON.parse(String(calls[4].init?.body)), { cancel_at_cycle_end: false });
   });
 
   it("verifies checkout and webhook HMACs against their exact expected payloads", () => {

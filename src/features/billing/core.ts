@@ -280,7 +280,14 @@ export async function cancelSubscriptionForUser(ctx: BillingContext, current: Su
       return { ok: true, alreadyCancelled: before.status === "cancelled", message: cancellationMessage(before.status) };
     }
 
-    const cancelled = await providerCall(() => deps.adapter.cancelSubscription(owned.providerSubscriptionId), owned.providerSubscriptionId);
+    // Razorpay only allows cycle-end cancellation for a subscription with a
+    // running billing cycle (status `active`). For created/authenticated/pending/
+    // halted — none of which grant Plus — cycle-end is rejected with HTTP 400, so
+    // we cancel those immediately. This preserves the "keep paid Plus until the
+    // period end" guarantee (only `active` is entitled) while never sending an
+    // impossible request that Razorpay turns into a generic failure.
+    const cancelAtCycleEnd = before.status === "active";
+    const cancelled = await providerCall(() => deps.adapter.cancelSubscription(owned.providerSubscriptionId, cancelAtCycleEnd), owned.providerSubscriptionId);
     if (cancelled.id !== owned.providerSubscriptionId || cancelled.planId !== owned.providerPlanId || cancelled.notes.examforge_user_id !== ctx.user.id) {
       throw new CancelFailure("ownership_mismatch", "unavailable", CANCELLATION_FAILED, { subscription: idSuffix(owned.providerSubscriptionId) });
     }
@@ -295,7 +302,7 @@ export async function cancelSubscriptionForUser(ctx: BillingContext, current: Su
         error: describeError(error),
       });
     });
-    log("cancel.succeeded", { subscription: idSuffix(cancelled.id), providerStatus: cancelled.status, scheduled: cancelled.hasScheduledChanges });
+    log("cancel.succeeded", { subscription: idSuffix(cancelled.id), providerStatus: cancelled.status, scheduled: cancelled.hasScheduledChanges, cancelAtCycleEnd });
     return { ok: true, message: cancellationMessage(cancelled.status) };
   } catch (error) {
     if (error instanceof CancelFailure) {

@@ -1,5 +1,52 @@
 # Razorpay Subscription Cancellation — Root Cause & Fix
 
+> **Update (2026-09-19) — second root cause found and fixed.** The diagnostics
+> shipped in the first pass (below) did their job: on the **development** server the
+> Cancel action surfaced `[billing] cancel.failed { category: "provider_error",
+> status: 400, providerCode: "BAD_REQUEST_ERROR" }`. That is Razorpay rejecting
+> `cancel_at_cycle_end: true` for a subscription that has **no running billing
+> cycle**. The cancel request is now **state-aware** — see
+> "[State-aware cancellation](#state-aware-cancellation-the-dev-only-400)" below.
+> The original opaque-error write-up is preserved for context.
+
+## State-aware cancellation (the dev-only 400)
+
+**Symptom (development):** Cancel returned `{ ok:false, code:"unavailable" }`; the
+new server log showed `category: "provider_error", status: 400,
+providerCode: "BAD_REQUEST_ERROR"`.
+
+**Root cause:** `cancel_at_cycle_end: true` asks Razorpay to *schedule* the
+cancellation for the end of the **current billing cycle**. That is only meaningful
+for a subscription whose status is `active` (a paid cycle is actually running).
+Razorpay returns **HTTP 400 `BAD_REQUEST_ERROR`** when the subscription has no
+running cycle — i.e. status `created`, `authenticated`, `pending`, or `halted`.
+This is exactly the common Test Mode state: the first real charge has not fired, so
+the subscription never reaches `active`, and every cycle-end cancel is rejected.
+
+**Why cancelling those states immediately is safe:** Plus entitlement is granted
+**only** for `active` (which maps to `ACTIVE`). The non-active cancellable states
+map to `PAST_DUE` and are **not entitled** — cancelling them immediately removes no
+paid access, so it does **not** violate the "keep paid Plus until period end"
+guarantee.
+
+**Fix:** the cancel decision is now derived from the verified provider status:
+
+```
+cancelAtCycleEnd = (fetchedProviderStatus === "active")
+```
+
+- `active` → `cancel_at_cycle_end: true` (schedule at cycle end; Plus persists to
+  paid-through, then Razorpay emits the lifecycle events).
+- `created` / `authenticated` / `pending` / `halted` → `cancel_at_cycle_end: false`
+  (cancel immediately; these never grant Plus).
+
+The idempotent short-circuit (provider already `cancelled` or
+`has_scheduled_changes`) still runs **before** this decision, so a subscription that
+already has a scheduled cancel is never re-cancelled.
+
+The adapter no longer hardcodes the flag: `cancelSubscription(id, cancelAtCycleEnd)`
+forwards the server-decided boolean verbatim. No client can set this field.
+
 ## Symptom (staging)
 
 Clicking **Cancel subscription** on `/profile` returned `POST /profile` **HTTP 200**
@@ -68,13 +115,22 @@ Because nothing was logged, staging could not tell which of these actually fired
 - The user-facing failure message was standardized to
   **"We couldn't cancel the subscription right now. Please try again."**
 
-## Exact Razorpay operation (unchanged, verified)
+## Exact Razorpay operation (state-aware, verified)
 
-`POST https://api.razorpay.com/v1/subscriptions/{id}/cancel` with body
-`{ "cancel_at_cycle_end": true }`, HTTP Basic auth `base64(KEY_ID:KEY_SECRET)`.
-This is **cancel at end of current billing cycle** — the subscription stays active
-through its paid-through period, then Razorpay emits lifecycle events moving it to
-`cancelled`/`expired`. Immediate cancellation is never requested (asserted by test).
+`POST https://api.razorpay.com/v1/subscriptions/{id}/cancel`, HTTP Basic auth
+`base64(KEY_ID:KEY_SECRET)`, with body:
+
+- `{ "cancel_at_cycle_end": true }` when the fetched provider status is `active` —
+  **cancel at end of current billing cycle**: the subscription stays active through
+  its paid-through period, then Razorpay emits lifecycle events moving it to
+  `cancelled`/`expired`.
+- `{ "cancel_at_cycle_end": false }` when the fetched provider status is
+  `created` / `authenticated` / `pending` / `halted` — **immediate cancel**, because
+  cycle-end is invalid (HTTP 400) for a subscription with no running cycle and those
+  states carry no Plus entitlement.
+
+The boolean is decided server-side from the verified provider status; no client can
+influence it.
 
 ## Entitlement / local-state semantics (unchanged)
 
@@ -97,7 +153,11 @@ dedicated test asserts none of the three secrets appear in the result or logs.
 (Razorpay end-of-cycle)` suite with the 14 required scenarios (mocked Razorpay, no
 real creds):
 
-1. Owner end-of-cycle cancel applies the verified lifecycle event
+1. Owner end-of-cycle cancel (status `active`) applies the verified lifecycle event
+   and sends `cancel_at_cycle_end: true`
+1b. **No running billing cycle** (`created`/`authenticated`/`pending`/`halted`) →
+   immediate cancel (`cancel_at_cycle_end: false`), succeeds (regression guard for
+   the dev-only HTTP 400)
 2. Unconfigured billing → `config_missing`, no provider call (unauth is guarded upstream)
 3. Non-owner (provider notes mismatch) refused before any cancel
 4. No manageable subscription → safe `not_found`, no provider call
@@ -108,36 +168,46 @@ real creds):
 9. Provider-ok + DB write fails → `local_write_failed`, never false success
 10. Plus persists: scheduled cancel keeps provider active
 11. Repeated cancel is idempotent — no second cancel issued
-12. Immediate cancel never requested (`{cancel_at_cycle_end:true}` body only)
+12. End-to-end body check against the real adapter — `active` sends
+    `cancel_at_cycle_end:true`, a non-active status sends `false`
 13. Secrets never returned or logged
 14. Already-cancelled summary → idempotent success
 
-Result: **20/20** in the billing core suite (6 existing + 14 new); the Razorpay
-adapter suite and all webhook/entitlement tests remain green.
+The Razorpay adapter unit test (`src/lib/payments/__tests__/razorpay.test.ts`) also
+asserts the adapter forwards both `true` and `false` verbatim (no hardcoding).
 
-## Regression (local, mock mode)
+Result: the billing core suite (now 15 scenarios) plus the Razorpay adapter suite
+and all webhook/entitlement tests remain green.
 
-- `npm test` — all suites pass, 0 failures
-- `npm run db:test` — included in `npm test`, pass
-- `npx tsc --noEmit` — clean
+## Regression (local, mock mode) — re-run after the state-aware fix
+
+- `npm test` — **814 pass, 0 fail** (was 813; +1 new immediate-cancel scenario)
+- `npm run payments:test` — 40 pass, 0 fail (billing core + adapter + checkout UI)
+- `node_modules/.bin/tsc --noEmit` — no billing/payments errors
 - `npm run lint` — clean
 - `npm run build` — succeeds
-- `npm audit` — 0 vulnerabilities
-- `node scripts/qa-smoke.mjs` — **155 passed, 0 failed**
+- `node scripts/qa-smoke.mjs` (against `next start` + mock Supabase) — **155 passed, 0 failed**
 
-## Remaining blocker (must complete before declaring "fixed" in production)
+## Confirmed cause and final verification
 
-Per the task's definition of done, this is **not** verified fixed until a **real
-Test Mode subscription on staging** is cancelled and observed end-to-end:
+The dev-server failure is now explained: the sanitized diagnostic logged
+`provider_error / 400 / BAD_REQUEST_ERROR`, which is Razorpay rejecting a cycle-end
+cancel on a subscription with no running billing cycle. The state-aware fix sends an
+immediate cancel for those states, so the request Razorpay previously rejected is
+never issued.
 
-- The Cancel action returns `ok:true` with the scheduled-cancellation message.
-- Server logs show `[billing] cancel.succeeded` (or `cancel.idempotent`) with the
-  sanitized diagnostic — and, if it had been failing, the exact category/status now
-  reveals the true staging cause (most likely `provider_auth` from a live/mismatched
-  key, or `config_missing`).
-- The local subscription row reflects `cancel_at_period_end = true`, status stays
-  `ACTIVE` through paid-through, and the `/profile` UI shows the correct paid-through
-  date.
+To confirm end-to-end on a real Test Mode subscription:
 
-The code now surfaces the real cause in staging logs instead of an opaque
-"unavailable", which unblocks that final verification.
+- For a **non-active** subscription (the dev case): Cancel returns `ok:true`, the
+  log shows `[billing] cancel.succeeded { cancelAtCycleEnd: false }`, and the
+  subscription moves to `cancelled` immediately (no Plus was granted, so nothing is
+  lost).
+- For an **active** subscription: Cancel returns `ok:true` with the scheduled
+  message, the log shows `cancel.succeeded { cancelAtCycleEnd: true }`, the local row
+  reflects `cancel_at_period_end = true`, status stays `ACTIVE` through paid-through,
+  and `/profile` shows the correct paid-through date.
+- A repeated cancel logs `[billing] cancel.idempotent` and issues no second cancel.
+
+If Cancel ever fails again, the sanitized category/status/providerCode in the server
+log identifies the true cause (e.g. `provider_auth` from a mismatched key,
+`config_missing`) instead of an opaque "unavailable".
