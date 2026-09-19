@@ -91,8 +91,33 @@ export type CatalogVoid = { ok: true } | { ok: false; message?: string; fieldErr
 function fail(message: string): { ok: false; message: string } {
   return { ok: false, message };
 }
+
+/**
+ * Safe server-side diagnostic for a swallowed catalog write/read failure.
+ * Academic rows carry no secrets, so the DB SQLSTATE code + message are safe to
+ * log and are exactly what identifies the real cause (RLS denial `42501`,
+ * missing column `42703`, undefined table `42P01`, check/FK violation, etc.).
+ * The student/admin still sees only the friendly message.
+ */
+function logCatalogError(op: string, err: unknown): void {
+  const detail = err instanceof DataError
+    ? { code: err.code ?? null, message: err.message.slice(0, 300) }
+    : { error: (err instanceof Error ? `${err.name}: ${err.message}` : String(err)).slice(0, 300) };
+  console.error(`[academics] ${op}`, detail);
+}
 function fieldFail(fieldErrors: CatalogFieldErrors): { ok: false; fieldErrors: CatalogFieldErrors } {
   return { ok: false, fieldErrors };
+}
+
+/**
+ * Shared write-failure mapping: log the real (secret-free) cause, then return a
+ * friendly duplicate field message when it was a unique-constraint violation,
+ * otherwise the generic save-failed message.
+ */
+function saveError(op: string, err: unknown): { ok: false; message?: string; fieldErrors?: CatalogFieldErrors } {
+  logCatalogError(op, err);
+  const dup = uniqueMessage(err);
+  return dup ? fieldFail(dup) : fail(CATALOG_MESSAGES.saveFailed);
 }
 
 /** Map a unique-constraint DataError to a friendly field message, else null. */
@@ -118,7 +143,7 @@ export async function createSchemeForAdmin(db: DbClient, raw: unknown): Promise<
   try {
     return { ok: true, item: await createScheme(db, { name: parsed.data.name, year: parsed.data.year ?? null, isActive: parsed.data.isActive }) };
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("createSchemeForAdmin", err);
   }
 }
 
@@ -133,7 +158,7 @@ export async function updateSchemeForAdmin(db: DbClient, raw: unknown): Promise<
     });
     return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("updateSchemeForAdmin", err);
   }
 }
 
@@ -147,7 +172,7 @@ export async function createBranchForAdmin(db: DbClient, raw: unknown): Promise<
   try {
     return { ok: true, item: await createBranch(db, parsed.data) };
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("createBranchForAdmin", err);
   }
 }
 
@@ -162,7 +187,7 @@ export async function updateBranchForAdmin(db: DbClient, raw: unknown): Promise<
     });
     return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("updateBranchForAdmin", err);
   }
 }
 
@@ -178,7 +203,8 @@ export async function createSemesterForAdmin(db: DbClient, raw: unknown): Promis
   let branch: Branch | null;
   try {
     [scheme, branch] = await Promise.all([getScheme(db, parsed.data.schemeId), getBranch(db, parsed.data.branchId)]);
-  } catch {
+  } catch (err) {
+    logCatalogError("createSemesterForAdmin.parentLookup", err);
     return fail(CATALOG_MESSAGES.unavailable);
   }
   if (!scheme) return fieldFail({ schemeId: CATALOG_MESSAGES.badScheme });
@@ -187,7 +213,7 @@ export async function createSemesterForAdmin(db: DbClient, raw: unknown): Promis
   try {
     return { ok: true, item: await createSemester(db, parsed.data) };
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("createSemesterForAdmin", err);
   }
 }
 
@@ -198,7 +224,7 @@ export async function updateSemesterForAdmin(db: DbClient, raw: unknown): Promis
     const item = await updateSemester(db, parsed.data.id, { number: parsed.data.number, is_active: parsed.data.isActive });
     return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("updateSemesterForAdmin", err);
   }
 }
 
@@ -213,7 +239,8 @@ export async function createSubjectForAdmin(db: DbClient, raw: unknown): Promise
   let semester: Semester | null;
   try {
     semester = await getSemester(db, parsed.data.semesterId);
-  } catch {
+  } catch (err) {
+    logCatalogError("createSubjectForAdmin.parentLookup", err);
     return fail(CATALOG_MESSAGES.unavailable);
   }
   if (!semester || semester.scheme_id !== parsed.data.schemeId || semester.branch_id !== parsed.data.branchId) {
@@ -234,7 +261,7 @@ export async function createSubjectForAdmin(db: DbClient, raw: unknown): Promise
       }),
     };
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("createSubjectForAdmin", err);
   }
 }
 
@@ -250,7 +277,7 @@ export async function updateSubjectForAdmin(db: DbClient, raw: unknown): Promise
     });
     return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("updateSubjectForAdmin", err);
   }
 }
 
@@ -264,7 +291,8 @@ export async function createModuleForAdmin(db: DbClient, raw: unknown): Promise<
   let subject: Subject | null;
   try {
     subject = await getSubject(db, parsed.data.subjectId);
-  } catch {
+  } catch (err) {
+    logCatalogError("createModuleForAdmin.parentLookup", err);
     return fail(CATALOG_MESSAGES.unavailable);
   }
   if (!subject) return fieldFail({ subjectId: CATALOG_MESSAGES.badSubject });
@@ -272,7 +300,7 @@ export async function createModuleForAdmin(db: DbClient, raw: unknown): Promise<
   try {
     return { ok: true, item: await createModule(db, parsed.data) };
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("createModuleForAdmin", err);
   }
 }
 
@@ -283,7 +311,7 @@ export async function updateModuleForAdmin(db: DbClient, raw: unknown): Promise<
     const item = await updateModule(db, parsed.data.id, { name: parsed.data.name, number: parsed.data.number, is_active: parsed.data.isActive });
     return item ? { ok: true, item } : fail(CATALOG_MESSAGES.notFound);
   } catch (err) {
-    return uniqueMessage(err) ? fieldFail(uniqueMessage(err)!) : fail(CATALOG_MESSAGES.saveFailed);
+    return saveError("updateModuleForAdmin", err);
   }
 }
 
@@ -295,7 +323,8 @@ export async function reorderModulesForAdmin(db: DbClient, raw: unknown): Promis
   let current: Module[];
   try {
     current = await listModulesForAdmin(db, { subjectId: parsed.data.subjectId });
-  } catch {
+  } catch (err) {
+    logCatalogError("reorderModulesForAdmin.parentLookup", err);
     return fail(CATALOG_MESSAGES.unavailable);
   }
   const currentIds = new Set(current.map((m) => m.id));
@@ -337,7 +366,8 @@ export async function getEntityDependentsForAdmin(db: DbClient, raw: unknown): P
   try {
     const dependents = await listAcademicDependents(db, parsed.data.kind as AcademicEntityKind, parsed.data.id);
     return { ok: true, deletable: dependents.length === 0, dependents };
-  } catch {
+  } catch (err) {
+    logCatalogError("getEntityDependentsForAdmin.parentLookup", err);
     return fail(CATALOG_MESSAGES.unavailable);
   }
 }

@@ -58,6 +58,11 @@ async function withAdmin<T>(run: (db: Awaited<ReturnType<typeof createClient>>) 
     return await run(db);
   } catch (e) {
     if (e instanceof AdminAccessDeniedError) return { ok: false, message: DENIED };
+    // Academic rows carry no secrets; log the real cause (auth/session/DB) so a
+    // swallowed failure is diagnosable from the server logs. UI stays generic.
+    console.error("[academics] action_failed", {
+      error: (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).slice(0, 300),
+    });
     return { ok: false, message: CATALOG_MESSAGES.saveFailed };
   }
 }
