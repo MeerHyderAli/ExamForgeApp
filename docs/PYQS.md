@@ -1,0 +1,288 @@
+# PYQ Collections and Discovery (Phases 33–34)
+
+The Previous Year Question Paper (PYQ) feature is a dedicated domain. It remains separate from the Notes/Resources `document_sources` hierarchy and uses the existing canonical academic catalog only for optional classification.
+
+## Architecture
+
+Existing Notes/Resources keep their original structure:
+
+```text
+Scheme → Branch → Semester → Subject → Module → Resources/Notes
+```
+
+PYQs use this primary hierarchy:
+
+```text
+Branch → Exam Year → Exam Session → PYQ Collection → Individual Question Papers
+```
+
+Optional metadata may point to canonical `schemes`, `semesters`, and `subjects`, but uploaders should leave those fields `NULL` unless the match is confident. Phase 34 did not introduce a second academic catalog, did not move PYQs into `document_sources`, and did not make PYQs premium.
+
+## Migration order
+
+Apply migrations in order:
+
+1. Existing migrations through `20260918000003_academic_catalog_delete.sql`.
+2. `20260919000001_pyq_domain.sql` — PYQ tables, RLS, student-safe views, storage-key resolver, delete helpers.
+3. `20260920000001_pyq_discovery_counts.sql` — additive Phase 34 counts RPC for the student library.
+
+## Database model
+
+### `pyq_collections`
+
+- `branch_id` references canonical `branches`.
+- `exam_year` is constrained to `2000..2100`.
+- `exam_session` is controlled: `jan`, `jun`, `jul`, `dec`, `other`.
+- `publication_status`: `draft`, `published`, `archived`.
+- Unique identity: `(branch_id, exam_year, exam_session)`.
+
+### `pyq_files`
+
+- Each file belongs to one collection.
+- Stores private R2 metadata: `storage_provider`, `storage_key`, `mime_type`, `file_size`, `checksum`.
+- Optional classification: `scheme_id`, `semester_id`, `subject_id`.
+- Optional discovery metadata: `subject_code`, `source_name`, `description`.
+
+Important constraints and indexes:
+
+- `storage_key` must match the server-generated pattern `pyqs/{branchId}/{collectionId}/{uuid}.pdf`.
+- `mime_type` is constrained to `application/pdf`.
+- SHA-256 checksums must be 64 lowercase hex characters.
+- Duplicate protection:
+  - global unique `storage_key`;
+  - unique `(collection_id, checksum)`;
+  - unique `(collection_id, lower(original_filename))`.
+
+## RLS and student-safe access
+
+Base PYQ tables are admin-only under RLS. Students do not read raw `pyq_files`, so private `storage_key` and `checksum` never leave the server/browser boundary.
+
+Student-facing access uses:
+
+- `student_pyq_collections` security-definer view;
+- `student_pyq_files` security-definer view;
+- `get_student_pyq_file_key(uuid)` security-definer RPC;
+- `get_student_pyq_filter_counts(...)` security-definer RPC.
+
+The views/RPCs replicate the student row filters:
+
+- authenticated user required;
+- collection must be `published`;
+- file must be `published`;
+- branch must be active;
+- optional scheme/semester/subject classification must still point to active catalog rows.
+
+PYQs are CORE/free. Student visibility is all active published branch PYQs, not only the student's onboarded branch.
+
+## Student discovery (`/pyqs`)
+
+Phase 34 expands `/pyqs` into a library surface while preserving the Phase 33 route and security model.
+
+Server-side filters:
+
+- Branch;
+- Exam Year;
+- Exam Session;
+- Collection;
+- optional Scheme;
+- optional Semester;
+- optional Subject;
+- optional Subject code.
+
+URL state is stable and shareable, for example:
+
+```text
+/pyqs?branch=<branch-id>&year=2025&session=jan
+/pyqs?branch=<branch-id>&year=2025&session=jan&scheme=<scheme-id>&semester=<semester-id>&subject=<subject-id>
+/pyqs?branch=<branch-id>&paper=<file-id>
+```
+
+`January`, `June`, `July`, `December`, and `Other` query values are normalized to the stored simple session codes. Malformed UUIDs, out-of-range years, invalid sessions, cross-branch semesters/subjects, and unpublished collection deep links fail safely.
+
+### Counts and facets
+
+`get_student_pyq_filter_counts(...)` returns publication-aware counts for:
+
+- branches;
+- years;
+- sessions;
+- schemes;
+- semesters;
+- subjects.
+
+Counts are fetched through one RPC rather than per-option queries. Academic facets omit unclassified files; branch/year/session facets still count published unclassified papers so those papers remain discoverable when optional academic filters are clear.
+
+### Empty states
+
+The student UI differentiates:
+
+- no published PYQs for a branch;
+- no papers for a selected exam year;
+- no papers for a selected exam session;
+- no papers after optional academic filters, with copy explaining that unclassified papers may exist under the same branch/year/session.
+
+### Selected-paper context and related papers
+
+`paper=<file-id>` selects a published file only if it is visible through the student view and matches the current filters. Related navigation is bounded and published-only, prioritizing:
+
+1. same subject;
+2. same semester + branch;
+3. same branch + session + nearby years.
+
+The related list is limited by `PYQ_RELATED_LIMIT` and never exposes storage keys.
+
+### Pagination and performance bounds
+
+- File results are paginated at 24 per page.
+- Collection preview is bounded.
+- Student discovery uses server-side filtering, not a full-library client payload.
+- Contextual Student Corner / Exam Prep PYQ links use one counts RPC to decide whether subject, semester, branch, or plain `/pyqs` is the safest target.
+
+## Admin workflow (`/admin/pyqs`)
+
+Admins can:
+
+- create Branch/Year/Session collections;
+- preview ZIP imports;
+- preview multi-PDF imports;
+- import valid PDFs as draft `pyq_files`;
+- optionally classify files using active canonical Scheme → Semester → Subject;
+- publish/archive/restore collections;
+- publish/archive/restore individual files;
+- permanently delete files with R2 cleanup reporting;
+- permanently delete collections only when no files depend on them.
+
+Phase 34 adds quality visibility without blocking valid unclassified uploads:
+
+- draft/published/archived collection counts;
+- zero-file collection indicators;
+- unclassified-file indicators;
+- duplicate visible filename indicators within the selected collection;
+- visible storage-key collision indicators;
+- suspicious metadata indicators, including unusual subject-code/checksum/storage-key shape.
+
+Absent optional classification is a warning/visibility signal, not a publication blocker.
+
+## Upload workflow
+
+Both upload modes create the same `pyq_files` rows.
+
+### ZIP upload
+
+```text
+Admin uploads ZIP
+→ ZIP parsed in memory
+→ entries inspected
+→ security limits enforced
+→ valid PDFs extracted
+→ PDF magic bytes validated
+→ duplicate probes run
+→ individual PDFs stored in private R2
+→ pyq_files rows inserted as draft
+→ storage cleanup attempted on DB insertion failure
+```
+
+The original ZIP is never stored-and-served to students.
+
+### Multiple PDF upload
+
+```text
+Admin selects PDFs
+→ each file validated independently
+→ duplicate names/checksums detected
+→ preview statuses returned
+→ valid PDFs imported as draft
+```
+
+Invalid, duplicate, or unsupported files are not silently published.
+
+## ZIP security
+
+The ZIP parser rejects or flags:
+
+- path traversal (`..` segments), including JSZip `unsafeOriginalName` values;
+- absolute paths;
+- Windows drive paths;
+- excessive nesting depth;
+- nested archives (`zip`, `rar`, `7z`, `tar`, `gz`, etc.);
+- excessive file count;
+- excessive compressed/extracted ratio;
+- excessive extracted total size;
+- malformed/corrupted ZIPs;
+- duplicate names inside the archive;
+- unsupported file types;
+- executable/script/HTML/SVG files;
+- `.pdf` files whose bytes do not start with `%PDF-`.
+
+No uploaded filename is used as an R2 path. Storage keys are server-generated only:
+
+```text
+pyqs/{branchId}/{collectionId}/{uuid}.pdf
+```
+
+## Upload limits
+
+Current server-side limits are defined in `src/features/pyqs/schemas.ts`:
+
+- maximum ZIP upload size: 20 MB;
+- maximum extracted total size: 60 MB;
+- maximum file count: 60;
+- maximum individual PDF size: 20 MB;
+- maximum compression ratio: 20:1;
+- maximum ZIP path nesting depth: 3 path segments.
+
+If an archive exceeds a hard limit, it is rejected safely before import. No student publication occurs during import; imported files remain draft until an admin publishes them.
+
+## R2 storage and signed URLs
+
+PYQ PDFs use the existing private Cloudflare R2 abstraction (`getDocumentStorage()`). The bucket remains private.
+
+Student flow:
+
+```text
+onboarded student action
+→ published PYQ checked through student view
+→ storage key resolved through get_student_pyq_file_key()
+→ short-lived signed URL generated server-side
+→ URL returned for preview/download
+```
+
+The browser never receives a raw storage key or permanent public URL.
+
+## Optional academic classification
+
+Classification is optional and never required during upload.
+
+When set, the database trigger enforces:
+
+- `semester_id` and `subject_id` cannot be set without `scheme_id`;
+- `subject_id` cannot be set without `semester_id`;
+- selected scheme must be active;
+- selected semester must belong to the collection branch and selected scheme;
+- selected subject must belong to the selected semester, selected scheme, and collection branch;
+- archived catalog rows cannot be used for new/updated classification.
+
+If classification is not known confidently, leave it null. `subject_code` may be stored as lightweight discovery metadata without asserting canonical subject identity.
+
+## Integrations
+
+- Student Corner links to `/pyqs` with subject/semester context only when publication-aware counts show contextual PYQs exist; otherwise it falls back safely to branch or `/pyqs`.
+- Exam Prep uses the same safe contextual-link resolver.
+- No `/study` route was added.
+- Existing `/student-corner`, `/exam-prep`, `/pyqs`, and `/admin/pyqs` routes remain unchanged.
+
+## Deletion rules
+
+Archive is the default retirement path.
+
+Permanent delete rules:
+
+- Collections can be deleted only when `pyq_entity_dependents('collection', id)` returns no files.
+- Files can be deleted through `delete_pyq_file(uuid)`, which returns the private storage key for server-side cleanup.
+- If R2 cleanup fails after DB deletion, the action reports `storageCleanup: "failed"`; it does not falsely report a fully clean deletion.
+
+## Future AI extension point
+
+The schema keeps file-level rows with stable IDs, checksums, optional catalog classification, source metadata, and publication lifecycle. Future phases can add separate extraction/OCR/question-frequency tables referencing `pyq_files` without changing the PYQ upload hierarchy.
+
+Phases 33–34 do **not** perform AI extraction, OCR, scraping, RAG, answer generation, or VTU data inference.

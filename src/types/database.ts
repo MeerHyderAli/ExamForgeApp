@@ -535,12 +535,48 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
-          { foreignKeyName: "support_requests_user_id_fkey"; columns: ["user_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"]; },
-          { foreignKeyName: "support_requests_scheme_id_fkey"; columns: ["scheme_id"]; isOneToOne: false; referencedRelation: "schemes"; referencedColumns: ["id"]; },
-          { foreignKeyName: "support_requests_branch_id_fkey"; columns: ["branch_id"]; isOneToOne: false; referencedRelation: "branches"; referencedColumns: ["id"]; },
-          { foreignKeyName: "support_requests_semester_id_fkey"; columns: ["semester_id"]; isOneToOne: false; referencedRelation: "semesters"; referencedColumns: ["id"]; },
-          { foreignKeyName: "support_requests_subject_id_fkey"; columns: ["subject_id"]; isOneToOne: false; referencedRelation: "subjects"; referencedColumns: ["id"]; },
-          { foreignKeyName: "support_requests_module_id_fkey"; columns: ["module_id"]; isOneToOne: false; referencedRelation: "modules"; referencedColumns: ["id"]; },
+          {
+            foreignKeyName: "support_requests_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "support_requests_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "schemes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "support_requests_branch_id_fkey";
+            columns: ["branch_id"];
+            isOneToOne: false;
+            referencedRelation: "branches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "support_requests_semester_id_fkey";
+            columns: ["semester_id"];
+            isOneToOne: false;
+            referencedRelation: "semesters";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "support_requests_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "support_requests_module_id_fkey";
+            columns: ["module_id"];
+            isOneToOne: false;
+            referencedRelation: "modules";
+            referencedColumns: ["id"];
+          },
         ];
       };
       subscriptions: {
@@ -619,48 +655,116 @@ export type Database = {
       };
       billing_checkout_sessions: {
         Row: {
-          id: string; user_id: string; billing_interval: string; provider: string;
-          provider_plan_id: string | null; provider_subscription_id: string | null; state: string;
-          expires_at: string; created_at: string; updated_at: string;
+          id: string;
+          user_id: string;
+          billing_interval: string;
+          provider: string;
+          provider_plan_id: string | null;
+          provider_subscription_id: string | null;
+          state: string;
+          expires_at: string;
+          created_at: string;
+          updated_at: string;
         };
         Insert: {
-          id?: string; user_id: string; billing_interval: string; provider?: string;
-          provider_plan_id?: string | null; provider_subscription_id?: string | null; state?: string;
-          expires_at?: string; created_at?: string; updated_at?: string;
+          id?: string;
+          user_id: string;
+          billing_interval: string;
+          provider?: string;
+          provider_plan_id?: string | null;
+          provider_subscription_id?: string | null;
+          state?: string;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
         };
         Update: {
-          id?: string; user_id?: string; billing_interval?: string; provider?: string;
-          provider_plan_id?: string | null; provider_subscription_id?: string | null; state?: string;
-          expires_at?: string; created_at?: string; updated_at?: string;
+          id?: string;
+          user_id?: string;
+          billing_interval?: string;
+          provider?: string;
+          provider_plan_id?: string | null;
+          provider_subscription_id?: string | null;
+          state?: string;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
         };
         Relationships: [
-          { foreignKeyName: "billing_checkout_sessions_user_id_fkey"; columns: ["user_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"]; },
+          {
+            foreignKeyName: "billing_checkout_sessions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
         ];
       };
       billing_webhook_events: {
         Row: {
-          id: string; provider: string; provider_event_id: string; event_type: string;
-          provider_subscription_id: string | null; subscription_id: string | null; occurred_at: string | null;
-          payload_fingerprint: string; outcome: string; outcome_reason: string | null; received_at: string; processed_at: string | null;
+          id: string;
+          provider: string;
+          provider_event_id: string;
+          event_type: string;
+          provider_subscription_id: string | null;
+          subscription_id: string | null;
+          occurred_at: string | null;
+          payload_fingerprint: string;
+          outcome: string;
+          outcome_reason: string | null;
+          received_at: string;
+          processed_at: string | null;
         };
         Insert: {
-          id?: string; provider: string; provider_event_id: string; event_type: string;
-          provider_subscription_id?: string | null; subscription_id?: string | null; occurred_at?: string | null;
-          payload_fingerprint: string; outcome: string; outcome_reason?: string | null; received_at?: string; processed_at?: string | null;
+          id?: string;
+          provider: string;
+          provider_event_id: string;
+          event_type: string;
+          provider_subscription_id?: string | null;
+          subscription_id?: string | null;
+          occurred_at?: string | null;
+          payload_fingerprint: string;
+          outcome: string;
+          outcome_reason?: string | null;
+          received_at?: string;
+          processed_at?: string | null;
         };
         Update: {
-          id?: string; provider?: string; provider_event_id?: string; event_type?: string;
-          provider_subscription_id?: string | null; subscription_id?: string | null; occurred_at?: string | null;
-          payload_fingerprint?: string; outcome?: string; outcome_reason?: string | null; received_at?: string; processed_at?: string | null;
+          id?: string;
+          provider?: string;
+          provider_event_id?: string;
+          event_type?: string;
+          provider_subscription_id?: string | null;
+          subscription_id?: string | null;
+          occurred_at?: string | null;
+          payload_fingerprint?: string;
+          outcome?: string;
+          outcome_reason?: string | null;
+          received_at?: string;
+          processed_at?: string | null;
         };
         Relationships: [
-          { foreignKeyName: "billing_webhook_events_subscription_id_fkey"; columns: ["subscription_id"]; isOneToOne: false; referencedRelation: "subscriptions"; referencedColumns: ["id"]; },
+          {
+            foreignKeyName: "billing_webhook_events_subscription_id_fkey";
+            columns: ["subscription_id"];
+            isOneToOne: false;
+            referencedRelation: "subscriptions";
+            referencedColumns: ["id"];
+          },
         ];
       };
       billing_mutation_token_config: {
-        Row: { singleton: boolean; token_value: string; configured_at: string; };
-        Insert: { singleton?: boolean; token_value: string; configured_at?: string; };
-        Update: { singleton?: boolean; token_value?: string; configured_at?: string; };
+        Row: { singleton: boolean; token_value: string; configured_at: string };
+        Insert: {
+          singleton?: boolean;
+          token_value: string;
+          configured_at?: string;
+        };
+        Update: {
+          singleton?: boolean;
+          token_value?: string;
+          configured_at?: string;
+        };
         Relationships: [];
       };
       generated_answers: {
@@ -1211,6 +1315,162 @@ export type Database = {
           },
         ];
       };
+      pyq_collections: {
+        Row: {
+          id: string;
+          branch_id: string;
+          exam_year: number;
+          exam_session: string;
+          title: string;
+          description: string | null;
+          publication_status: string;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          branch_id: string;
+          exam_year: number;
+          exam_session: string;
+          title: string;
+          description?: string | null;
+          publication_status?: string;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          branch_id?: string;
+          exam_year?: number;
+          exam_session?: string;
+          title?: string;
+          description?: string | null;
+          publication_status?: string;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pyq_collections_branch_id_fkey";
+            columns: ["branch_id"];
+            isOneToOne: false;
+            referencedRelation: "branches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pyq_collections_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pyq_files: {
+        Row: {
+          id: string;
+          collection_id: string;
+          original_filename: string;
+          title: string | null;
+          storage_provider: string;
+          storage_key: string;
+          mime_type: string;
+          file_size: number;
+          checksum: string;
+          publication_status: string;
+          scheme_id: string | null;
+          semester_id: string | null;
+          subject_id: string | null;
+          subject_code: string | null;
+          source_name: string | null;
+          description: string | null;
+          uploaded_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          collection_id: string;
+          original_filename: string;
+          title?: string | null;
+          storage_provider?: string;
+          storage_key: string;
+          mime_type?: string;
+          file_size: number;
+          checksum: string;
+          publication_status?: string;
+          scheme_id?: string | null;
+          semester_id?: string | null;
+          subject_id?: string | null;
+          subject_code?: string | null;
+          source_name?: string | null;
+          description?: string | null;
+          uploaded_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          collection_id?: string;
+          original_filename?: string;
+          title?: string | null;
+          storage_provider?: string;
+          storage_key?: string;
+          mime_type?: string;
+          file_size?: number;
+          checksum?: string;
+          publication_status?: string;
+          scheme_id?: string | null;
+          semester_id?: string | null;
+          subject_id?: string | null;
+          subject_code?: string | null;
+          source_name?: string | null;
+          description?: string | null;
+          uploaded_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pyq_files_collection_id_fkey";
+            columns: ["collection_id"];
+            isOneToOne: false;
+            referencedRelation: "pyq_collections";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pyq_files_scheme_id_fkey";
+            columns: ["scheme_id"];
+            isOneToOne: false;
+            referencedRelation: "schemes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pyq_files_semester_id_fkey";
+            columns: ["semester_id"];
+            isOneToOne: false;
+            referencedRelation: "semesters";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pyq_files_subject_id_fkey";
+            columns: ["subject_id"];
+            isOneToOne: false;
+            referencedRelation: "subjects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pyq_files_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       /** Phase 26 — safe projection of the caller's subscription lifecycle. */
@@ -1231,38 +1491,95 @@ export type Database = {
       /** Phase 27 — database-role-gated subscription diagnostics; no mutation path. */
       admin_billing_subscriptions: {
         Row: {
-          id: string; user_id: string; user_name: string | null; user_email: string | null;
-          plan: string; billing_interval: string | null; provider: string; provider_subscription_id: string;
-          provider_plan_id: string | null; status: string; provider_status: string | null;
-          starts_at: string; ends_at: string; cancel_at_period_end: boolean; cancelled_at: string | null;
-          checkout_verified_at: string | null; last_provider_event_id: string | null; last_provider_event_at: string | null;
-          created_at: string; updated_at: string;
+          id: string;
+          user_id: string;
+          user_name: string | null;
+          user_email: string | null;
+          plan: string;
+          billing_interval: string | null;
+          provider: string;
+          provider_subscription_id: string;
+          provider_plan_id: string | null;
+          status: string;
+          provider_status: string | null;
+          starts_at: string;
+          ends_at: string;
+          cancel_at_period_end: boolean;
+          cancelled_at: string | null;
+          checkout_verified_at: string | null;
+          last_provider_event_id: string | null;
+          last_provider_event_at: string | null;
+          created_at: string;
+          updated_at: string;
         };
         Relationships: [];
       };
       /** Phase 25 — safe projection for the request owner; no internal notes. */
       student_support_requests: {
         Row: {
-          id: string; request_type: string; title: string; description: string; status: string; priority: string;
-          student_visible_response: string | null; bug_expected_behavior: string | null; bug_reproduction_details: string | null;
-          feature_why_useful: string | null; resource_type: string | null; requested_session: string | null; requested_year: number | null;
-          resolved_at: string | null; closed_at: string | null; created_at: string; updated_at: string;
-          scheme_name: string | null; branch_name: string | null; semester_number: number | null;
-          subject_name: string | null; subject_code: string | null; module_name: string | null; module_number: number | null;
+          id: string;
+          request_type: string;
+          title: string;
+          description: string;
+          status: string;
+          priority: string;
+          student_visible_response: string | null;
+          bug_expected_behavior: string | null;
+          bug_reproduction_details: string | null;
+          feature_why_useful: string | null;
+          resource_type: string | null;
+          requested_session: string | null;
+          requested_year: number | null;
+          resolved_at: string | null;
+          closed_at: string | null;
+          created_at: string;
+          updated_at: string;
+          scheme_name: string | null;
+          branch_name: string | null;
+          semester_number: number | null;
+          subject_name: string | null;
+          subject_code: string | null;
+          module_name: string | null;
+          module_number: number | null;
         };
         Relationships: [];
       };
       /** Phase 25 — admin-only projection, including internal working notes. */
       admin_support_requests: {
         Row: {
-          id: string; user_id: string; request_type: string; title: string; description: string; status: string; priority: string;
-          student_visible_response: string | null; internal_note: string | null; bug_expected_behavior: string | null;
-          bug_reproduction_details: string | null; feature_why_useful: string | null; resource_type: string | null;
-          scheme_id: string | null; branch_id: string | null; semester_id: string | null; subject_id: string | null; module_id: string | null;
-          requested_session: string | null; requested_year: number | null; resolved_at: string | null; closed_at: string | null;
-          created_at: string; updated_at: string; requester_name: string | null; requester_email: string | null;
-          scheme_name: string | null; branch_name: string | null; semester_number: number | null;
-          subject_name: string | null; subject_code: string | null; module_name: string | null; module_number: number | null;
+          id: string;
+          user_id: string;
+          request_type: string;
+          title: string;
+          description: string;
+          status: string;
+          priority: string;
+          student_visible_response: string | null;
+          internal_note: string | null;
+          bug_expected_behavior: string | null;
+          bug_reproduction_details: string | null;
+          feature_why_useful: string | null;
+          resource_type: string | null;
+          scheme_id: string | null;
+          branch_id: string | null;
+          semester_id: string | null;
+          subject_id: string | null;
+          module_id: string | null;
+          requested_session: string | null;
+          requested_year: number | null;
+          resolved_at: string | null;
+          closed_at: string | null;
+          created_at: string;
+          updated_at: string;
+          requester_name: string | null;
+          requester_email: string | null;
+          scheme_name: string | null;
+          branch_name: string | null;
+          semester_number: number | null;
+          subject_name: string | null;
+          subject_code: string | null;
+          module_name: string | null;
+          module_number: number | null;
         };
         Relationships: [];
       };
@@ -1304,6 +1621,53 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+
+      /** Phase 33 — student-safe PYQ collections; all active branches are browseable. */
+      student_pyq_collections: {
+        Row: {
+          id: string;
+          branch_id: string;
+          branch_code: string;
+          branch_name: string;
+          exam_year: number;
+          exam_session: string;
+          title: string;
+          description: string | null;
+          created_at: string;
+          updated_at: string;
+          file_count: number;
+        };
+        Relationships: [];
+      };
+      /** Phase 33 — student-safe PYQ files; no private storage keys or checksums. */
+      student_pyq_files: {
+        Row: {
+          id: string;
+          collection_id: string;
+          branch_id: string;
+          branch_code: string;
+          branch_name: string;
+          exam_year: number;
+          exam_session: string;
+          collection_title: string;
+          original_filename: string;
+          title: string | null;
+          mime_type: string;
+          file_size: number;
+          scheme_id: string | null;
+          scheme_name: string | null;
+          semester_id: string | null;
+          semester_number: number | null;
+          subject_id: string | null;
+          subject_name: string | null;
+          subject_code: string | null;
+          source_name: string | null;
+          description: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Relationships: [];
       };
       /** Phase 11C — student-safe, self-authorizing projection of important_questions. */
       student_important_questions: {
@@ -1354,7 +1718,12 @@ export type Database = {
       };
       billing_claim_checkout: {
         Args: { p_billing_interval: string };
-        Returns: { checkout_session_id: string; checkout_state: string; provider_subscription_id: string | null; subscription_status: string | null }[];
+        Returns: {
+          checkout_session_id: string;
+          checkout_state: string;
+          provider_subscription_id: string | null;
+          subscription_status: string | null;
+        }[];
       };
       billing_abandon_unprepared_checkout: {
         Args: { p_checkout_session_id: string };
@@ -1365,35 +1734,95 @@ export type Database = {
         Returns: boolean;
       };
       billing_attach_checkout_subscription: {
-        Args: { p_checkout_session_id: string; p_provider_subscription_id: string; p_provider_plan_id: string };
-        Returns: { provider_subscription_id: string; subscription_status: string }[];
+        Args: {
+          p_checkout_session_id: string;
+          p_provider_subscription_id: string;
+          p_provider_plan_id: string;
+        };
+        Returns: {
+          provider_subscription_id: string;
+          subscription_status: string;
+        }[];
       };
       billing_get_checkout_subscription: {
         Args: { p_checkout_session_id: string };
-        Returns: { provider_subscription_id: string; provider_plan_id: string; billing_interval: string; subscription_status: string }[];
+        Returns: {
+          provider_subscription_id: string;
+          provider_plan_id: string;
+          billing_interval: string;
+          subscription_status: string;
+        }[];
       };
       billing_get_manageable_subscription: {
         Args: Record<PropertyKey, never>;
-        Returns: { provider_subscription_id: string; provider_plan_id: string; billing_interval: string; subscription_status: string }[];
+        Returns: {
+          provider_subscription_id: string;
+          provider_plan_id: string;
+          billing_interval: string;
+          subscription_status: string;
+        }[];
       };
       billing_mutation_token_is_configured: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
       billing_apply_razorpay_event: {
-        Args: { p_provider_event_id: string; p_raw_body: string; p_mutation_token: string };
+        Args: {
+          p_provider_event_id: string;
+          p_raw_body: string;
+          p_mutation_token: string;
+        };
         Returns: string;
       };
       get_student_document_key: {
         Args: { doc_id: string };
         Returns: string | null;
       };
+
+      get_student_pyq_file_key: {
+        Args: { p_file_id: string };
+        Returns: string | null;
+      };
+      get_student_pyq_filter_counts: {
+        Args: {
+          p_branch_id?: string | null;
+          p_exam_year?: number | null;
+          p_exam_session?: string | null;
+          p_scheme_id?: string | null;
+          p_semester_id?: string | null;
+          p_subject_id?: string | null;
+          p_subject_code?: string | null;
+        };
+        Returns: { facet: string; value: string; label: string; count: number }[];
+      };
+      pyq_entity_dependents: {
+        Args: { p_kind: string; p_id: string };
+        Returns: { dependent: string; count: number }[];
+      };
+      delete_pyq_collection: {
+        Args: { p_collection_id: string };
+        Returns: undefined;
+      };
+      delete_pyq_file: {
+        Args: { p_file_id: string };
+        Returns: { storage_key: string; original_filename: string }[];
+      };
       create_academic_result: {
-        Args: { p_scheme_id: string; p_semester_number: number; p_subjects: Json };
+        Args: {
+          p_scheme_id: string;
+          p_semester_number: number;
+          p_subjects: Json;
+        };
         Returns: Database["public"]["Tables"]["academic_results"]["Row"];
       };
       update_academic_result: {
-        Args: { p_result_id: string; p_expected_version: number; p_scheme_id: string; p_semester_number: number; p_subjects: Json };
+        Args: {
+          p_result_id: string;
+          p_expected_version: number;
+          p_scheme_id: string;
+          p_semester_number: number;
+          p_subjects: Json;
+        };
         Returns: Database["public"]["Tables"]["academic_results"]["Row"] | null;
       };
       reorder_subject_modules: {

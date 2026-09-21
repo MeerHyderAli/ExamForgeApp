@@ -2055,3 +2055,114 @@ quiz/results suites):
   magnitude explicitly marked NOT TESTED.
 - Gates re-run after the student-corner change: qa-smoke 155/0, student-corner
   suite 0-fail, typecheck/lint clean, build OK.
+
+---
+
+## Phase 33 — PYQ Collections, ZIP Upload & Student PYQ Library (IMPLEMENTED)
+
+### Scope decisions
+- Dedicated PYQ domain, separate from Notes/Resources `document_sources`.
+- Student branch visibility: all active branch PYQs are browseable when published; branch is a server-validated filter.
+- Exam sessions: simple controlled months (`jan`, `jun`, `jul`, `dec`, `other`).
+- Entitlement: Phase 33 PYQs are CORE/free only; no second entitlement system and no Razorpay/monetization changes.
+
+### Database
+- Additive migration: `supabase/migrations/20260919000001_pyq_domain.sql`.
+- New tables: `pyq_collections`, `pyq_files`.
+- Student-safe views: `student_pyq_collections`, `student_pyq_files`.
+- Server-side resolver: `get_student_pyq_file_key(uuid)`.
+- Delete helpers: `pyq_entity_dependents(text, uuid)`, `delete_pyq_collection(uuid)`, `delete_pyq_file(uuid)`.
+- Optional classification is enforced against the existing active canonical catalog via `validate_pyq_file_classification()`.
+
+### App/UI
+- Admin route: `/admin/pyqs`.
+  - Create Branch/Year/Session collection.
+  - ZIP preview/import and multi-PDF preview/import.
+  - Imported PDFs are drafts until published.
+  - Optional Scheme → Semester → Subject classification.
+  - Publish/archive/restore collection and files.
+  - Dependency-aware delete with storage cleanup reporting for files.
+- Student route: `/pyqs`.
+  - Server-side filters: branch, year, session, collection, semester, subject, subject code.
+  - Paginated files (24/page).
+  - Preview/download uses short-lived signed URLs through the student resolver.
+- Student Corner and Exam Prep link to `/pyqs` with canonical context where available.
+- Admin nav includes PYQs; student nav includes PYQs as a desktop/secondary item.
+
+### ZIP/import security
+- Runtime dependency: `jszip` moved to production dependencies.
+- Limits documented in `docs/PYQS.md`: 20 MB ZIP, 60 MB extracted, 60 files, 20 MB/PDF, 20:1 compression ratio, nesting depth 3.
+- Validates JSZip `unsafeOriginalName` to catch sanitized traversal.
+- Rejects traversal, absolute/Windows paths, nested archives, duplicate ZIP names, high file count, high extracted size/ratio, invalid ZIP, executable/script/HTML/SVG, fake PDF bytes.
+- Storage keys are server-generated as `pyqs/{branchId}/{collectionId}/{uuid}.pdf`; uploaded names never become paths.
+
+### Tests/gates run during implementation
+- `npm test`: PASS — DB harness 154/0 plus node test summaries 830/0 (984 total checks, 0 failed/cancelled/skipped/todo).
+- `npm run db:test`: 154 passed / 0 failed (includes 29 PYQ-specific DB/RLS checks plus PYQ existence check).
+- `npm run pyqs:test`: 14 passed / 0 failed (ZIP/multi-PDF/storage-key security checks).
+- `npm run pyqs-ui:test`: 2 passed / 0 failed (admin/student PYQ component rendering smoke tests).
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed; `/admin/pyqs` and `/pyqs` included as dynamic routes.
+- `npm audit`: 0 vulnerabilities.
+- `node scripts/qa-smoke.mjs`: 155 passed / 0 failed after running `next start` with mock Supabase env.
+
+### Docs
+- Added `docs/PYQS.md`.
+- Updated `docs/QA.md` with Phase 33 PYQ QA addendum.
+- `docs/ROADMAP.md` was not present in this checkout; no roadmap file was updated.
+
+### Manual testing
+- Browser/admin upload/manual accessibility testing: NOT TESTED in this sandbox yet.
+
+---
+
+## Phase 34 — PYQ Discovery, Quality & Student Experience (IMPLEMENTED, automated gates passed)
+
+### Scope preserved
+- Built on Phase 33 without replacing the PYQ domain: `/pyqs`, `/admin/pyqs`, `pyq_collections`, `pyq_files`, student-safe views, private R2 signed URLs, canonical academic catalog links, archive-first lifecycle, and CORE/free PYQs remain intact.
+- No `/study` route, no PYQ premium gating, no public R2 objects, no OCR/AI/RAG/extraction, no second academic hierarchy, and no migration of PYQs into `document_sources`.
+
+### Database
+- Added additive migration `supabase/migrations/20260920000001_pyq_discovery_counts.sql`.
+- New RPC: `get_student_pyq_filter_counts(...)`.
+  - Authenticated-only execute grant.
+  - Security-definer implementation repeats student-safe publication/active-row filters.
+  - Returns publication-aware branch/year/session/scheme/semester/subject counts.
+  - Counts unclassified published papers under branch/year/session while academic facets only include classified rows.
+- `supabase/tests/run.mjs` now includes Phase 34 DB/RLS checks for counts RPC existence/auth, published-only counting, unclassified discoverability, subject-code filtering, unclassified publication, and duplicate storage-key protection.
+
+### Student `/pyqs`
+- Query schema accepts stable URL params: `branch`, `year`, `session`, `scheme`, `semester`, `subject`, `code`, `collection`, `paper`, `page`.
+- Session aliases normalize `January`/`June`/`July`/`December`/`Other` to `jan`/`jun`/`jul`/`dec`/`other`.
+- Loader validates malformed UUIDs, year/session bounds, branch activity, scheme activity, active semester↔branch/scheme, active subject↔branch/scheme/semester, and published collection deep links through the student-safe collection view.
+- Added count facets, scheme options, active semester/subject options, selected-paper detail context, bounded related-paper lookup, `pyqHref(...)`, and `resolveContextualPyqHref(...)`.
+- Empty states now distinguish no PYQs, no selected year, no selected session, and no optional academic match.
+- `/student-corner` and `/exam-prep` now use the contextual PYQ resolver; it uses one publication-aware counts RPC and falls back safely to branch or `/pyqs`.
+
+### Admin `/admin/pyqs`
+- Added non-blocking quality visibility:
+  - draft/published/archived collection counts;
+  - zero-file collection badges;
+  - unclassified file badges;
+  - visible duplicate filename/storage-key indicators;
+  - suspicious metadata badges for unusual subject-code/checksum/storage-key shapes.
+- Optional classification remains a warning only; admins can still publish valid unclassified PYQs.
+
+### Tests and gates
+- `npm test`: PASS — DB harness **160/0** plus node summaries **838/0** = **998 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **160 passed, 0 failed**.
+- `npm run pyqs:test`: PASS — **21 passed, 0 failed**.
+- `npm run pyqs-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS; `/pyqs` and `/admin/pyqs` remain dynamic routes.
+- `npm audit`: **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **157 passed, 0 failed** after running `next start` against `supabase/tests/mock-supabase.mjs`; smoke now includes `/pyqs` auth/page/data-boundary coverage.
+
+### Manual/browser status
+- Browser/manual testing: NOT TESTED.
+
+### Notes/backlog
+- No genuine Phase 34 backlog items were deferred in this pass.
+- A logged full-test rerun failed once with `EADDRINUSE 0.0.0.0:54321` because the smoke mock Supabase process was still running; after stopping the smoke services, the final logged `npm test` pass completed at 998/0.

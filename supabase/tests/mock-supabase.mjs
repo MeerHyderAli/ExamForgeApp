@@ -34,6 +34,8 @@ const EMB = {
   quizzes: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"], quiz_attempts: ["quiz_attempts", "<-", "quiz_id"] },
   subjects: { modules: ["modules", "<-", "subject_id"] },
   document_sources: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
+  pyq_collections: { branch: ["branches", "branch_id"], branches: ["branches", "branch_id"], files: ["pyq_files", "<-", "collection_id"], pyq_files: ["pyq_files", "<-", "collection_id"] },
+  pyq_files: { collection: ["pyq_collections", "collection_id"], pyq_collections: ["pyq_collections", "collection_id"], scheme: ["schemes", "scheme_id"], schemes: ["schemes", "scheme_id"], semester: ["semesters", "semester_id"], semesters: ["semesters", "semester_id"], subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"] },
   important_questions: { subject: ["subjects", "subject_id"], subjects: ["subjects", "subject_id"], module: ["modules", "module_id"], modules: ["modules", "module_id"] },
   saved_answers: { generated_answer: ["generated_answers", "generated_answer_id"], generated_answers: ["generated_answers", "generated_answer_id"] },
   academic_results: { schemes: ["schemes", "scheme_id"], academic_result_subjects: ["academic_result_subjects", "<-", "result_id"] },

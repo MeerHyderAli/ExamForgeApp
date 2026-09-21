@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, FileQuestion } from "lucide-react";
 
 import { AdSlot } from "@/components/advertising/ad-slot";
 import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
@@ -7,7 +8,10 @@ import { LockedFeatureCta } from "@/components/entitlements/locked-feature-cta";
 import { ResourceList } from "@/components/student-corner/resource-list";
 import { StudentCornerHeader } from "@/components/student-corner/student-corner-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { requireOnboardedUser } from "@/features/profile/guards";
+import { resolveContextualPyqHref } from "@/features/pyqs/core";
 import { loadStudentCorner, type StudentContext } from "@/features/student-corner/core";
 import { parseResourceFilters } from "@/features/student-corner/filters";
 import { hasEntitlement } from "@/lib/entitlements";
@@ -51,6 +55,11 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
 
   const subjects = data.subjects.ok ? data.subjects.items : [];
   const initialFilters = parseResourceFilters(params, subjects);
+  const pyqHref = await resolveContextualPyqHref(db, {
+    branchId: profile.branch_id,
+    semesterId: profile.semester_id,
+    subjectId: initialFilters.subjectId,
+  });
 
   return (
     <div className="page-container space-y-6">
@@ -76,6 +85,20 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
           description="Core resources stay available on Free. Premium document metadata, storage keys and signed links remain protected until a valid Plus entitlement is active."
         />
       ) : null}
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+              <FileQuestion className="size-5" aria-hidden />
+            </span>
+            <div className="space-y-1">
+              <h2 className="font-medium">Previous Year Question Papers</h2>
+              <p className="text-muted-foreground text-sm">Browse published PYQ collections by branch, year, session and optional subject metadata.</p>
+            </div>
+          </div>
+          <Button asChild variant="outline" className="shrink-0"><Link href={pyqHref}>Open PYQs</Link></Button>
+        </CardContent>
+      </Card>
       <ExamPrepLinkCard title="Preparing for an exam?" description="Combine these resources with important questions, quizzes and your performance for one subject at a time." cta="Prepare for exam" subjectId={initialFilters.subjectId} moduleId={initialFilters.moduleId} />
       {data.resources.ok ? <AdSlot placement="STUDENT_CORNER" eligibility={eligibility} /> : null}
     </div>

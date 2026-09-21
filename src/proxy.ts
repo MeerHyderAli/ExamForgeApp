@@ -22,6 +22,7 @@ const PROTECTED_PREFIXES = [
   "/dashboard",
   "/onboarding",
   "/student-corner",
+  "/pyqs",
   "/important-questions",
   "/answers",
   "/exam-prep",

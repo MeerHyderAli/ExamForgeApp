@@ -101,6 +101,15 @@ node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
 | **Real deployment smoke / DNS / TLS / R2 / AI / email** | manual | BLOCKED (partial) | Production is live; the CSP console check and built-in-mailer test-user confirmation passed manually. The remaining §13 smoke matrix, custom-domain DNS/TLS, real signed-URL lifecycle and end-to-end AI verification are still unrecorded — see `docs/DEPLOYMENT.md` §13. |
 | **Flaky-test audit** | review | PASS | No `Math.random` in assertions (one used for unique fixture text); wall-clock reads are only "row completed now" fixtures; trend/date tests use a fixed UTC clock; the one real timing wait is the exam ≥2 s heuristic (`setTimeout(2100)`, deterministic, ×3 runs ≈ 6 s); suites are order-independent (each spawns its own mock DB) |
 
+## Phase 33 PYQ QA addendum
+
+| Area | Method | Status | Notes |
+| --- | --- | --- | --- |
+| PYQ database domain | `npm run db:test` | PASS | 29 PYQ-specific DB/RLS checks plus existence checks: admin create, non-admin denial, student denial, published/draft/archived visibility, all-branch browseability, branch FK, duplicate collection, unclassified file insert, optional classification, cross-branch rejection, duplicate checksum/name, storage-key privacy, resolver auth, draft/archived resolver denial, archive/restore/delete, and RLS enabled. |
+| ZIP security | `npm run pyqs:test` | PASS | 14 import-security tests: valid ZIP, traversal, absolute path, Windows path, nesting depth, nested archives, duplicate names, huge file count, extracted-size/compression bomb, invalid ZIP, fake PDF/HTML/SVG, executable/script extension, multi-PDF duplicate names, and server-generated storage key shape. |
+| Student `/pyqs` | typecheck/build/smoke/static review + `pyqs-ui:test` | PASS (automated) | Server-side filters and pagination implemented; signed URL action re-checks published view + resolver. `/pyqs` is protected by the proxy and appears in the production build. Component smoke test renders filters, cards, and Preview/Download actions. Browser preview/download flow still requires manual verification. |
+| Admin `/admin/pyqs` | typecheck/build/static review + `pyqs-ui:test` | PASS (automated) | Create collection, ZIP/multi-PDF preview/import, optional classification, lifecycle, and dependency-aware delete actions implemented. `/admin/pyqs` appears in the production build. Component smoke test renders create/upload/classification controls. Browser upload UX still requires manual verification. |
+
 ## Manual QA checklist (pending — requires a browser)
 
 Run once on a deployed/preview build in light **and** dark mode:

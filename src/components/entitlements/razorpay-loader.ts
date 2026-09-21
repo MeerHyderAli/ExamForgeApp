@@ -98,4 +98,3 @@ export function describeRazorpayCheckoutFailure(error: RazorpayCheckoutFailure |
 export function isRazorpayTestKey(keyId: string): boolean {
   return keyId.startsWith("rzp_test_");
 }
-

@@ -54,7 +54,7 @@ async function onboard(userId) {
 const get = (path, cookie, extra = {}) => fetch(APP + path, { redirect: "manual", headers: cookie ? { cookie, ...extra } : extra });
 const loc = (r) => r.headers.get("location") ?? "";
 
-const PROTECTED = ["/dashboard", "/student-corner", "/important-questions", "/quiz", "/answers", "/performance", "/study-plan", "/exam-prep", "/progress", "/readiness", "/assistant", "/ask", "/profile", "/saved", "/support", "/onboarding", "/admin"];
+const PROTECTED = ["/dashboard", "/student-corner", "/important-questions", "/quiz", "/answers", "/performance", "/study-plan", "/exam-prep", "/progress", "/readiness", "/assistant", "/ask", "/pyqs", "/profile", "/saved", "/support", "/onboarding", "/admin"];
 
 const stamp = Date.now();
 const alice = await signUp(`alice${stamp}@example.com`, "Alice QA");
@@ -121,7 +121,7 @@ await check("public /plans stays informational and leaks no checkout key when Te
 });
 
 console.log("\nAuthenticated pages (student)");
-const PAGES = ["/dashboard", "/student-corner", "/important-questions", "/quiz", "/quiz?mode=exam", "/answers", "/answers?saved=true", "/performance", "/performance?trend=90", "/study-plan", "/exam-prep", "/progress", "/progress?range=all", "/readiness", "/assistant", "/ask", "/profile", "/support", "/support/contact", "/support/bug-report", "/support/feature-request", "/support/resource-request", "/support/requests"];
+const PAGES = ["/dashboard", "/student-corner", "/important-questions", "/quiz", "/quiz?mode=exam", "/answers", "/answers?saved=true", "/performance", "/performance?trend=90", "/study-plan", "/exam-prep", "/progress", "/progress?range=all", "/readiness", "/assistant", "/ask", "/pyqs", "/profile", "/support", "/support/contact", "/support/bug-report", "/support/feature-request", "/support/resource-request", "/support/requests"];
 for (const p of PAGES) {
   await check(`alice ${p} → 200 with <h1> and <main>`, async () => {
     const r = await get(p, alice.cookie);
@@ -242,7 +242,7 @@ for (const p of ["/answers/not-a-uuid", `/answers/${BAD_UUID}`, "/quiz/exam/not-
 
 console.log("\nData boundary (RSC payload / HTML)");
 await check("storage keys, service-role, provider keys never appear in student HTML", async () => {
-  for (const p of ["/student-corner", "/exam-prep?subject=" + subject.id, "/dashboard", "/important-questions"]) {
+  for (const p of ["/student-corner", "/exam-prep?subject=" + subject.id, "/pyqs", "/dashboard", "/important-questions"]) {
     const h = await (await get(p, alice.cookie)).text();
     ok(!/storage_key|r2_key|SUPABASE_SERVICE_ROLE|service_role|OPENROUTER_API_KEY|GROQ_API_KEY|GEMINI_API_KEY|R2_SECRET/.test(h), `${p} leaks internal names`);
     ok(!/admin_notes|ai_confidence|generation_run_id|publication_status|source_document_id/.test(h), `${p} leaks admin IQ metadata`);

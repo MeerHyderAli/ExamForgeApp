@@ -1706,6 +1706,334 @@ await ok("semester-wide resource (no subject/module) stays visible regardless of
   await q("delete from public.document_sources where id=$1", [doc.id]);
 });
 
+
+console.log("\nPYQ domain (Phase 33)");
+await q("update public.profiles set role='admin' where id=$1", [bob.id]);
+const [{ ise_branch_id, ise_scheme_id, ise_semester_id, ise_subject_id }] = await q(`
+  select b.id as ise_branch_id, sem.scheme_id as ise_scheme_id, sem.id as ise_semester_id, sub.id as ise_subject_id
+  from public.branches b
+  join public.semesters sem on sem.branch_id = b.id
+  join public.subjects sub on sub.semester_id = sem.id
+  where b.code = 'ISE'
+  limit 1`);
+let pyqYear = 2060;
+let pyqHash = 1000;
+const nextPyqYear = () => pyqYear++;
+const nextSha = () => (pyqHash++).toString(16).padStart(64, "0");
+const newUuid = async () => (await q("select gen_random_uuid() as id"))[0].id;
+async function adminPyqCollection({ branch = branch_id, year = nextPyqYear(), session = "jan", status = "draft", title = null } = {}) {
+  return asCommit(bob.id, async () => (await q(
+    `insert into public.pyq_collections (branch_id, exam_year, exam_session, title, description, publication_status, created_by)
+     values ($1,$2,$3,$4,null,$5,$6) returning *`,
+    [branch, year, session, title ?? `PYQ ${year} ${session}`, status, bob.id]))[0]);
+}
+async function adminPyqFile(collection, opts = {}) {
+  const id = opts.id ?? await newUuid();
+  const checksum = opts.checksum ?? nextSha();
+  const key = opts.storage_key ?? `pyqs/${collection.branch_id}/${collection.id}/${id}.pdf`;
+  return asCommit(bob.id, async () => (await q(
+    `insert into public.pyq_files
+       (id, collection_id, original_filename, title, storage_key, mime_type, file_size, checksum, publication_status,
+        scheme_id, semester_id, subject_id, subject_code, uploaded_by)
+     values ($1,$2,$3,null,$4,'application/pdf',10,$5,$6,$7,$8,$9,$10,$11) returning *`,
+    [id, collection.id, opts.original_filename ?? `${checksum.slice(0, 8)}.pdf`, key, checksum, opts.status ?? "draft",
+      opts.scheme_id ?? null, opts.semester_id ?? null, opts.subject_id ?? null, opts.subject_code ?? null, bob.id]))[0]);
+}
+
+await ok("PYQ tables, views and key resolver exist", async () => {
+  for (const rel of ["pyq_collections", "pyq_files", "student_pyq_collections", "student_pyq_files"]) {
+    assert((await q("select to_regclass($1) as r", [`public.${rel}`]))[0].r === rel, `${rel} missing`);
+  }
+  assert((await q("select proname from pg_proc where proname='get_student_pyq_file_key'")).length === 1, "key resolver missing");
+});
+
+await ok("1. admin can create a PYQ collection", async () => {
+  const year = nextPyqYear();
+  await asCommit(bob.id, async () => {
+    const rows = await q(
+      `insert into public.pyq_collections (branch_id, exam_year, exam_session, title, created_by)
+       values ($1,$2,'jan','Admin PYQ',$3) returning id`, [branch_id, year, bob.id]);
+    assert(rows.length === 1, "admin insert failed");
+  });
+});
+
+await ok("2. non-admin cannot create a PYQ collection", async () => {
+  await as(alice.id, () => rejects(
+    `insert into public.pyq_collections (branch_id, exam_year, exam_session, title, created_by)
+     values ($1,$2,'jun','Nope',$3)`, /row-level security|permission denied/, [branch_id, nextPyqYear(), alice.id]));
+});
+
+await ok("3. student cannot create a PYQ file", async () => {
+  const c = await adminPyqCollection();
+  const id = await newUuid();
+  await as(alice.id, () => rejects(
+    `insert into public.pyq_files (id, collection_id, original_filename, storage_key, file_size, checksum, uploaded_by)
+     values ($1,$2,'hack.pdf',$3,10,$4,$5)`, /row-level security|permission denied|pyq collection does not exist/,
+    [id, c.id, `pyqs/${c.branch_id}/${c.id}/${id}.pdf`, nextSha(), alice.id]));
+});
+
+await ok("4. published collection is visible to students", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  await as(alice.id, async () => {
+    const rows = await q("select id from public.student_pyq_collections where id=$1", [c.id]);
+    assert(rows.length === 1, "published collection hidden");
+  });
+});
+
+await ok("5. draft collection is not visible to students", async () => {
+  const c = await adminPyqCollection({ status: "draft" });
+  await as(alice.id, async () => assert((await q("select id from public.student_pyq_collections where id=$1", [c.id])).length === 0, "draft leaked"));
+});
+
+await ok("6. archived collection is not visible to students", async () => {
+  const c = await adminPyqCollection({ status: "archived" });
+  await as(alice.id, async () => assert((await q("select id from public.student_pyq_collections where id=$1", [c.id])).length === 0, "archived leaked"));
+});
+
+await ok("7. all active branches are browseable for published PYQs", async () => {
+  const c = await adminPyqCollection({ branch: ise_branch_id, status: "published" });
+  await as(alice.id, async () => assert((await q("select id from public.student_pyq_collections where id=$1", [c.id])).length === 1, "other branch published collection hidden"));
+});
+
+await ok("8. branch relationship is enforced for collections", async () => {
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_collections (branch_id, exam_year, exam_session, title, created_by)
+     values (gen_random_uuid(),$1,'jan','Bad branch',$2)`, /foreign key/, [nextPyqYear(), bob.id]));
+});
+
+await ok("9. duplicate collection for branch/year/session is rejected", async () => {
+  const year = nextPyqYear();
+  await adminPyqCollection({ year, session: "dec" });
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_collections (branch_id, exam_year, exam_session, title, created_by)
+     values ($1,$2,'dec','Duplicate',$3)`, /pyq_collections_branch_year_session_unique/, [branch_id, year, bob.id]));
+});
+
+await ok("10. admin can insert an unclassified draft PYQ file", async () => {
+  const c = await adminPyqCollection();
+  const f = await adminPyqFile(c);
+  assert(f.collection_id === c.id && f.scheme_id === null && f.subject_id === null, "unclassified file insert failed");
+});
+
+await ok("11. valid optional subject classification succeeds", async () => {
+  const c = await adminPyqCollection();
+  const f = await adminPyqFile(c, { scheme_id, semester_id, subject_id: python.id, subject_code: "BPLCK105B" });
+  assert(f.scheme_id === scheme_id && f.semester_id === semester_id && f.subject_id === python.id, "classification missing");
+});
+
+await ok("12. invalid academic classification cascade is rejected", async () => {
+  const c = await adminPyqCollection();
+  const id = await newUuid();
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_files (id, collection_id, original_filename, storage_key, file_size, checksum, subject_id, uploaded_by)
+     values ($1,$2,'bad.pdf',$3,10,$4,$5,$6)`, /classification_cascade|semester_id is required|scheme_id is required/,
+    [id, c.id, `pyqs/${c.branch_id}/${c.id}/${id}.pdf`, nextSha(), python.id, bob.id]));
+});
+
+await ok("13. cross-branch subject classification fails", async () => {
+  const c = await adminPyqCollection({ branch: branch_id });
+  const id = await newUuid();
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_files (id, collection_id, original_filename, storage_key, file_size, checksum, scheme_id, semester_id, subject_id, uploaded_by)
+     values ($1,$2,'cross.pdf',$3,10,$4,$5,$6,$7,$8)`, /collection branch|foreign key/,
+    [id, c.id, `pyqs/${c.branch_id}/${c.id}/${id}.pdf`, nextSha(), ise_scheme_id, ise_semester_id, ise_subject_id, bob.id]));
+});
+
+await ok("14. duplicate file checksum is rejected within a collection", async () => {
+  const c = await adminPyqCollection();
+  const checksum = nextSha();
+  await adminPyqFile(c, { checksum, original_filename: "one.pdf" });
+  await as(bob.id, async () => {
+    const id = await newUuid();
+    await rejects(
+      `insert into public.pyq_files (id, collection_id, original_filename, storage_key, file_size, checksum, uploaded_by)
+       values ($1,$2,'two.pdf',$3,10,$4,$5)`, /pyq_files_collection_checksum_unique/,
+      [id, c.id, `pyqs/${c.branch_id}/${c.id}/${id}.pdf`, checksum, bob.id]);
+  });
+});
+
+await ok("15. duplicate filename is rejected within a collection", async () => {
+  const c = await adminPyqCollection();
+  await adminPyqFile(c, { original_filename: "BCS501.pdf" });
+  await as(bob.id, async () => {
+    const id = await newUuid();
+    await rejects(
+      `insert into public.pyq_files (id, collection_id, original_filename, storage_key, file_size, checksum, uploaded_by)
+       values ($1,$2,'bcs501.PDF',$3,10,$4,$5)`, /pyq_files_collection_filename_unique/,
+      [id, c.id, `pyqs/${c.branch_id}/${c.id}/${id}.pdf`, nextSha(), bob.id]);
+  });
+});
+
+await ok("16. students cannot read base PYQ tables or storage keys", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "published" });
+  await as(alice.id, async () => {
+    assert((await q("select id from public.pyq_files where id=$1", [f.id])).length === 0, "base pyq_files leaked through RLS");
+    const safe = await q("select id, original_filename from public.student_pyq_files where id=$1", [f.id]);
+    assert(safe.length === 1 && !("storage_key" in safe[0]), "student view leaked unsafe columns");
+  });
+});
+
+await ok("17. signed URL key resolver requires authentication", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "published" });
+  await as(null, () => rejects("select public.get_student_pyq_file_key($1)", /permission denied/, [f.id]));
+});
+
+await ok("18. published file under published collection can resolve a key", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "published" });
+  await as(alice.id, async () => assert((await q("select public.get_student_pyq_file_key($1) as k", [f.id]))[0].k === f.storage_key, "key not returned"));
+});
+
+await ok("19. draft file cannot generate a signed URL key", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "draft" });
+  await as(alice.id, async () => assert((await q("select public.get_student_pyq_file_key($1) as k", [f.id]))[0].k === null, "draft key leaked"));
+});
+
+await ok("20. archived file cannot generate a signed URL key", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "archived" });
+  await as(alice.id, async () => assert((await q("select public.get_student_pyq_file_key($1) as k", [f.id]))[0].k === null, "archived key leaked"));
+});
+
+await ok("21. file under draft collection cannot generate a signed URL key", async () => {
+  const c = await adminPyqCollection({ status: "draft" });
+  const f = await adminPyqFile(c, { status: "published" });
+  await as(alice.id, async () => assert((await q("select public.get_student_pyq_file_key($1) as k", [f.id]))[0].k === null, "draft collection key leaked"));
+});
+
+await ok("22. malformed IDs fail safely in key resolver", async () => {
+  await as(alice.id, () => rejects("select public.get_student_pyq_file_key('not-a-uuid')", /invalid input syntax|invalid UUID/));
+});
+
+await ok("23. archive hides a published PYQ collection and file", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "published" });
+  await asCommit(bob.id, async () => q("update public.pyq_collections set publication_status='archived' where id=$1", [c.id]));
+  await as(alice.id, async () => {
+    assert((await q("select id from public.student_pyq_collections where id=$1", [c.id])).length === 0, "archived collection visible");
+    assert((await q("select id from public.student_pyq_files where id=$1", [f.id])).length === 0, "archived collection file visible");
+  });
+});
+
+await ok("24. restore makes an archived published PYQ visible again", async () => {
+  const c = await adminPyqCollection({ status: "archived" });
+  await asCommit(bob.id, async () => q("update public.pyq_collections set publication_status='published' where id=$1", [c.id]));
+  await as(alice.id, async () => assert((await q("select id from public.student_pyq_collections where id=$1", [c.id])).length === 1, "restored collection hidden"));
+});
+
+await ok("25. dependency-aware delete blocks a collection with files", async () => {
+  const c = await adminPyqCollection();
+  await adminPyqFile(c);
+  await as(bob.id, () => rejects("select public.delete_pyq_collection($1)", /dependent file/, [c.id]));
+});
+
+await ok("26. safe deletion works for a dependency-free collection", async () => {
+  const c = await adminPyqCollection();
+  await asCommit(bob.id, async () => q("select public.delete_pyq_collection($1)", [c.id]));
+  assert((await q("select 1 from public.pyq_collections where id=$1", [c.id])).length === 0, "collection survived delete");
+});
+
+await ok("27. safe deletion works for a PYQ file and returns its private key", async () => {
+  const c = await adminPyqCollection();
+  const f = await adminPyqFile(c);
+  let rows;
+  await asCommit(bob.id, async () => { rows = await q("select * from public.delete_pyq_file($1)", [f.id]); });
+  assert(rows.length === 1 && rows[0].storage_key === f.storage_key, "delete did not return key");
+  assert((await q("select 1 from public.pyq_files where id=$1", [f.id])).length === 0, "file survived delete");
+});
+
+await ok("28. students cannot delete PYQ records", async () => {
+  const c = await adminPyqCollection();
+  const f = await adminPyqFile(c);
+  await asCommit(alice.id, async () => {
+    assert((await q("delete from public.pyq_files where id=$1 returning id", [f.id])).length === 0, "student deleted file");
+    assert((await q("delete from public.pyq_collections where id=$1 returning id", [c.id])).length === 0, "student deleted collection");
+  });
+  assert((await q("select 1 from public.pyq_files where id=$1", [f.id])).length === 1, "file missing after student delete");
+});
+
+await ok("29. PYQ RLS remains enabled", async () => {
+  const rows = await q("select relname from pg_class where relname in ('pyq_collections','pyq_files') and relrowsecurity");
+  assert(rows.length === 2, "RLS disabled on a PYQ table");
+});
+
+console.log("\nPYQ discovery counts (Phase 34)");
+
+await ok("30. student PYQ counts RPC exists and is authenticated-only", async () => {
+  assert((await q("select proname from pg_proc where proname='get_student_pyq_filter_counts'")).length === 1, "counts RPC missing");
+  await as(null, () => rejects(
+    "select * from public.get_student_pyq_filter_counts(null::uuid,null::integer,null::text,null::uuid,null::uuid,null::uuid,null::text)",
+    /permission denied/));
+});
+
+await ok("31. PYQ counts include published unclassified branch/year/session papers", async () => {
+  const c = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "jan", status: "published" });
+  await adminPyqFile(c, { status: "published", original_filename: "unclassified-count.pdf" });
+  await as(alice.id, async () => {
+    const rows = await q(
+      "select facet,value,count from public.get_student_pyq_filter_counts($1,null::integer,null::text,null::uuid,null::uuid,null::uuid,null::text)", [branch_id]);
+    assert(rows.some((r) => r.facet === "branch" && r.value === branch_id && r.count >= 1), "branch count missing");
+    assert(rows.some((r) => r.facet === "year" && r.value === String(c.exam_year) && r.count === 1), "year count missing");
+    assert(rows.some((r) => r.facet === "session" && r.value === "jan" && r.count >= 1), "session count missing");
+  });
+});
+
+await ok("32. PYQ counts are publication-aware and academic facets only count classified files", async () => {
+  const year = nextPyqYear();
+  const published = await adminPyqCollection({ branch: branch_id, year, session: "jun", status: "published" });
+  const draftCollection = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "jun", status: "draft" });
+  await adminPyqFile(published, { status: "published", original_filename: "classified.pdf", scheme_id, semester_id, subject_id: python.id, subject_code: "BPLCK105B" });
+  await adminPyqFile(published, { status: "draft", original_filename: "draft-file.pdf", scheme_id, semester_id, subject_id: python.id, subject_code: "BPLCK105B" });
+  await adminPyqFile(draftCollection, { status: "published", original_filename: "draft-collection-file.pdf", scheme_id, semester_id, subject_id: python.id, subject_code: "BPLCK105B" });
+  await as(alice.id, async () => {
+    const rows = await q(
+      "select facet,value,count from public.get_student_pyq_filter_counts($1,$2,'jun',null::uuid,null::uuid,null::uuid,null::text)", [branch_id, year]);
+    assert(rows.some((r) => r.facet === "scheme" && r.value === scheme_id && r.count === 1), "scheme count included unpublished rows");
+    assert(rows.some((r) => r.facet === "semester" && r.value === semester_id && r.count === 1), "semester count included unpublished rows");
+    assert(rows.some((r) => r.facet === "subject" && r.value === python.id && r.count === 1), "subject count included unpublished rows");
+  });
+});
+
+await ok("33. PYQ subject-code counts are case-insensitive and respect filters", async () => {
+  const year = nextPyqYear();
+  const jan = await adminPyqCollection({ branch: branch_id, year, session: "jan", status: "published" });
+  const dec = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "dec", status: "published" });
+  await adminPyqFile(jan, { status: "published", original_filename: "case-code.pdf", scheme_id, semester_id, subject_id: os.id, subject_code: "BCS303" });
+  await adminPyqFile(dec, { status: "published", original_filename: "other-code.pdf", scheme_id, semester_id, subject_id: python.id, subject_code: "BPLCK105B" });
+  await as(alice.id, async () => {
+    const rows = await q(
+      "select facet,value,count from public.get_student_pyq_filter_counts($1,null::integer,null::text,null::uuid,null::uuid,null::uuid,'bcs303')", [branch_id]);
+    assert(rows.some((r) => r.facet === "year" && r.value === String(year) && r.count === 1), "subject-code year count missing");
+    assert(!rows.some((r) => r.facet === "year" && r.value === String(dec.exam_year)), "subject-code filter leaked another code");
+  });
+});
+
+await ok("34. unclassified PYQ files can still be published and remain visible", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "draft", original_filename: "publish-unclassified.pdf" });
+  await asCommit(bob.id, async () => q("update public.pyq_files set publication_status='published' where id=$1", [f.id]));
+  await as(alice.id, async () => {
+    const rows = await q("select id, scheme_id, semester_id, subject_id from public.student_pyq_files where id=$1", [f.id]);
+    assert(rows.length === 1 && rows[0].scheme_id === null && rows[0].subject_id === null, "unclassified published file hidden");
+  });
+});
+
+await ok("35. duplicate PYQ storage keys are rejected without deleting existing file rows", async () => {
+  const c = await adminPyqCollection();
+  const f = await adminPyqFile(c, { original_filename: "original-storage.pdf" });
+  await as(bob.id, async () => {
+    const id = await newUuid();
+    await rejects(
+      `insert into public.pyq_files (id, collection_id, original_filename, storage_key, file_size, checksum, uploaded_by)
+       values ($1,$2,'collision.pdf',$3,10,$4,$5)`, /pyq_files_storage_key_unique_idx|duplicate key/,
+      [id, c.id, f.storage_key, nextSha(), bob.id]);
+  });
+  assert((await q("select id from public.pyq_files where id=$1", [f.id])).length === 1, "original file was removed after collision");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.close();
 process.exit(failed ? 1 : 0);
