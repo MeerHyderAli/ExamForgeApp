@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  bulkExtractPyqQuestionsAction,
   createPyqCollectionAction,
   deletePyqCollectionAction,
   deletePyqFileAction,
@@ -28,6 +29,7 @@ import {
   type PyqImportResult,
 } from "@/features/pyqs/actions";
 import type { PyqCoverageInsight } from "@/features/pyqs/analytics";
+import { PYQ_EXTRACTION_LIMIT_LABELS, PYQ_QUESTION_EXTRACTOR_VERSION } from "@/features/pyqs/extraction-constants";
 import { examSessionLabel, PYQ_EXAM_SESSIONS, PYQ_UPLOAD_LIMIT_LABELS } from "@/features/pyqs/schemas";
 import type { Branch, PyqExtractionJob, PyqQuestion, Scheme, Semester, Subject } from "@/types";
 
@@ -83,6 +85,16 @@ function statusLabel(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
+function isExtractionCurrent(file: FileRow, job: PyqExtractionJob | null): boolean {
+  return Boolean(job && job.status === "COMPLETED" && job.source_checksum === file.checksum && job.extractor_version === PYQ_QUESTION_EXTRACTOR_VERSION);
+}
+
+function extractionDisplayStatus(file: FileRow, job: PyqExtractionJob | null): string {
+  if (!job) return "NOT_RUN";
+  if (job.status === "COMPLETED" && !isExtractionCurrent(file, job)) return "STALE";
+  return job.status;
+}
+
 const SUBJECT_CODE_PATTERN = /^[A-Z]{2,10}[0-9][A-Z0-9]{1,12}$/;
 
 function qualityIssues(file: FileRow): string[] {
@@ -126,6 +138,9 @@ export function PyqAdminManager({
   const [classification, setClassification] = useState<Record<string, { schemeId: string; semesterId: string }>>(() =>
     Object.fromEntries(files.map((f) => [f.id, { schemeId: f.scheme_id ?? "", semesterId: f.semester_id ?? "" }]))
   );
+  const [extractionFilter, setExtractionFilter] = useState<string>("ALL");
+  const [selectedExtractionFileIds, setSelectedExtractionFileIds] = useState<string[]>([]);
+  const [bulkResultItems, setBulkResultItems] = useState<{ fileId: string; ok: boolean; status: string; message: string }[]>([]);
 
   const activeBranches = branches.filter((b) => b.is_active);
   const activeSchemes = schemes.filter((s) => s.is_active);
@@ -150,6 +165,10 @@ export function PyqAdminManager({
     rows.push(question);
     questionsByFile.set(question.pyq_file_id, rows);
   }
+  const visibleFiles = files.filter((file) => {
+    if (extractionFilter === "ALL") return true;
+    return extractionDisplayStatus(file, extractionJobByFile.get(file.id) ?? null) === extractionFilter;
+  });
 
   const run = (fn: () => Promise<{ ok: boolean; message?: string }>, success: string) => {
     setMessage(null);
@@ -312,7 +331,41 @@ export function PyqAdminManager({
             </CardHeader>
             <CardContent className="space-y-4">
               {files.length === 0 ? <p className="text-muted-foreground text-sm">No PDFs imported yet.</p> : null}
-              {files.map((file) => {
+              {files.length > 0 ? (
+                <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                    <Field label="Extraction filter">
+                      <select value={extractionFilter} onChange={(e) => setExtractionFilter(e.target.value)} className="border-input bg-background rounded-lg border px-3 py-2 text-sm">
+                        {['ALL', 'NOT_RUN', 'PENDING', 'PROCESSING', 'COMPLETED', 'NEEDS_REVIEW', 'FAILED', 'STALE'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+                      </select>
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" size="sm" variant="outline" disabled={pending || visibleFiles.length === 0} onClick={() => setSelectedExtractionFileIds(visibleFiles.slice(0, 10).map((file) => file.id))}>Select visible batch</Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={pending || selectedExtractionFileIds.length === 0}
+                        onClick={() => {
+                          const ids = selectedExtractionFileIds.slice(0, 10);
+                          setBulkResultItems([]);
+                          startTransition(async () => {
+                            const result = await bulkExtractPyqQuestionsAction({ fileIds: ids });
+                            setMessage(result.ok ? result.message : result.message);
+                            if (result.ok) setBulkResultItems(result.items);
+                          });
+                        }}
+                      >Run extraction for selected</Button>
+                    </div>
+                  </div>
+                  <p className="text-muted-foreground text-xs">Bulk extraction is bounded to {PYQ_EXTRACTION_LIMIT_LABELS.bulkBatchMaxFiles}; already-current papers are skipped.</p>
+                  {bulkResultItems.length ? (
+                    <ul className="space-y-1 text-xs">
+                      {bulkResultItems.map((item) => <li key={item.fileId} className={item.ok ? "text-success" : "text-warning"}>{item.fileId}: {item.status.replaceAll('_', ' ')} — {item.message}</li>)}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+              {visibleFiles.map((file) => {
                 const chosen = classification[file.id] ?? { schemeId: file.scheme_id ?? "", semesterId: file.semester_id ?? "" };
                 const semesterChoices = activeSemesters.filter((s) => !chosen.schemeId || s.scheme_id === chosen.schemeId);
                 const subjectChoices = activeSubjects.filter((s) => !chosen.semesterId || s.semester_id === chosen.semesterId);
@@ -339,9 +392,18 @@ export function PyqAdminManager({
                     }}
                   >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <h3 className="font-medium">{file.title ?? file.subject_code ?? file.original_filename}</h3>
-                        <p className="text-muted-foreground text-sm">{file.original_filename} · {fmtBytes(file.file_size)}</p>
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          className="mt-1 size-4"
+                          checked={selectedExtractionFileIds.includes(file.id)}
+                          onChange={(e) => setSelectedExtractionFileIds((prev) => e.target.checked ? [...new Set([...prev, file.id])].slice(0, 10) : prev.filter((id) => id !== file.id))}
+                          aria-label={`Select ${file.original_filename} for extraction`}
+                        />
+                        <div>
+                          <h3 className="font-medium">{file.title ?? file.subject_code ?? file.original_filename}</h3>
+                          <p className="text-muted-foreground text-sm">{file.original_filename} · {fmtBytes(file.file_size)}</p>
+                        </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Badge variant={statusVariant(file.publication_status)}>{statusLabel(file.publication_status)}</Badge>
@@ -381,6 +443,7 @@ export function PyqAdminManager({
                     <Button type="submit" size="sm" loading={pending}>Save metadata</Button>
                   </form>
                   <ExtractionPanel
+                    file={file}
                     fileId={file.id}
                     job={extractionJob}
                     questions={questions}
@@ -401,24 +464,27 @@ export function PyqAdminManager({
 function extractionVariant(status: string | null | undefined): "success" | "warning" | "danger" | "muted" {
   if (status === "COMPLETED") return "success";
   if (status === "FAILED") return "danger";
-  if (status === "NEEDS_REVIEW" || status === "PROCESSING" || status === "PENDING") return "warning";
+  if (status === "NEEDS_REVIEW" || status === "PROCESSING" || status === "PENDING" || status === "STALE") return "warning";
   return "muted";
 }
 
 function ExtractionPanel({
+  file,
   fileId,
   job,
   questions,
   pending,
   run,
 }: {
+  file: FileRow;
   fileId: string;
   job: PyqExtractionJob | null;
   questions: PyqQuestion[];
   pending: boolean;
   run: (fn: () => Promise<{ ok: boolean; message?: string }>, success: string) => void;
 }) {
-  const status = job?.status ?? "NOT_RUN";
+  const status = extractionDisplayStatus(file, job);
+  const current = isExtractionCurrent(file, job);
   const verified = questions.filter((q) => q.extraction_state === "VERIFIED").length;
   const needsReview = questions.filter((q) => q.extraction_state === "NEEDS_REVIEW").length;
   return (
@@ -428,12 +494,13 @@ function ExtractionPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="font-medium"><ListChecks aria-hidden className="mr-1 inline size-4" /> Deterministic question extraction</h4>
             <Badge variant={extractionVariant(status)}>{status.replaceAll("_", " ")}</Badge>
+            {job ? <Badge variant={current ? "success" : "warning"}>{current ? "Current" : "Not current"}</Badge> : null}
             <Badge variant="muted">{questions.length} questions</Badge>
             {verified ? <Badge variant="success">{verified} verified</Badge> : null}
             {needsReview ? <Badge variant="warning">{needsReview} need review</Badge> : null}
           </div>
           <p className="text-muted-foreground text-xs">
-            Original PDF remains authoritative. Extraction is deterministic, optional and reviewable; only VERIFIED questions are visible to students.
+            Original PDF remains authoritative. Student visibility requires COMPLETED + current source checksum + extractor {PYQ_QUESTION_EXTRACTOR_VERSION} + VERIFIED questions.
           </p>
           {job?.completed_at ? <p className="text-muted-foreground text-xs">Last run: {new Date(job.completed_at).toLocaleString()} · {job.extractor_version} · attempts {job.attempt_count}</p> : null}
           {job?.error_message ? <p className="text-warning text-xs">{job.error_message}</p> : null}
@@ -458,6 +525,7 @@ function QuestionReviewForm({ question, pending, run }: { question: PyqQuestion;
         const fd = new FormData(e.currentTarget);
         run(() => updatePyqQuestionAction({
           questionId: question.id,
+          expectedUpdatedAt: fd.get("expectedUpdatedAt"),
           questionNumber: fd.get("questionNumber"),
           section: fd.get("section"),
           questionLabel: fd.get("questionLabel"),
@@ -469,6 +537,7 @@ function QuestionReviewForm({ question, pending, run }: { question: PyqQuestion;
         }), "Question saved.");
       }}
     >
+      <input type="hidden" name="expectedUpdatedAt" value={question.updated_at} />
       <div className="grid gap-3 md:grid-cols-6">
         <Field label="No."><Input name="questionNumber" type="number" min={1} max={999} defaultValue={question.question_number ?? ""} /></Field>
         <Field label="Label"><Input name="questionLabel" defaultValue={question.question_label} required /></Field>

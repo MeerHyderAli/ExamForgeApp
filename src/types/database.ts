@@ -1937,6 +1937,18 @@ export type Database = {
         Args: { p_file_id: string };
         Returns: string | null;
       };
+      current_pyq_extractor_version: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
+      };
+      claim_pyq_extraction_job: {
+        Args: { p_file_id: string; p_extractor_version: string; p_source_checksum: string; p_force_replace?: boolean };
+        Returns: (Database["public"]["Tables"]["pyq_extraction_jobs"]["Row"] & { claim_result: string })[];
+      };
+      complete_pyq_extraction_job: {
+        Args: { p_job_id: string; p_status: string; p_error_code?: string | null; p_error_message?: string | null; p_source_checksum: string; p_questions?: Json };
+        Returns: Database["public"]["Tables"]["pyq_extraction_jobs"]["Row"];
+      };
       get_student_pyq_filter_counts: {
         Args: {
           p_branch_id?: string | null;

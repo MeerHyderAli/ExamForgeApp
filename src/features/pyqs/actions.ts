@@ -28,7 +28,7 @@ import {
   type PyqVoid,
 } from "./admin-core";
 import { getMyPyqFileUrl, type StudentPyqUrlResult } from "./core";
-import { extractPyqQuestionsForAdmin, PYQ_EXTRACTION_MESSAGES, updatePyqQuestionForAdminActionCore, type PyqExtractionResult } from "./question-core";
+import { bulkExtractPyqQuestionsForAdmin, extractPyqQuestionsForAdmin, PYQ_EXTRACTION_MESSAGES, updatePyqQuestionForAdminActionCore, type PyqBulkExtractionResult, type PyqExtractionResult } from "./question-core";
 
 export type { PyqDeleteResult, PyqImportPreviewResult, PyqImportResult, PyqResult } from "./admin-core";
 
@@ -155,7 +155,13 @@ export async function deletePyqFileAction(input: unknown): Promise<PyqDeleteResu
 }
 
 export async function extractPyqQuestionsAction(input: { fileId: string }): Promise<PyqExtractionResult> {
-  const result = await withAdmin((ctx) => extractPyqQuestionsForAdmin(ctx, input?.fileId), { ok: false, code: "unavailable", message: PYQ_EXTRACTION_MESSAGES.unavailable });
+  const result = await withAdmin((ctx) => extractPyqQuestionsForAdmin(ctx, input?.fileId, { forceReplace: true }), { ok: false, code: "unavailable", message: PYQ_EXTRACTION_MESSAGES.unavailable });
+  if (result.ok) revalidatePyqs();
+  return result;
+}
+
+export async function bulkExtractPyqQuestionsAction(input: { fileIds: string[] }): Promise<PyqBulkExtractionResult> {
+  const result = await withAdmin((ctx) => bulkExtractPyqQuestionsForAdmin(ctx, input), { ok: false, message: PYQ_EXTRACTION_MESSAGES.unavailable });
   if (result.ok) revalidatePyqs();
   return result;
 }

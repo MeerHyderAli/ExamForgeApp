@@ -567,3 +567,159 @@ No performance/readiness/SGPA/CGPA/quiz formulas were changed.
 - Extraction is bounded by PDF page limit in the deterministic PDF reader.
 - Checksum/version/status metadata avoids treating derived rows as authoritative source data.
 - Source access is limited to authorized stored PYQ PDFs; no arbitrary filesystem paths are accepted.
+
+## Phase 37 — extraction QA, bounded bulk operations, and hardening
+
+Phase 37 hardens the Phase 36 deterministic extraction pipeline without adding AI, OCR providers, queues, or a student-facing question bank.
+
+### Extractor versioning and currentness
+
+The active deterministic extractor version is defined in `src/features/pyqs/extraction-constants.ts` and mirrored by the database function `current_pyq_extractor_version()`.
+
+A verified question is student-visible only when all of these are true:
+
+```text
+parent collection is published
+parent file is published
+job.status = COMPLETED
+job.source_checksum = pyq_files.checksum
+job.extractor_version = current_pyq_extractor_version()
+question.extraction_state = VERIFIED
+active catalog filters pass
+```
+
+This means stale derived data is hidden automatically when the stored source checksum changes or the extractor version changes. Phase 37 does not add a separate `STALE` database status; stale/current is deterministic comparison state. Admin UI displays stale/current based on the same checksum/version rule.
+
+### Source checksum behavior
+
+At extraction time the server:
+
+1. loads the authorized `pyq_files` row;
+2. downloads the private stored PDF;
+3. calculates SHA-256 of the bytes;
+4. compares it to `pyq_files.checksum`;
+5. refuses extraction with a safe source-mismatch message if the bytes do not match the stored file record;
+6. stores the checksum on the extraction job when a job is claimed/completed.
+
+If a source PDF is replaced through data-preserving metadata updates, previously verified derived rows stop appearing to students until the file is re-extracted and reviewed for the new checksum/version.
+
+### State machine
+
+The database enforces legal job transitions with `pyq_extraction_job_transition_guard()`:
+
+```text
+INSERT: PENDING or PROCESSING only
+PENDING    → PROCESSING
+PROCESSING → COMPLETED | NEEDS_REVIEW | FAILED
+COMPLETED  → PROCESSING
+NEEDS_REVIEW → PROCESSING
+FAILED     → PROCESSING
+```
+
+Invalid transitions fail at the database layer. The UI disabling is only convenience, not correctness.
+
+### Concurrency and transactional replacement
+
+Phase 37 adds admin-only RPCs:
+
+- `claim_pyq_extraction_job(file_id, extractor_version, source_checksum, force_replace)`
+- `complete_pyq_extraction_job(job_id, status, error_code, error_message, source_checksum, questions_json)`
+
+`claim_pyq_extraction_job` locks the PYQ file/job row, prevents a second concurrent `PROCESSING` job for the same file, and returns safe claim results such as `claimed`, `already_processing`, or `already_current`.
+
+`complete_pyq_extraction_job` runs in one database transaction. It replaces derived questions and completes the job together. Failed completions store no question rows and cannot appear as completed/verified data.
+
+### Retry and idempotency
+
+Manual single-file retry is explicit replacement. It claims the job, hides existing derived data while processing, and transactionally replaces the derived question set on completion.
+
+Bulk extraction uses `force_replace=false`; current files are skipped as `already_current` to avoid unnecessary repeated parsing.
+
+Repeated extraction of the same source/version produces one coherent current dataset. Duplicate active jobs and duplicate derived question sets are prevented by the one-row-per-file job model plus transactional replacement.
+
+### PDF safety limits
+
+Phase 37 centralizes extraction limits in `PYQ_EXTRACTION_LIMITS`:
+
+- max PDF bytes: 20 MB;
+- max PDF pages: 80;
+- max extracted text: 500,000 characters;
+- max detected questions: 250;
+- max bulk batch: 10 files per request.
+
+Limit failures use safe error labels such as “PDF exceeds extraction size limit.” and do not expose parser stacks, storage paths, signed URLs, or raw exceptions.
+
+### Parser fixture coverage and header/footer handling
+
+Synthetic tests now cover:
+
+- standard numbered questions;
+- `1)` style numbering;
+- `Q1` / `Q1.` style labels;
+- `1(a)` / `1 (a)` sub-question labels;
+- multiple sections;
+- marks;
+- multi-page questions;
+- questions beginning on a new page;
+- blank lines;
+- repeated page headers/footers;
+- USN/date/page-number noise;
+- ambiguous duplicate labels;
+- ambiguous numbering without question text;
+- corrupt PDF bytes;
+- unexpected Unicode and whitespace;
+- mixed numbering styles.
+
+Noise removal remains conservative. It handles specific safe patterns such as `Page 1 of 2`, `USN`, `Date:`, `Time:`, `Max Marks:`, and a synthetic test header. It does not attempt universal university-format parsing.
+
+### Bounded bulk extraction
+
+`/admin/pyqs` supports selecting multiple visible files and running deterministic extraction for a bounded batch. The current limit is 10 files per request.
+
+Bulk extraction:
+
+- requires admin authorization;
+- validates UUIDs;
+- deduplicates selected file IDs;
+- processes at most the configured batch size;
+- uses the same private-storage/source-checksum validation as single extraction;
+- skips already-current files;
+- returns per-file result messages;
+- never creates an external queue or background worker.
+
+### Admin filtering and management
+
+The selected collection’s files can be filtered by extraction state:
+
+- `NOT_RUN`
+- `PENDING`
+- `PROCESSING`
+- `COMPLETED`
+- `NEEDS_REVIEW`
+- `FAILED`
+- `STALE`
+
+The admin UI shows status, current/stale badge, extractor version, attempt count, last run timestamp, question count, verified count, and needs-review count. It does not expose storage keys or private R2 paths.
+
+### Question edit concurrency
+
+Admin question review forms submit the row’s `updated_at` timestamp. The server updates only when `updated_at` still matches. If another admin or retry changed the row, the update returns a safe conflict message and requires refresh.
+
+### Observability
+
+Extraction logs are structured and safe. They may include:
+
+- operation name;
+- `pyq_file_id`;
+- extraction job ID;
+- extractor version;
+- status;
+- duration;
+- question count;
+- safe error code.
+
+Logs do not include question text, PDF text, storage keys, R2 signed URLs, secrets, or raw PDF contents.
+
+### Performance
+
+Normal student rendering for `/pyqs`, `/exam-prep`, and `/study-plan` does not download PDFs or run extraction. Student question insights use SQL/RPC-backed aggregate rows from current verified data only.

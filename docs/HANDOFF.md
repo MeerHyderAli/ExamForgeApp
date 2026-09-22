@@ -2303,3 +2303,115 @@ quiz/results suites):
 - Add optional bulk admin extraction controls if needed; keep bounded and server-side.
 - Consider verified-question browsing/search after product policy is decided; continue to hide unverified rows from students.
 - Add real PDF fixture coverage when representative public-domain/sample papers are available in the repo.
+
+---
+
+## Phase 37 — PYQ Extraction QA, Bounded Bulk Operations & Production Hardening (IMPLEMENTED, automated gates passed)
+
+### Objective
+- Harden Phase 36 deterministic PYQ extraction for realistic admin usage.
+- Preserve original PDFs as authoritative and extracted questions as derived review data.
+- Keep extraction deterministic/source-grounded with no AI/OCR provider/semantic layer.
+
+### No-AI policy
+- AI/provider invocation in PYQ extraction: **NONE**.
+- No LLMs, Gemini, Groq, OpenRouter, OpenAI, embeddings, vector DB, RAG, semantic similarity, OCR providers, AI classification, AI extraction, AI-generated questions, or predictions.
+
+### Audit result / targeted gaps fixed
+- Phase 36 had deterministic parser/job/question foundations, but currentness was not enforced in the student view beyond `COMPLETED` + `VERIFIED`.
+- Job claim used an upsert and did not prevent concurrent processing at the database layer.
+- Derived question replacement was delete/insert/update across multiple client calls instead of one DB transaction.
+- Admin question edits had no optimistic concurrency check.
+- No bounded bulk extraction action existed.
+- Parser fixture coverage was too narrow for realistic structural regressions.
+- PDF extraction limits were partly implicit instead of centralized.
+
+### Database / migrations
+- Added additive migration `supabase/migrations/20260923000001_pyq_extraction_hardening.sql`.
+- New DB function `current_pyq_extractor_version()` returns the current deterministic extractor version.
+- New constraint `pyq_extraction_jobs_id_file_unique` plus `pyq_questions_job_file_match` FK ensures a question row’s job belongs to the same `pyq_file_id`.
+- New transition trigger `pyq_extraction_jobs_transition_guard()` enforces legal job state transitions.
+- New admin RPCs:
+  - `claim_pyq_extraction_job(...)` — atomic row-level claim, returns `claimed`, `already_processing`, or `already_current`.
+  - `complete_pyq_extraction_job(...)` — transactionally replaces derived questions and terminally completes the job.
+- Replaced `student_pyq_questions` view to require current checksum/version:
+  - `j.source_checksum = f.checksum`
+  - `j.extractor_version = current_pyq_extractor_version()`
+
+### State machine
+- Insert allowed only as `PENDING` or `PROCESSING`.
+- Legal transitions:
+  - `PENDING → PROCESSING`
+  - `PROCESSING → COMPLETED | NEEDS_REVIEW | FAILED`
+  - `COMPLETED | NEEDS_REVIEW | FAILED → PROCESSING`
+- Invalid direct terminal insert or terminal-to-terminal transitions are rejected by DB tests.
+
+### Source checksum / stale extraction
+- Extraction downloads the authorized private PDF, hashes bytes, and compares SHA-256 to `pyq_files.checksum` before claiming.
+- Source mismatch returns a safe admin message and does not overwrite derived data.
+- Student visibility requires current source checksum + current extractor version + completed job + verified question.
+- No separate `STALE` DB status was added; stale state is deterministic comparison. Admin UI shows `STALE` when `COMPLETED` data is not current.
+
+### Concurrency / retry / idempotency
+- Atomic DB claim prevents multiple concurrent `PROCESSING` jobs for one file.
+- Single-file extraction uses explicit replacement (`forceReplace=true`).
+- Bulk extraction uses `forceReplace=false`, so current jobs are skipped as `already_current`.
+- Completion is one transaction; failed completion stores no partial question rows.
+- Repeated extraction keeps one coherent derived dataset for the file.
+
+### PDF safety limits
+- Added `src/features/pyqs/extraction-constants.ts` with:
+  - max PDF size: 20 MB;
+  - max pages: 80;
+  - max extracted text: 500,000 characters;
+  - max detected questions: 250;
+  - max bulk batch: 10 files.
+- Limit failures use safe labels only.
+
+### Parser fixtures / deterministic parsing
+- Expanded synthetic fixtures in `question-extraction.test.ts` for standard numbering, parenthesis numbering, Q formats, sub-questions, sections, marks, multi-page questions, new-page questions, blank lines, repeated header/footer noise, ambiguous numbering, corrupt PDFs, Unicode/whitespace, and mixed numbering styles.
+- Header/footer handling remains conservative and fixture-driven.
+
+### Bulk extraction / admin UX
+- `/admin/pyqs` now supports:
+  - extraction status filter: `ALL`, `NOT_RUN`, `PENDING`, `PROCESSING`, `COMPLETED`, `NEEDS_REVIEW`, `FAILED`, `STALE`;
+  - selecting visible files;
+  - bounded bulk “Run extraction for selected” action;
+  - per-file bulk result messages;
+  - current/stale badges;
+  - visible extractor version/currentness copy.
+- No storage keys or R2 paths are exposed.
+
+### Question edit concurrency
+- Admin question review forms include `expectedUpdatedAt`.
+- Server updates only if the row’s `updated_at` still matches.
+- Stale forms return a safe conflict message.
+
+### Observability
+- Added safe structured logs for extraction completion/failure/source mismatch.
+- Logs include IDs/status/version/duration/count/error code only.
+- Logs do not include PDF text, question text, storage keys, signed URLs, or secrets.
+
+### Tests added/updated
+- DB/RLS: legal/illegal transitions, atomic claim, concurrent processing prevention, already-current detection, source-checksum stale exclusion, extractor-version mismatch exclusion, failed replacement isolation, job/file provenance FK.
+- Parser: representative synthetic fixture matrix, header/footer noise, corrupt PDF bytes, explicit limits, no-AI/no-provider/no-sensitive-log source regression.
+- UI: existing admin/student PYQ UI tests continue to pass with new controls.
+
+### Verification status
+- `npm test`: PASS — DB harness **177/0** plus node test summaries **852/0** = **1029 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **177 passed, 0 failed**.
+- `npm run pyqs:test`: PASS — **35 passed, 0 failed**.
+- `npm run pyqs-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- `npm audit`: PASS — **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **157 passed, 0 failed** against mock Supabase + `next start`.
+
+### Manual/browser/external status
+- Browser/manual testing: NOT TESTED in Phase 37.
+- Hosted Supabase/R2/production infrastructure: NOT TESTED in Phase 37.
+
+### Genuine backlog
+- Add more synthetic parser fixtures only when new deterministic paper structures are observed.
+- Consider richer admin extraction history only if one-row current job state proves insufficient for operations.

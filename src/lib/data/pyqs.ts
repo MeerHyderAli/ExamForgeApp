@@ -175,35 +175,30 @@ export async function listPyqExtractionJobsForAdmin(db: DbClient, fileIds: strin
   return data ?? [];
 }
 
-export async function upsertPyqExtractionJobProcessing(db: DbClient, params: { fileId: string; attemptCount: number; extractorVersion: string; sourceChecksum: string | null }): Promise<PyqExtractionJob> {
-  const { data, error } = await db.from("pyq_extraction_jobs").upsert({
-    pyq_file_id: params.fileId,
-    status: "PROCESSING",
-    attempt_count: params.attemptCount,
-    started_at: new Date().toISOString(),
-    completed_at: null,
-    error_code: null,
-    error_message: null,
-    extractor_version: params.extractorVersion,
-    source_checksum: params.sourceChecksum,
-  }, { onConflict: "pyq_file_id" }).select("*").single();
+export type ClaimedPyqExtractionJob = PyqExtractionJob & { claim_result: "claimed" | "already_processing" | "already_current" | string };
+
+export async function claimPyqExtractionJobForAdmin(db: DbClient, params: { fileId: string; extractorVersion: string; sourceChecksum: string; forceReplace: boolean }): Promise<ClaimedPyqExtractionJob | null> {
+  const { data, error } = await db.rpc("claim_pyq_extraction_job", {
+    p_file_id: params.fileId,
+    p_extractor_version: params.extractorVersion,
+    p_source_checksum: params.sourceChecksum,
+    p_force_replace: params.forceReplace,
+  });
   if (error) fail(error);
-  return data;
+  return (data?.[0] ?? null) as ClaimedPyqExtractionJob | null;
 }
 
-export async function finishPyqExtractionJob(db: DbClient, id: string, patch: Pick<PyqExtractionJob, "status" | "error_code" | "error_message" | "source_checksum">): Promise<PyqExtractionJob> {
-  const { data, error } = await db.from("pyq_extraction_jobs").update({ ...patch, completed_at: new Date().toISOString() }).eq("id", id).select("*").single();
+export async function completePyqExtractionJobForAdmin(db: DbClient, params: { jobId: string; status: "COMPLETED" | "NEEDS_REVIEW" | "FAILED"; errorCode: string | null; errorMessage: string | null; sourceChecksum: string; questions: Omit<PyqQuestion, "id" | "created_at" | "updated_at">[] }): Promise<PyqExtractionJob> {
+  const { data, error } = await db.rpc("complete_pyq_extraction_job", {
+    p_job_id: params.jobId,
+    p_status: params.status,
+    p_error_code: params.errorCode,
+    p_error_message: params.errorMessage,
+    p_source_checksum: params.sourceChecksum,
+    p_questions: params.questions,
+  });
   if (error) fail(error);
   return data;
-}
-
-export async function replacePyqQuestionsForAdmin(db: DbClient, params: { fileId: string; jobId: string; questions: Omit<PyqQuestion, "id" | "created_at" | "updated_at">[] }): Promise<PyqQuestion[]> {
-  const { error: deleteError } = await db.from("pyq_questions").delete().eq("pyq_file_id", params.fileId);
-  if (deleteError) fail(deleteError);
-  if (params.questions.length === 0) return [];
-  const { data, error } = await db.from("pyq_questions").insert(params.questions).select("*");
-  if (error) fail(error);
-  return data ?? [];
 }
 
 export async function listPyqQuestionsForAdmin(db: DbClient, fileIds: string[]): Promise<PyqQuestion[]> {
@@ -213,8 +208,14 @@ export async function listPyqQuestionsForAdmin(db: DbClient, fileIds: string[]):
   return data ?? [];
 }
 
-export async function updatePyqQuestionForAdmin(db: DbClient, id: string, patch: Partial<Pick<PyqQuestion, "question_number" | "section" | "question_label" | "question_text" | "marks" | "page_start" | "page_end" | "extraction_state" | "source_text_hash">>): Promise<PyqQuestion | null> {
-  const { data, error } = await db.from("pyq_questions").update(patch).eq("id", id).select("*").maybeSingle();
+export async function updatePyqQuestionForAdmin(db: DbClient, id: string, expectedUpdatedAt: string, patch: Partial<Pick<PyqQuestion, "question_number" | "section" | "question_label" | "question_text" | "marks" | "page_start" | "page_end" | "extraction_state" | "source_text_hash">>): Promise<PyqQuestion | null> {
+  const { data, error } = await db
+    .from("pyq_questions")
+    .update(patch)
+    .eq("id", id)
+    .eq("updated_at", expectedUpdatedAt)
+    .select("*")
+    .maybeSingle();
   if (error) fail(error);
   return data ?? null;
 }

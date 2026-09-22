@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 
-export const PYQ_QUESTION_EXTRACTOR_VERSION = "pyq-deterministic-v1";
+import { PYQ_QUESTION_EXTRACTOR_VERSION } from "./extraction-constants";
+
+export { PYQ_QUESTION_EXTRACTOR_VERSION };
 
 export type PyqExtractionStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "NEEDS_REVIEW";
 export type PyqQuestionState = "EXTRACTED" | "NEEDS_REVIEW" | "VERIFIED";
@@ -50,7 +52,12 @@ function normalizeLine(line: string): string {
   return line.normalize("NFKC").replace(/[\t ]+/g, " ").trim();
 }
 
+function isNoiseLine(line: string): boolean {
+  return NOISE_RE.test(line);
+}
+
 const SECTION_RE = /^(?:SECTION|Section|PART|Part|UNIT|Unit)\s+([A-Z]|[IVX]{1,5}|\d{1,2})(?:\s*[-–:]\s*.*)?$/;
+const NOISE_RE = /^(?:page\s+\d+(?:\s+of\s+\d+)?|\d+\s*\/\s*\d+|usn\s*[:\-]?(?:\s.*)?|date\s*[:\-].*|time\s*[:\-].*|max\.?\s*marks\s*[:\-].*|(?:b\.?e\.?|btech|degree)\s+examination|question\s+paper|examforge\s+synthetic\s+university)$/i;
 const MARK_PATTERNS = [
   /\((\d{1,2})\s*marks?\)/i,
   /\[(\d{1,2})\]/,
@@ -139,6 +146,7 @@ export function parsePyqQuestionsFromText(rawText: string): ParsedPyqQuestions {
     for (const originalLine of pages[pageIndex].split(/\r?\n/)) {
       const line = normalizeLine(originalLine);
       if (!line) continue;
+      if (isNoiseLine(line)) continue;
       if (SECTION_RE.test(line)) {
         section = line.toUpperCase();
         continue;

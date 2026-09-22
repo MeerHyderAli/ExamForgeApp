@@ -9,12 +9,15 @@ import type { DocumentMimeType, ExtractionMethod } from "@/types/document";
 export type ExtractionErrorCode =
   | "unsupported_file"
   | "file_not_found"
+  | "file_too_large"
   | "invalid_document"
   | "extraction_failed"
   | "ocr_failed"
   | "ocr_unavailable"
   | "too_many_pages"
   | "too_much_text"
+  | "too_many_questions"
+  | "source_checksum_mismatch"
   | "insufficient_text"
   | "timeout"
   | "already_processing";
