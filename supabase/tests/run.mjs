@@ -1716,7 +1716,7 @@ const [{ ise_branch_id, ise_scheme_id, ise_semester_id, ise_subject_id }] = awai
   join public.subjects sub on sub.semester_id = sem.id
   where b.code = 'ISE'
   limit 1`);
-let pyqYear = 2060;
+let pyqYear = 2040;
 let pyqHash = 1000;
 const nextPyqYear = () => pyqYear++;
 const nextSha = () => (pyqHash++).toString(16).padStart(64, "0");
@@ -1738,6 +1738,33 @@ async function adminPyqFile(collection, opts = {}) {
      values ($1,$2,$3,null,$4,'application/pdf',10,$5,$6,$7,$8,$9,$10,$11) returning *`,
     [id, collection.id, opts.original_filename ?? `${checksum.slice(0, 8)}.pdf`, key, checksum, opts.status ?? "draft",
       opts.scheme_id ?? null, opts.semester_id ?? null, opts.subject_id ?? null, opts.subject_code ?? null, bob.id]))[0]);
+}
+async function adminPyqExtraction(file, opts = {}) {
+  return asCommit(bob.id, async () => {
+    const [job] = await q(
+      `insert into public.pyq_extraction_jobs (pyq_file_id, status, attempt_count, extractor_version, source_checksum, started_at, completed_at, error_code, error_message)
+       values ($1,$2,$3,$4,$5,now(),now(),$6,$7)
+       on conflict (pyq_file_id) do update set
+         status=excluded.status,
+         attempt_count=excluded.attempt_count,
+         extractor_version=excluded.extractor_version,
+         source_checksum=excluded.source_checksum,
+         started_at=excluded.started_at,
+         completed_at=excluded.completed_at,
+         error_code=excluded.error_code,
+         error_message=excluded.error_message
+       returning *`,
+      [file.id, opts.status ?? "COMPLETED", opts.attempt_count ?? 1, opts.extractor_version ?? "pyq-deterministic-v1", opts.source_checksum ?? nextSha(), opts.error_code ?? null, opts.error_message ?? null]);
+    for (const item of opts.questions ?? []) {
+      await q(
+        `insert into public.pyq_questions
+          (pyq_file_id, extraction_job_id, question_number, section, question_label, question_text, marks, page_start, page_end, extraction_state, extraction_confidence, source_text_hash)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [file.id, job.id, item.question_number ?? null, item.section ?? null, item.question_label, item.question_text,
+          item.marks ?? null, item.page_start ?? null, item.page_end ?? null, item.extraction_state ?? "VERIFIED", item.extraction_confidence ?? 1, item.source_text_hash ?? nextSha()]);
+    }
+    return job;
+  });
 }
 
 await ok("PYQ tables, views and key resolver exist", async () => {
@@ -1956,8 +1983,8 @@ await ok("28. students cannot delete PYQ records", async () => {
 });
 
 await ok("29. PYQ RLS remains enabled", async () => {
-  const rows = await q("select relname from pg_class where relname in ('pyq_collections','pyq_files') and relrowsecurity");
-  assert(rows.length === 2, "RLS disabled on a PYQ table");
+  const rows = await q("select relname from pg_class where relname in ('pyq_collections','pyq_files','pyq_extraction_jobs','pyq_questions') and relrowsecurity");
+  assert(rows.length === 4, "RLS disabled on a PYQ table");
 });
 
 console.log("\nPYQ discovery counts (Phase 34)");
@@ -2112,10 +2139,123 @@ await ok("40. admin PYQ analytics are admin-only and expose published coverage w
   });
 });
 
-await ok("41. PYQ schema intentionally has no question text or module-level PYQ classification", async () => {
-  const cols = await q("select column_name from information_schema.columns where table_schema='public' and table_name='pyq_files' and column_name in ('question_text','topic','module_id')");
-  assert(cols.length === 0, "unexpected question/topic/module column exists on pyq_files");
-  assert((await q("select to_regclass('public.pyq_questions') as r"))[0].r === null, "question-level PYQ table unexpectedly exists");
+await ok("41. PYQ extraction schema exists without module/topic inference columns", async () => {
+  for (const rel of ["pyq_extraction_jobs", "pyq_questions", "student_pyq_questions"]) {
+    assert((await q("select to_regclass($1) as r", [`public.${rel}`]))[0].r === rel, `${rel} missing`);
+  }
+  const cols = await q("select table_name, column_name from information_schema.columns where table_schema='public' and table_name in ('pyq_files','pyq_questions') and column_name in ('topic','module_id','predicted_module_id','ai_confidence')");
+  assert(cols.length === 0, "unexpected topic/module/AI inference column exists");
+  assert((await q("select proname from pg_proc where proname='get_student_pyq_question_analytics'")).length === 1, "question analytics RPC missing");
+});
+
+console.log("\nPYQ question extraction (Phase 36)");
+
+await ok("42. only admins can mutate extraction jobs and question rows", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "published" });
+  await as(alice.id, () => rejects(
+    `insert into public.pyq_extraction_jobs (pyq_file_id, extractor_version) values ($1,'pyq-deterministic-v1')`,
+    /row-level security|permission denied/, [f.id]));
+  await asCommit(bob.id, async () => {
+    const [job] = await q("insert into public.pyq_extraction_jobs (pyq_file_id, status, attempt_count, extractor_version) values ($1,'COMPLETED',1,'pyq-deterministic-v1') returning id", [f.id]);
+    const rows = await q(
+      `insert into public.pyq_questions (pyq_file_id, extraction_job_id, question_label, question_text, extraction_state, source_text_hash)
+       values ($1,$2,'1','Explain deterministic parsing from stored PDF text.','VERIFIED',$3) returning id`,
+      [f.id, job.id, "a".repeat(64)]);
+    assert(rows.length === 1, "admin question insert failed");
+  });
+  await as(alice.id, async () => {
+    assert((await q("select id from public.pyq_extraction_jobs where pyq_file_id=$1", [f.id])).length === 0, "job leaked through base table");
+    assert((await q("select id from public.pyq_questions where pyq_file_id=$1", [f.id])).length === 0, "questions leaked through base table");
+    assert((await q("update public.pyq_questions set extraction_state='VERIFIED' where pyq_file_id=$1 returning id", [f.id])).length === 0, "student updated hidden question row");
+  });
+});
+
+await ok("43. student question view inherits published parent visibility and verified-only policy", async () => {
+  const [freshSubject] = await q(
+    "insert into public.subjects (name, code, scheme_id, branch_id, semester_id) values ($1,$2,$3,$4,$5) returning id",
+    [`Phase36 Visibility ${pyqHash}`, `P36V${pyqHash}`, scheme_id, branch_id, semester_id]);
+  const published = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "jan", status: "published" });
+  const draft = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "jan", status: "draft" });
+  const verifiedFile = await adminPyqFile(published, { status: "published", original_filename: "verified-visible.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P36V${pyqHash}` });
+  const draftFile = await adminPyqFile(published, { status: "draft", original_filename: "draft-hidden.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P36V${pyqHash}` });
+  const draftCollectionFile = await adminPyqFile(draft, { status: "published", original_filename: "draft-collection-hidden.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P36V${pyqHash}` });
+  await adminPyqExtraction(verifiedFile, { questions: [
+    { question_label: "1", question_text: "Explain verified source grounded extraction.", extraction_state: "VERIFIED", source_text_hash: "b".repeat(64), page_start: 1, page_end: 1 },
+    { question_label: "2", question_text: "Explain candidate extraction not visible to students.", extraction_state: "EXTRACTED", source_text_hash: "c".repeat(64), page_start: 1, page_end: 1 },
+    { question_label: "3", question_text: "Explain review state not visible to students.", extraction_state: "NEEDS_REVIEW", source_text_hash: "d".repeat(64), page_start: 2, page_end: 2 },
+  ] });
+  await adminPyqExtraction(draftFile, { questions: [{ question_label: "1", question_text: "Hidden because file is draft.", extraction_state: "VERIFIED", source_text_hash: "e".repeat(64) }] });
+  await adminPyqExtraction(draftCollectionFile, { questions: [{ question_label: "1", question_text: "Hidden because collection is draft.", extraction_state: "VERIFIED", source_text_hash: "f".repeat(64) }] });
+  await as(alice.id, async () => {
+    const rows = await q("select pyq_file_id, question_label, page_start, page_end from public.student_pyq_questions where subject_id=$1", [freshSubject.id]);
+    assert(rows.length === 1, `expected only one verified visible question, got ${rows.length}`);
+    assert(rows[0].pyq_file_id === verifiedFile.id && rows[0].question_label === "1", "wrong visible question");
+    assert(rows[0].page_start === 1 && rows[0].page_end === 1, "page provenance missing");
+    assert(!Object.prototype.hasOwnProperty.call(rows[0], "storage_key"), "storage key leaked");
+    assert(!Object.prototype.hasOwnProperty.call(rows[0], "error_message"), "internal error leaked");
+  });
+  await asCommit(bob.id, async () => q("update public.pyq_files set publication_status='archived' where id=$1", [verifiedFile.id]));
+  await as(alice.id, async () => {
+    assert((await q("select id from public.student_pyq_questions where subject_id=$1", [freshSubject.id])).length === 0, "archived parent still exposed questions");
+  });
+});
+
+await ok("44. question analytics count exact normalized repetitions only from verified published questions", async () => {
+  const [freshSubject] = await q(
+    "insert into public.subjects (name, code, scheme_id, branch_id, semester_id) values ($1,$2,$3,$4,$5) returning id",
+    [`Phase36 Repeats ${pyqHash}`, `P36R${pyqHash}`, scheme_id, branch_id, semester_id]);
+  const c1 = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "jun", status: "published" });
+  const c2 = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "dec", status: "published" });
+  const f1 = await adminPyqFile(c1, { status: "published", original_filename: "repeat-one.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P36R${pyqHash}` });
+  const f2 = await adminPyqFile(c2, { status: "published", original_filename: "repeat-two.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P36R${pyqHash}` });
+  const f3 = await adminPyqFile(c2, { status: "draft", original_filename: "repeat-draft.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P36R${pyqHash}` });
+  const repeatedHash = "1".repeat(64);
+  await adminPyqExtraction(f1, { questions: [{ question_label: "1", question_text: "Explain paging and segmentation.", extraction_state: "VERIFIED", source_text_hash: repeatedHash }] });
+  await adminPyqExtraction(f2, { questions: [
+    { question_label: "1", question_text: "Explain paging and segmentation.", extraction_state: "VERIFIED", source_text_hash: repeatedHash },
+    { question_label: "2", question_text: "Explain virtual memory basics.", extraction_state: "VERIFIED", source_text_hash: "2".repeat(64) },
+    { question_label: "3", question_text: "Unverified exact repeat must not count.", extraction_state: "EXTRACTED", source_text_hash: repeatedHash },
+  ] });
+  await adminPyqExtraction(f3, { questions: [{ question_label: "1", question_text: "Draft exact repeat must not count.", extraction_state: "VERIFIED", source_text_hash: repeatedHash }] });
+  await as(alice.id, async () => {
+    const rows = await q("select facet,value,label,count from public.get_student_pyq_question_analytics($1,null::uuid,null::uuid,$2)", [branch_id, freshSubject.id]);
+    assert(rows.some((r) => r.facet === "summary" && r.value === "questions" && r.count === 3), "verified question count wrong");
+    assert(rows.some((r) => r.facet === "summary" && r.value === "distinct_normalized" && r.count === 2), "distinct hash count wrong");
+    assert(rows.some((r) => r.facet === "summary" && r.value === "repeated_normalized" && r.count === 1), "repeated hash count wrong");
+    assert(rows.some((r) => r.facet === "repeated_question" && r.value === repeatedHash && r.count === 2), "exact repeat row missing");
+  });
+});
+
+await ok("45. extraction jobs are one-row-per-file with safe retry metadata", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "published" });
+  await adminPyqExtraction(f, { status: "NEEDS_REVIEW", attempt_count: 1, error_code: "no_question_boundaries", error_message: "No deterministic question boundaries were found." });
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_extraction_jobs (pyq_file_id, status, attempt_count, extractor_version) values ($1,'COMPLETED',2,'pyq-deterministic-v1')`,
+    /pyq_extraction_jobs_file_unique|duplicate key/, [f.id]));
+  await adminPyqExtraction(f, { status: "COMPLETED", attempt_count: 2, questions: [{ question_label: "1", question_text: "Explain retry replacement semantics.", extraction_state: "VERIFIED", source_text_hash: "3".repeat(64) }] });
+  const jobs = await q("select status, attempt_count, error_code, source_checksum from public.pyq_extraction_jobs where pyq_file_id=$1", [f.id]);
+  assert(jobs.length === 1 && jobs[0].status === "COMPLETED" && jobs[0].attempt_count === 2, "retry metadata not updated");
+  assert(jobs[0].source_checksum === null || /^[0-9a-f]{64}$/.test(jobs[0].source_checksum), "checksum constraint not hexadecimal");
+});
+
+await ok("46. question constraints preserve provenance and conservative states", async () => {
+  const c = await adminPyqCollection({ status: "published" });
+  const f = await adminPyqFile(c, { status: "published" });
+  const job = await adminPyqExtraction(f, { questions: [] });
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_questions (pyq_file_id, extraction_job_id, question_label, question_text, marks, page_start, page_end, extraction_state, source_text_hash)
+     values ($1,$2,'1','Bad page order for deterministic provenance.',5,5,2,'VERIFIED',$3)`,
+    /pyq_questions_page_order_valid|violates check/, [f.id, job.id, "4".repeat(64)]));
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_questions (pyq_file_id, extraction_job_id, question_label, question_text, extraction_state, source_text_hash)
+     values ($1,$2,'1','Bad state should fail.','PREDICTED',$3)`,
+    /pyq_questions_state_valid|violates check/, [f.id, job.id, "5".repeat(64)]));
+  await as(bob.id, () => rejects(
+    `insert into public.pyq_questions (pyq_file_id, extraction_job_id, question_label, question_text, extraction_confidence, extraction_state, source_text_hash)
+     values ($1,$2,'1','Bad confidence should fail.',1.5,'VERIFIED',$3)`,
+    /pyq_questions_confidence_valid|violates check/, [f.id, job.id, "6".repeat(64)]));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

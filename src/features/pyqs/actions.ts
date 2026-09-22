@@ -28,6 +28,7 @@ import {
   type PyqVoid,
 } from "./admin-core";
 import { getMyPyqFileUrl, type StudentPyqUrlResult } from "./core";
+import { extractPyqQuestionsForAdmin, PYQ_EXTRACTION_MESSAGES, updatePyqQuestionForAdminActionCore, type PyqExtractionResult } from "./question-core";
 
 export type { PyqDeleteResult, PyqImportPreviewResult, PyqImportResult, PyqResult } from "./admin-core";
 
@@ -149,6 +150,18 @@ export async function deletePyqCollectionAction(input: unknown): Promise<PyqDele
 
 export async function deletePyqFileAction(input: unknown): Promise<PyqDeleteResult> {
   const result = await withAdmin((ctx) => deletePyqFileForAdmin(ctx, input), { ok: false, code: "delete_failed", message: PYQ_ADMIN_MESSAGES.deleteFailed });
+  if (result.ok) revalidatePyqs();
+  return result;
+}
+
+export async function extractPyqQuestionsAction(input: { fileId: string }): Promise<PyqExtractionResult> {
+  const result = await withAdmin((ctx) => extractPyqQuestionsForAdmin(ctx, input?.fileId), { ok: false, code: "unavailable", message: PYQ_EXTRACTION_MESSAGES.unavailable });
+  if (result.ok) revalidatePyqs();
+  return result;
+}
+
+export async function updatePyqQuestionAction(input: unknown): Promise<PyqResult<unknown>> {
+  const result = await withAdmin((ctx) => updatePyqQuestionForAdminActionCore(ctx, input), { ok: false, message: PYQ_ADMIN_MESSAGES.saveFailed });
   if (result.ok) revalidatePyqs();
   return result;
 }

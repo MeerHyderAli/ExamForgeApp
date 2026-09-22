@@ -117,12 +117,12 @@ export function buildPyqCoverageInsight(rows: PyqAnalyticsRow[]): PyqCoverageIns
     moduleCoverageSupported: false,
     moduleCoverageMessage: "Module-level PYQ coverage is unavailable because stored PYQ files do not contain module-level classification.",
     repeatedQuestionAnalysisSupported: false,
-    repeatedQuestionAnalysisMessage: "Question-level repetition analysis requires extracted question text. Current PYQ storage contains whole papers only.",
+    repeatedQuestionAnalysisMessage: "Exact normalized question repetition is available separately only for verified extracted questions; this paper-coverage card does not infer repeats from whole PDFs.",
     topicAnalysisSupported: false,
-    topicAnalysisMessage: "Topic-level analysis is unavailable because Phase 35 does not infer topics from filenames or use AI extraction.",
+    topicAnalysisMessage: "Topic-level analysis is unavailable because ExamForge does not infer topics from filenames, question text, or AI extraction.",
   };
 }
 
-export function hasQuestionLevelPyqData(): false {
-  return false;
+export function hasQuestionLevelPyqData(): true {
+  return true;
 }

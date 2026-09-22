@@ -1369,6 +1369,128 @@ export type Database = {
           },
         ];
       };
+      pyq_extraction_jobs: {
+        Row: {
+          id: string;
+          pyq_file_id: string;
+          status: string;
+          attempt_count: number;
+          started_at: string | null;
+          completed_at: string | null;
+          error_code: string | null;
+          error_message: string | null;
+          extractor_version: string;
+          source_checksum: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          pyq_file_id: string;
+          status?: string;
+          attempt_count?: number;
+          started_at?: string | null;
+          completed_at?: string | null;
+          error_code?: string | null;
+          error_message?: string | null;
+          extractor_version: string;
+          source_checksum?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          pyq_file_id?: string;
+          status?: string;
+          attempt_count?: number;
+          started_at?: string | null;
+          completed_at?: string | null;
+          error_code?: string | null;
+          error_message?: string | null;
+          extractor_version?: string;
+          source_checksum?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pyq_extraction_jobs_pyq_file_id_fkey";
+            columns: ["pyq_file_id"];
+            isOneToOne: false;
+            referencedRelation: "pyq_files";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      pyq_questions: {
+        Row: {
+          id: string;
+          pyq_file_id: string;
+          extraction_job_id: string;
+          question_number: number | null;
+          section: string | null;
+          question_label: string;
+          question_text: string;
+          marks: number | null;
+          page_start: number | null;
+          page_end: number | null;
+          extraction_state: string;
+          extraction_confidence: number;
+          source_text_hash: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          pyq_file_id: string;
+          extraction_job_id: string;
+          question_number?: number | null;
+          section?: string | null;
+          question_label: string;
+          question_text: string;
+          marks?: number | null;
+          page_start?: number | null;
+          page_end?: number | null;
+          extraction_state?: string;
+          extraction_confidence?: number;
+          source_text_hash: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          pyq_file_id?: string;
+          extraction_job_id?: string;
+          question_number?: number | null;
+          section?: string | null;
+          question_label?: string;
+          question_text?: string;
+          marks?: number | null;
+          page_start?: number | null;
+          page_end?: number | null;
+          extraction_state?: string;
+          extraction_confidence?: number;
+          source_text_hash?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pyq_questions_pyq_file_id_fkey";
+            columns: ["pyq_file_id"];
+            isOneToOne: false;
+            referencedRelation: "pyq_files";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pyq_questions_extraction_job_id_fkey";
+            columns: ["extraction_job_id"];
+            isOneToOne: false;
+            referencedRelation: "pyq_extraction_jobs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       pyq_files: {
         Row: {
           id: string;
@@ -1669,6 +1791,38 @@ export type Database = {
         };
         Relationships: [];
       };
+      /** Phase 36 — student-safe verified extracted PYQ questions; no storage keys or extraction errors. */
+      student_pyq_questions: {
+        Row: {
+          id: string;
+          pyq_file_id: string;
+          question_number: number | null;
+          section: string | null;
+          question_label: string;
+          question_text: string;
+          marks: number | null;
+          page_start: number | null;
+          page_end: number | null;
+          source_text_hash: string;
+          created_at: string;
+          updated_at: string;
+          collection_id: string;
+          branch_id: string;
+          branch_code: string;
+          branch_name: string;
+          exam_year: number;
+          exam_session: string;
+          collection_title: string;
+          scheme_id: string | null;
+          scheme_name: string | null;
+          semester_id: string | null;
+          semester_number: number | null;
+          subject_id: string | null;
+          subject_name: string | null;
+          subject_code: string | null;
+        };
+        Relationships: [];
+      };
       /** Phase 11C — student-safe, self-authorizing projection of important_questions. */
       student_important_questions: {
         Row: {
@@ -1796,6 +1950,15 @@ export type Database = {
         Returns: { facet: string; value: string; label: string; count: number }[];
       };
       get_student_pyq_analytics: {
+        Args: {
+          p_branch_id?: string | null;
+          p_scheme_id?: string | null;
+          p_semester_id?: string | null;
+          p_subject_id?: string | null;
+        };
+        Returns: { facet: string; value: string; label: string; count: number }[];
+      };
+      get_student_pyq_question_analytics: {
         Args: {
           p_branch_id?: string | null;
           p_scheme_id?: string | null;

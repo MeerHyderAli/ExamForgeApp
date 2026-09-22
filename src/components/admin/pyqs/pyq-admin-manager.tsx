@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
-import { AlertTriangle, Archive, CheckCircle2, FileArchive, FileText, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Archive, CheckCircle2, FileArchive, FileText, ListChecks, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
 
 import { PyqCoverageCard } from "@/components/pyqs/pyq-coverage-card";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import {
   createPyqCollectionAction,
   deletePyqCollectionAction,
   deletePyqFileAction,
+  extractPyqQuestionsAction,
   importPyqPdfFilesAction,
   importPyqZipAction,
   previewPyqPdfFilesAction,
@@ -22,12 +23,13 @@ import {
   setPyqCollectionStatusAction,
   setPyqFileStatusAction,
   updatePyqFileMetadataAction,
+  updatePyqQuestionAction,
   type PyqImportPreviewResult,
   type PyqImportResult,
 } from "@/features/pyqs/actions";
 import type { PyqCoverageInsight } from "@/features/pyqs/analytics";
 import { examSessionLabel, PYQ_EXAM_SESSIONS, PYQ_UPLOAD_LIMIT_LABELS } from "@/features/pyqs/schemas";
-import type { Branch, Scheme, Semester, Subject } from "@/types";
+import type { Branch, PyqExtractionJob, PyqQuestion, Scheme, Semester, Subject } from "@/types";
 
 type CollectionRow = {
   id: string;
@@ -101,6 +103,8 @@ export function PyqAdminManager({
   collections,
   selectedCollection,
   files,
+  extractionJobs = [],
+  extractedQuestions = [],
   analytics,
 }: {
   branches: Branch[];
@@ -110,6 +114,8 @@ export function PyqAdminManager({
   collections: CollectionRow[];
   selectedCollection: CollectionRow | null;
   files: FileRow[];
+  extractionJobs?: PyqExtractionJob[];
+  extractedQuestions?: PyqQuestion[];
   analytics: PyqCoverageInsight | null;
 }) {
   const [pending, startTransition] = useTransition();
@@ -137,6 +143,13 @@ export function PyqAdminManager({
   const suspiciousFiles = files.filter((f) => qualityIssues(f).some((issue) => issue !== "Unclassified")).length;
   const duplicateFilenamesVisible = files.length - new Set(files.map((f) => f.original_filename.toLowerCase())).size;
   const duplicateStorageKeysVisible = files.filter((f) => f.storage_key).length - new Set(files.map((f) => f.storage_key).filter(Boolean)).size;
+  const extractionJobByFile = new Map(extractionJobs.map((job) => [job.pyq_file_id, job]));
+  const questionsByFile = new Map<string, PyqQuestion[]>();
+  for (const question of extractedQuestions) {
+    const rows = questionsByFile.get(question.pyq_file_id) ?? [];
+    rows.push(question);
+    questionsByFile.set(question.pyq_file_id, rows);
+  }
 
   const run = (fn: () => Promise<{ ok: boolean; message?: string }>, success: string) => {
     setMessage(null);
@@ -304,14 +317,16 @@ export function PyqAdminManager({
                 const semesterChoices = activeSemesters.filter((s) => !chosen.schemeId || s.scheme_id === chosen.schemeId);
                 const subjectChoices = activeSubjects.filter((s) => !chosen.semesterId || s.semester_id === chosen.semesterId);
                 const issues = qualityIssues(file);
+                const extractionJob = extractionJobByFile.get(file.id) ?? null;
+                const questions = questionsByFile.get(file.id) ?? [];
                 return (
-                  <form
-                    key={file.id}
-                    className="space-y-3 rounded-lg border p-4"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const fd = new FormData(e.currentTarget);
-                      run(() => updatePyqFileMetadataAction({
+                  <div key={file.id} className="space-y-4 rounded-lg border p-4">
+                    <form
+                      className="space-y-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const fd = new FormData(e.currentTarget);
+                        run(() => updatePyqFileMetadataAction({
                         fileId: file.id,
                         title: fd.get("title"),
                         subjectCode: fd.get("subjectCode"),
@@ -365,6 +380,14 @@ export function PyqAdminManager({
                     <Field label="Description"><Textarea name="description" defaultValue={file.description ?? ""} rows={2} /></Field>
                     <Button type="submit" size="sm" loading={pending}>Save metadata</Button>
                   </form>
+                  <ExtractionPanel
+                    fileId={file.id}
+                    job={extractionJob}
+                    questions={questions}
+                    pending={pending}
+                    run={run}
+                  />
+                </div>
                 );
               })}
             </CardContent>
@@ -372,6 +395,101 @@ export function PyqAdminManager({
         </section>
       ) : null}
     </div>
+  );
+}
+
+function extractionVariant(status: string | null | undefined): "success" | "warning" | "danger" | "muted" {
+  if (status === "COMPLETED") return "success";
+  if (status === "FAILED") return "danger";
+  if (status === "NEEDS_REVIEW" || status === "PROCESSING" || status === "PENDING") return "warning";
+  return "muted";
+}
+
+function ExtractionPanel({
+  fileId,
+  job,
+  questions,
+  pending,
+  run,
+}: {
+  fileId: string;
+  job: PyqExtractionJob | null;
+  questions: PyqQuestion[];
+  pending: boolean;
+  run: (fn: () => Promise<{ ok: boolean; message?: string }>, success: string) => void;
+}) {
+  const status = job?.status ?? "NOT_RUN";
+  const verified = questions.filter((q) => q.extraction_state === "VERIFIED").length;
+  const needsReview = questions.filter((q) => q.extraction_state === "NEEDS_REVIEW").length;
+  return (
+    <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="font-medium"><ListChecks aria-hidden className="mr-1 inline size-4" /> Deterministic question extraction</h4>
+            <Badge variant={extractionVariant(status)}>{status.replaceAll("_", " ")}</Badge>
+            <Badge variant="muted">{questions.length} questions</Badge>
+            {verified ? <Badge variant="success">{verified} verified</Badge> : null}
+            {needsReview ? <Badge variant="warning">{needsReview} need review</Badge> : null}
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Original PDF remains authoritative. Extraction is deterministic, optional and reviewable; only VERIFIED questions are visible to students.
+          </p>
+          {job?.completed_at ? <p className="text-muted-foreground text-xs">Last run: {new Date(job.completed_at).toLocaleString()} · {job.extractor_version} · attempts {job.attempt_count}</p> : null}
+          {job?.error_message ? <p className="text-warning text-xs">{job.error_message}</p> : null}
+        </div>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => extractPyqQuestionsAction({ fileId }), "Extraction completed.")}>Run / retry extraction</Button>
+      </div>
+      {questions.length ? (
+        <div className="space-y-3">
+          {questions.map((question) => <QuestionReviewForm key={question.id} question={question} pending={pending} run={run} />)}
+        </div>
+      ) : <p className="text-muted-foreground text-sm">No derived questions stored yet. Run extraction, then review candidates before verification.</p>}
+    </section>
+  );
+}
+
+function QuestionReviewForm({ question, pending, run }: { question: PyqQuestion; pending: boolean; run: (fn: () => Promise<{ ok: boolean; message?: string }>, success: string) => void }) {
+  return (
+    <form
+      className="space-y-3 rounded-lg border bg-background p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        run(() => updatePyqQuestionAction({
+          questionId: question.id,
+          questionNumber: fd.get("questionNumber"),
+          section: fd.get("section"),
+          questionLabel: fd.get("questionLabel"),
+          questionText: fd.get("questionText"),
+          marks: fd.get("marks"),
+          pageStart: fd.get("pageStart"),
+          pageEnd: fd.get("pageEnd"),
+          extractionState: fd.get("extractionState"),
+        }), "Question saved.");
+      }}
+    >
+      <div className="grid gap-3 md:grid-cols-6">
+        <Field label="No."><Input name="questionNumber" type="number" min={1} max={999} defaultValue={question.question_number ?? ""} /></Field>
+        <Field label="Label"><Input name="questionLabel" defaultValue={question.question_label} required /></Field>
+        <Field label="Section"><Input name="section" defaultValue={question.section ?? ""} placeholder="SECTION A" /></Field>
+        <Field label="Marks"><Input name="marks" type="number" min={1} max={100} defaultValue={question.marks ?? ""} /></Field>
+        <Field label="Page start"><Input name="pageStart" type="number" min={1} max={999} defaultValue={question.page_start ?? ""} /></Field>
+        <Field label="Page end"><Input name="pageEnd" type="number" min={1} max={999} defaultValue={question.page_end ?? ""} /></Field>
+      </div>
+      <Field label="Question text"><Textarea name="questionText" defaultValue={question.question_text} rows={3} required /></Field>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Review state">
+          <select name="extractionState" defaultValue={question.extraction_state} className="border-input bg-background rounded-lg border px-3 py-2 text-sm">
+            <option value="EXTRACTED">Extracted</option>
+            <option value="NEEDS_REVIEW">Needs review</option>
+            <option value="VERIFIED">Verified</option>
+          </select>
+        </Field>
+        <p className="text-muted-foreground min-w-0 flex-1 text-xs">Provenance: file-linked row {question.page_start ? `from page ${question.page_start}${question.page_end && question.page_end !== question.page_start ? `–${question.page_end}` : ""}` : "with unknown page"}. Deterministic confidence {(question.extraction_confidence * 100).toFixed(0)}%. Hash is recomputed from normalized text on save.</p>
+        <Button type="submit" size="sm" loading={pending}>Save review</Button>
+      </div>
+    </form>
   );
 }
 

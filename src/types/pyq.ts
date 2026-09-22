@@ -28,8 +28,14 @@ export type PyqCollectionUpdate = TablesUpdate<"pyq_collections">;
 export type PyqFile = Tables<"pyq_files">;
 export type PyqFileInsert = TablesInsert<"pyq_files">;
 export type PyqFileUpdate = TablesUpdate<"pyq_files">;
+export type PyqExtractionJob = Tables<"pyq_extraction_jobs">;
+export type PyqQuestion = Tables<"pyq_questions">;
+export type PyqQuestionInsert = TablesInsert<"pyq_questions">;
+export type PyqQuestionUpdate = TablesUpdate<"pyq_questions">;
 
 export type StudentPyqCollection = Database["public"]["Views"]["student_pyq_collections"]["Row"];
 export type StudentPyqFile = Database["public"]["Views"]["student_pyq_files"]["Row"];
+export type StudentPyqQuestion = Database["public"]["Views"]["student_pyq_questions"]["Row"];
 export type PyqFilterCount = Database["public"]["Functions"]["get_student_pyq_filter_counts"]["Returns"][number];
 export type PyqAnalyticsRow = Database["public"]["Functions"]["get_student_pyq_analytics"]["Returns"][number];
+export type PyqQuestionAnalyticsRow = Database["public"]["Functions"]["get_student_pyq_question_analytics"]["Returns"][number];

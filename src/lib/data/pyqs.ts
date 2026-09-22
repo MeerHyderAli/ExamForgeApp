@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Branch, PyqAnalyticsRow, PyqCollection, PyqFile, PyqFilterCount, StudentPyqCollection, StudentPyqFile } from "@/types";
+import type { Branch, PyqAnalyticsRow, PyqCollection, PyqExtractionJob, PyqFile, PyqFilterCount, PyqQuestion, PyqQuestionAnalyticsRow, StudentPyqCollection, StudentPyqFile } from "@/types";
 
 import { DataError, type DbClient } from "./types";
 
@@ -160,6 +160,74 @@ export async function deletePyqFileRow(db: DbClient, id: string): Promise<{ stor
   const { data, error } = await db.rpc("delete_pyq_file", { p_file_id: id });
   if (error) fail(error);
   return data?.[0] ?? null;
+}
+
+export async function getPyqExtractionJobForAdmin(db: DbClient, fileId: string): Promise<PyqExtractionJob | null> {
+  const { data, error } = await db.from("pyq_extraction_jobs").select("*").eq("pyq_file_id", fileId).maybeSingle();
+  if (error) fail(error);
+  return data ?? null;
+}
+
+export async function listPyqExtractionJobsForAdmin(db: DbClient, fileIds: string[]): Promise<PyqExtractionJob[]> {
+  if (fileIds.length === 0) return [];
+  const { data, error } = await db.from("pyq_extraction_jobs").select("*").in("pyq_file_id", fileIds);
+  if (error) fail(error);
+  return data ?? [];
+}
+
+export async function upsertPyqExtractionJobProcessing(db: DbClient, params: { fileId: string; attemptCount: number; extractorVersion: string; sourceChecksum: string | null }): Promise<PyqExtractionJob> {
+  const { data, error } = await db.from("pyq_extraction_jobs").upsert({
+    pyq_file_id: params.fileId,
+    status: "PROCESSING",
+    attempt_count: params.attemptCount,
+    started_at: new Date().toISOString(),
+    completed_at: null,
+    error_code: null,
+    error_message: null,
+    extractor_version: params.extractorVersion,
+    source_checksum: params.sourceChecksum,
+  }, { onConflict: "pyq_file_id" }).select("*").single();
+  if (error) fail(error);
+  return data;
+}
+
+export async function finishPyqExtractionJob(db: DbClient, id: string, patch: Pick<PyqExtractionJob, "status" | "error_code" | "error_message" | "source_checksum">): Promise<PyqExtractionJob> {
+  const { data, error } = await db.from("pyq_extraction_jobs").update({ ...patch, completed_at: new Date().toISOString() }).eq("id", id).select("*").single();
+  if (error) fail(error);
+  return data;
+}
+
+export async function replacePyqQuestionsForAdmin(db: DbClient, params: { fileId: string; jobId: string; questions: Omit<PyqQuestion, "id" | "created_at" | "updated_at">[] }): Promise<PyqQuestion[]> {
+  const { error: deleteError } = await db.from("pyq_questions").delete().eq("pyq_file_id", params.fileId);
+  if (deleteError) fail(deleteError);
+  if (params.questions.length === 0) return [];
+  const { data, error } = await db.from("pyq_questions").insert(params.questions).select("*");
+  if (error) fail(error);
+  return data ?? [];
+}
+
+export async function listPyqQuestionsForAdmin(db: DbClient, fileIds: string[]): Promise<PyqQuestion[]> {
+  if (fileIds.length === 0) return [];
+  const { data, error } = await db.from("pyq_questions").select("*").in("pyq_file_id", fileIds).order("question_number").order("question_label");
+  if (error) fail(error);
+  return data ?? [];
+}
+
+export async function updatePyqQuestionForAdmin(db: DbClient, id: string, patch: Partial<Pick<PyqQuestion, "question_number" | "section" | "question_label" | "question_text" | "marks" | "page_start" | "page_end" | "extraction_state" | "source_text_hash">>): Promise<PyqQuestion | null> {
+  const { data, error } = await db.from("pyq_questions").update(patch).eq("id", id).select("*").maybeSingle();
+  if (error) fail(error);
+  return data ?? null;
+}
+
+export async function listStudentPyqQuestionAnalytics(db: DbClient, filters: Pick<StudentPyqFilters, "branchId" | "schemeId" | "semesterId" | "subjectId">): Promise<PyqQuestionAnalyticsRow[]> {
+  const { data, error } = await db.rpc("get_student_pyq_question_analytics", {
+    p_branch_id: filters.branchId ?? null,
+    p_scheme_id: filters.schemeId ?? null,
+    p_semester_id: filters.semesterId ?? null,
+    p_subject_id: filters.subjectId ?? null,
+  });
+  if (error) fail(error);
+  return data ?? [];
 }
 
 export interface StudentPyqFilters {

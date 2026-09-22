@@ -2210,3 +2210,96 @@ quiz/results suites):
 - `npm audit`: PASS — **0 vulnerabilities**.
 - `node scripts/qa-smoke.mjs`: PASS — **157 passed, 0 failed** against mock Supabase + `next start`.
 - Browser/manual testing: NOT TESTED.
+
+---
+
+## Phase 36 — Deterministic PYQ Question Extraction & Structured Question Data (IMPLEMENTED, automated gates passed)
+
+### Objective
+- Extend the dedicated PYQ domain so uploaded PDF question papers can optionally produce structured, reviewable question records:
+  `PYQ Collection → PYQ File → Extraction Job → Extracted Questions`.
+- Original uploaded PDFs remain authoritative; extracted rows are derived metadata only.
+
+### Absolute no-AI policy
+- PYQ extraction uses deterministic PDF text extraction plus conservative parsing only.
+- AI/provider invocation in PYQ extraction: **NONE**.
+- No LLMs, Gemini, Groq, OpenRouter, OpenAI, embeddings, vector DB, RAG, OCR provider chain, semantic similarity, AI topic classification, AI question generation, or predictions.
+- If a field cannot be reliably derived from the source PDF text, it is `NULL`, omitted, failed safely, or marked `NEEDS_REVIEW`.
+
+### Database / migrations
+- Added additive migration `supabase/migrations/20260922000001_pyq_question_extraction.sql`.
+- New admin-only base tables:
+  - `pyq_extraction_jobs` with status, attempt count, timestamps, safe error labels, extractor version, source checksum, and one row per `pyq_file_id`.
+  - `pyq_questions` with source file/job provenance, label/number/text/section/marks/page range, review state, deterministic confidence, normalized-text hash, and timestamps.
+- New student-safe view:
+  - `student_pyq_questions` exposes verified question rows only when the parent collection and file are published, extraction job is `COMPLETED`, and active catalog filters pass.
+- New RPC:
+  - `get_student_pyq_question_analytics(...)` returns verified question counts and exact normalized-text repetition rows for published visible PYQs only.
+
+### Extraction implementation
+- Added `src/features/pyqs/question-extraction.ts`:
+  - deterministic Unicode/whitespace normalization;
+  - conservative boundary parser for `1.`, `1)`, `Q1`, `Q1.`, `1(a)`, `1 (a)` style labels;
+  - optional marks parsing for `(10 Marks)`, `[10]`, `10M`, `10 Marks`;
+  - clear section headings only (`SECTION`, `PART`, `UNIT`);
+  - page provenance from form-feed page separators;
+  - SHA-256 normalized text hashes.
+- Added `src/features/pyqs/question-core.ts`:
+  - admin-only extraction orchestration;
+  - private storage download of authorized PYQ PDF;
+  - deterministic native PDF text extraction via `src/lib/extraction/pdf.ts` (`unpdf`);
+  - bounded max-page processing;
+  - safe failure labels;
+  - idempotent replacement of derived questions on retry;
+  - admin review/update core that recomputes normalized text hash when text is edited.
+
+### Admin UI
+- `/admin/pyqs` now shows extraction status/date/version/attempts/question count/errors/review counts per file.
+- Admins can run/retry extraction, inspect derived questions, edit provenance/text/marks/section/labels, and mark rows `EXTRACTED`, `NEEDS_REVIEW`, or `VERIFIED`.
+- Students cannot edit extracted questions.
+
+### Student UX and integrations
+- Students still use the authoritative PDF as the primary source.
+- Structured questions are hidden until verified and student-safe parent visibility passes.
+- Exam Prep adds a separate “PYQ Question Insights” card with verified question counts and exact normalized repetitions.
+- Study Plan adds compact structured-question context only; study priorities/scoring are unchanged.
+- Performance/readiness/SGPA/CGPA/quiz analytics formulas remain unchanged.
+
+### Deterministic repetition semantics
+- Repetition is exact normalized-text identity via `source_text_hash` only.
+- Student wording is: “Same normalized question text found in N stored papers.”
+- No “important”, “likely”, “expected”, “guaranteed”, semantic similarity, or prediction language.
+
+### Security/performance notes
+- Base extraction tables are admin-only under RLS.
+- Student view omits storage keys, checksums, job internals, raw errors, and unverified rows.
+- Parent archive/unpublish automatically hides question rows from students.
+- `/pyqs` render does not parse PDFs.
+- No external queue service was added; extraction is a manual server-side admin action.
+- Extraction operates only on existing stored PYQ PDFs by authorized `pyq_file_id`, not arbitrary paths.
+
+### Tests added/updated
+- Pure parser/no-AI tests in `src/features/pyqs/__tests__/question-extraction.test.ts`.
+- DB/RLS tests in `supabase/tests/run.mjs` for schema existence, RLS, admin-only mutation, verified-only student visibility, parent visibility inheritance, exact repetition analytics, retry uniqueness, provenance/state constraints.
+- Existing analytics tests updated to recognize Phase 36’s separate question-level layer while preserving paper-level coverage semantics and no topic/module inference.
+
+### Verification status
+- `npm test`: PASS — DB harness **171/0** plus node test summaries **848/0** = **1019 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **171 passed, 0 failed**.
+- `npm run pyqs:test`: PASS — **31 passed, 0 failed**.
+- `npm run pyqs-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS; `/admin/pyqs`, `/pyqs`, `/exam-prep`, and `/study-plan` remain dynamic routes.
+- `npm audit`: PASS — **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **157 passed, 0 failed** against mock Supabase + `next start`.
+
+### Manual/browser/external status
+- Browser/manual testing: NOT TESTED in Phase 36.
+- Hosted Supabase/R2/production infrastructure: NOT TESTED in Phase 36.
+
+### Genuine backlog
+- Improve parser support only with deterministic fixtures for additional paper formats.
+- Add optional bulk admin extraction controls if needed; keep bounded and server-side.
+- Consider verified-question browsing/search after product policy is decided; continue to hide unverified rows from students.
+- Add real PDF fixture coverage when representative public-domain/sample papers are available in the repo.

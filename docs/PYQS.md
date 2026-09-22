@@ -1,4 +1,4 @@
-# PYQ Collections and Discovery (Phases 33–34)
+# PYQ Collections, Discovery, Analytics, and Deterministic Question Extraction (Phases 33–36)
 
 The Previous Year Question Paper (PYQ) feature is a dedicated domain. It remains separate from the Notes/Resources `document_sources` hierarchy and uses the existing canonical academic catalog only for optional classification.
 
@@ -25,6 +25,8 @@ Apply migrations in order:
 1. Existing migrations through `20260918000003_academic_catalog_delete.sql`.
 2. `20260919000001_pyq_domain.sql` — PYQ tables, RLS, student-safe views, storage-key resolver, delete helpers.
 3. `20260920000001_pyq_discovery_counts.sql` — additive Phase 34 counts RPC for the student library.
+4. `20260921000001_pyq_analytics.sql` — additive Phase 35 factual PYQ coverage analytics RPCs.
+5. `20260922000001_pyq_question_extraction.sql` — additive Phase 36 deterministic extraction jobs, extracted questions, verified-question view, and exact normalized question analytics.
 
 ## Database model
 
@@ -386,3 +388,182 @@ Question-level repetition analysis requires a future additive extraction/storage
 The schema keeps file-level rows with stable IDs, checksums, optional catalog classification, source metadata, and publication lifecycle. Future phases can add separate extraction/OCR/question-frequency tables referencing `pyq_files` without changing the PYQ upload hierarchy.
 
 Phases 33–35 do **not** perform AI extraction, OCR, scraping, RAG, answer generation, topic inference, repeated-question inference, or VTU data inference.
+
+## Phase 36 — deterministic PDF question extraction
+
+Phase 36 adds optional structured question records derived from uploaded PYQ PDFs:
+
+```text
+PYQ Collection → PYQ File → Extraction Job → Extracted Questions
+```
+
+The original uploaded PDF remains authoritative. Extracted question rows are derived metadata only and never replace, rewrite, or modify the original PDF/R2 object.
+
+### Explicit no-AI policy
+
+PYQ question extraction is deterministic only:
+
+- no LLMs;
+- no Gemini/Groq/OpenAI/OpenRouter calls;
+- no embeddings;
+- no vector database;
+- no RAG;
+- no AI topic classification;
+- no AI question generation;
+- no semantic similarity;
+- no predictions.
+
+If a value cannot be reliably derived from the source text, it is stored as `NULL`/unavailable or the job/question is marked `NEEDS_REVIEW`.
+
+### New tables
+
+#### `pyq_extraction_jobs`
+
+One retryable state row per `pyq_files` row:
+
+- `pyq_file_id` — source paper, unique per job row;
+- `status` — `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `NEEDS_REVIEW`;
+- `attempt_count`;
+- `started_at`, `completed_at`, `created_at`, `updated_at`;
+- `error_code`, `error_message` — safe labels only, not raw stack traces;
+- `extractor_version` — currently `pyq-deterministic-v1`;
+- `source_checksum` — SHA-256 of the source bytes processed during the attempt.
+
+#### `pyq_questions`
+
+Each extracted question is always linked back to one source file and one extraction job:
+
+- `pyq_file_id` — required provenance; no detached question rows;
+- `extraction_job_id`;
+- `question_number` — integer when safely parsed;
+- `question_label` — e.g. `1`, `Q2`, `4(a)`;
+- `section` — clear headings such as `SECTION A`, `PART B`, `UNIT I` only;
+- `question_text`;
+- `marks` — optional, only when a supported pattern is present;
+- `page_start`, `page_end` — PDF page provenance when available, otherwise `NULL`;
+- `extraction_state` — `EXTRACTED`, `NEEDS_REVIEW`, `VERIFIED`;
+- `extraction_confidence` — deterministic confidence marker from `0.00..1.00` for admin review, not an AI score;
+- `source_text_hash` — SHA-256 of deterministic normalized question text.
+
+Question rows intentionally do **not** include `module_id`, topics, predictions, semantic scores, or AI confidence. A section/unit in a paper is not mapped to a VTU module.
+
+### Deterministic PDF text and parser behavior
+
+The Phase 36 extraction action reuses the existing server-side deterministic PDF text reader in `src/lib/extraction/pdf.ts` (`unpdf`). It does not call the generic OCR/provider chain.
+
+Pipeline:
+
+```text
+Admin action
+→ admin guard
+→ load pyq_files row
+→ private storage download by server-side storage key
+→ SHA-256 source checksum
+→ native PDF text extraction with page separators
+→ Unicode/whitespace normalization
+→ conservative question boundary parsing
+→ idempotent replacement of derived question rows
+→ job status update
+```
+
+Supported question boundary patterns are intentionally conservative:
+
+- `1. Question text`
+- `1) Question text`
+- `Q1. Question text`
+- `Q1 Question text`
+- `1(a) Question text`
+- `1 (a) Question text`
+
+Supported marks patterns:
+
+- `(10 Marks)` / `(10 marks)`
+- `[10]`
+- `10M`
+- `10 Marks`
+
+Supported section headings:
+
+- `SECTION A`
+- `PART B`
+- `UNIT I`
+
+Unsupported/ambiguous cases are not guessed. Examples: scanned image-only PDFs with no extractable text, repeated labels in one parsed section, unclear numbering, or marks not matching supported patterns. These produce `NEEDS_REVIEW`, safe errors, or `NULL` marks/pages rather than fabricated values.
+
+### Admin review and retry
+
+`/admin/pyqs` now shows per-file extraction metadata:
+
+- extraction status;
+- last run timestamp;
+- extractor version;
+- attempt count;
+- safe error message;
+- extracted question count;
+- verified count;
+- needs-review count.
+
+Admins can:
+
+- run/retry deterministic extraction for a stored PDF;
+- inspect extracted question text and page provenance;
+- edit question number, label, section, marks, page range, and text;
+- mark rows `EXTRACTED`, `NEEDS_REVIEW`, or `VERIFIED`.
+
+Retry is idempotent for derived data: it reprocesses the original PDF, increments `attempt_count`, updates checksum/version/status, and replaces the extracted rows for that file. It does not modify the original PDF.
+
+### Student visibility and publication policy
+
+Students always retain access to the authoritative PDF through the existing signed-URL flow.
+
+Structured question rows are student-visible only through `student_pyq_questions`, which requires:
+
+- authenticated user;
+- parent collection `published`;
+- parent file `published`;
+- active branch and active optional academic catalog rows;
+- extraction job `COMPLETED`;
+- question `extraction_state = 'VERIFIED'`.
+
+Students never receive:
+
+- private storage keys;
+- checksums;
+- raw extraction job internals;
+- stack traces;
+- admin notes;
+- draft/archived parent rows;
+- unverified extracted questions.
+
+### Exact normalized repetition analytics
+
+Phase 36 adds `get_student_pyq_question_analytics(...)` for verified structured question data only. Inclusion policy:
+
+- published collection;
+- published file;
+- completed extraction job;
+- verified question rows;
+- active catalog filters;
+- matching optional branch/scheme/semester/subject filters.
+
+Duplicate/frequency detection uses only exact deterministic normalized-text hashes. It is not semantic similarity. The student-facing wording is:
+
+> Same normalized question text found in N stored papers.
+
+Do not describe repeats as “important”, “likely”, “expected”, “guaranteed”, or predictive.
+
+### Exam Prep and Study Plan integration
+
+Exam Prep now displays a separate “PYQ Question Insights” card when a subject is selected. It shows verified extracted-question counts and exact normalized repetitions only.
+
+Study Plan shows a compact contextual “structured PYQ questions available” card for the selected subject. Study-plan priorities and scoring are unchanged.
+
+No performance/readiness/SGPA/CGPA/quiz formulas were changed.
+
+### Operational limits
+
+- Normal `/pyqs` rendering does not parse PDFs.
+- Extraction is a manual/server-side admin action; no external queue service is required.
+- Extraction is bounded by PDF page limit in the deterministic PDF reader.
+- Checksum/version/status metadata avoids treating derived rows as authoritative source data.
+- Source access is limited to authorized stored PYQ PDFs; no arbitrary filesystem paths are accepted.

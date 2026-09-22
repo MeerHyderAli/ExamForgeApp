@@ -74,15 +74,15 @@ test("empty dataset remains a truthful no-data state", () => {
   assert.deepEqual(insight.sessions, []);
 });
 
-test("module, topic and repeated-question analysis are not falsely generated without stored metadata", () => {
+test("module and topic analytics are not inferred; question repeats are separate verified data", () => {
   const insight = buildPyqCoverageInsight(rows);
   assert.equal(insight.moduleCoverageSupported, false);
   assert.match(insight.moduleCoverageMessage, /do not contain module-level classification/);
   assert.equal(insight.repeatedQuestionAnalysisSupported, false);
-  assert.match(insight.repeatedQuestionAnalysisMessage, /extracted question text/);
+  assert.match(insight.repeatedQuestionAnalysisMessage, /verified extracted questions/);
   assert.equal(insight.topicAnalysisSupported, false);
   assert.match(insight.topicAnalysisMessage, /does not infer topics/);
-  assert.equal(hasQuestionLevelPyqData(), false);
+  assert.equal(hasQuestionLevelPyqData(), true);
 });
 
 test("Exam Prep and Study Plan integrate PYQ context without changing performance/readiness formulas", () => {

@@ -6,10 +6,11 @@ import { StudyPlanHeader } from "@/components/study-planner/study-plan-header";
 import { StudyPlanScope } from "@/components/study-planner/study-plan-scope";
 import { StudyPlanView } from "@/components/study-planner/study-plan-view";
 import { PyqCoverageCard } from "@/components/pyqs/pyq-coverage-card";
+import { PyqQuestionInsightCard } from "@/components/pyqs/pyq-question-insight-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toSubjectOptions } from "@/features/exam-prep/selection";
 import { requireOnboardedUser } from "@/features/profile/guards";
-import { loadStudentPyqCoverageInsight } from "@/features/pyqs/analytics-server";
+import { loadStudentPyqCoverageInsight, loadStudentPyqQuestionInsight } from "@/features/pyqs/analytics-server";
 import { pyqHref } from "@/features/pyqs/core";
 import { getMyStudyPlanWithProgress } from "@/features/study-progress/core";
 import { listSubjectsWithModules } from "@/lib/data/academic";
@@ -43,13 +44,17 @@ export default async function StudyPlanPage({ searchParams }: PageProps<"/study-
   const { context } = academicContextFromParams(params, subjects);
   const result = await getMyStudyPlanWithProgress({ db, user: { id: user.id }, profile }, context);
   const selectedSubject = context.subjectId ? subjects.find((subject) => subject.id === context.subjectId) ?? null : null;
-  const pyqInsight = selectedSubject
-    ? await loadStudentPyqCoverageInsight(db, {
-        branchId: profile.branch_id,
-        semesterId: profile.semester_id,
-        subjectId: selectedSubject.id,
-      }).catch(() => null)
-    : null;
+  const pyqFilters = selectedSubject ? {
+    branchId: profile.branch_id,
+    semesterId: profile.semester_id,
+    subjectId: selectedSubject.id,
+  } : null;
+  const [pyqInsight, pyqQuestionInsight] = pyqFilters
+    ? await Promise.all([
+        loadStudentPyqCoverageInsight(db, pyqFilters).catch(() => null),
+        loadStudentPyqQuestionInsight(db, pyqFilters).catch(() => null),
+      ])
+    : [null, null];
   const subjectPyqHref = selectedSubject && pyqInsight?.totalPublishedPapers
     ? pyqHref({ branchId: profile.branch_id, semesterId: profile.semester_id, subjectId: selectedSubject.id })
     : null;
@@ -68,6 +73,15 @@ export default async function StudyPlanPage({ searchParams }: PageProps<"/study-
               href={subjectPyqHref}
               cta="Open Subject PYQs"
               emptyMessage="No published PYQs are currently available for this selected subject."
+            />
+          ) : null}
+          {selectedSubject ? (
+            <PyqQuestionInsightCard
+              title="Structured PYQ questions available"
+              description={`Verified extracted question counts for ${selectedSubject.name}. Study-plan priorities are unchanged.`}
+              insight={pyqQuestionInsight}
+              href={subjectPyqHref ?? "/pyqs"}
+              compact
             />
           ) : null}
           <StudyPlanView

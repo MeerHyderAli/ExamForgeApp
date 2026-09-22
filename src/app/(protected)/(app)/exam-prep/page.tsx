@@ -11,9 +11,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PyqCoverageCard } from "@/components/pyqs/pyq-coverage-card";
+import { PyqQuestionInsightCard } from "@/components/pyqs/pyq-question-insight-card";
 import { getExamPrepWorkspace } from "@/features/exam-prep/core";
 import { requireOnboardedUser } from "@/features/profile/guards";
-import { loadStudentPyqCoverageInsight } from "@/features/pyqs/analytics-server";
+import { loadStudentPyqCoverageInsight, loadStudentPyqQuestionInsight } from "@/features/pyqs/analytics-server";
 import { pyqHref } from "@/features/pyqs/core";
 import { EXAM_PREP_RECENT_LIMIT } from "@/features/study-progress/constants";
 import { getRecentProgressSummary } from "@/features/study-progress/core";
@@ -38,13 +39,17 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
   const result = await getExamPrepWorkspace({ db, user: { id: user.id }, profile }, params);
   // Phase 16: concise recent-progress card, scoped to the validated subject selection.
   const selectedSubject = result.ok ? result.workspace.selection.subject : null;
-  const pyqInsight = selectedSubject
-    ? await loadStudentPyqCoverageInsight(db, {
-        branchId: profile.branch_id,
-        semesterId: profile.semester_id,
-        subjectId: selectedSubject.id,
-      }).catch(() => null)
-    : null;
+  const pyqFilters = selectedSubject ? {
+    branchId: profile.branch_id,
+    semesterId: profile.semester_id,
+    subjectId: selectedSubject.id,
+  } : null;
+  const [pyqInsight, pyqQuestionInsight] = pyqFilters
+    ? await Promise.all([
+        loadStudentPyqCoverageInsight(db, pyqFilters).catch(() => null),
+        loadStudentPyqQuestionInsight(db, pyqFilters).catch(() => null),
+      ])
+    : [null, null];
   const subjectPyqHref = selectedSubject && pyqInsight?.totalPublishedPapers
     ? pyqHref({ branchId: profile.branch_id, semesterId: profile.semester_id, subjectId: selectedSubject.id })
     : "/pyqs";
@@ -83,6 +88,14 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
               </CardContent>
             </Card>
           )}
+          {selectedSubject ? (
+            <PyqQuestionInsightCard
+              title="PYQ Question Insights"
+              description={`Verified extracted question counts for ${selectedSubject.name}. Repeats mean exact normalized text only; they are not predictions.`}
+              insight={pyqQuestionInsight}
+              href={subjectPyqHref}
+            />
+          ) : null}
           {recent ? <PreparationRecentProgress summary={recent} subjectName={selectedSubject?.name ?? null} now={new Date()} /> : null}
           {result.workspace.subjects.length > 0 ? (
             <ReadinessLinkCard

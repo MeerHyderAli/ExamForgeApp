@@ -4,7 +4,7 @@ import { PyqAdminManager } from "@/components/admin/pyqs/pyq-admin-manager";
 import { requireAdmin } from "@/features/admin/guards";
 import { listBranches, listSchemes } from "@/lib/data/academic";
 import { loadAdminPyqCoverageInsight } from "@/features/pyqs/analytics-server";
-import { getPyqCollectionById, listPyqCollectionsForAdmin, listPyqFilesForAdmin } from "@/lib/data/pyqs";
+import { getPyqCollectionById, listPyqCollectionsForAdmin, listPyqExtractionJobsForAdmin, listPyqFilesForAdmin, listPyqQuestionsForAdmin } from "@/lib/data/pyqs";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "PYQ Manager" };
@@ -24,12 +24,15 @@ export default async function AdminPyqsPage({ searchParams }: PageProps<"/admin/
   const selectedId = typeof params.collection === "string" ? params.collection : collections[0]?.id;
   const selectedCollection = selectedId ? await getPyqCollectionById(db, selectedId).catch(() => null) : null;
   const files = selectedCollection ? await listPyqFilesForAdmin(db, selectedCollection.id).catch(() => []) : [];
-  const [semesters, subjects] = selectedCollection
+  const fileIds = files.map((file) => file.id);
+  const [semesters, subjects, extractionJobs, extractedQuestions] = selectedCollection
     ? await Promise.all([
         db.from("semesters").select("*").eq("branch_id", selectedCollection.branch_id).order("number").then((r) => r.data ?? []),
         db.from("subjects").select("*").eq("branch_id", selectedCollection.branch_id).order("code", { nullsFirst: false }).order("name").then((r) => r.data ?? []),
+        listPyqExtractionJobsForAdmin(db, fileIds).catch(() => []),
+        listPyqQuestionsForAdmin(db, fileIds).catch(() => []),
       ])
-    : [[], []];
+    : [[], [], [], []];
 
   return (
     <div className="space-y-8">
@@ -46,6 +49,8 @@ export default async function AdminPyqsPage({ searchParams }: PageProps<"/admin/
         collections={collections}
         selectedCollection={selectedCollection}
         files={files}
+        extractionJobs={extractionJobs}
+        extractedQuestions={extractedQuestions}
         analytics={analytics}
       />
     </div>
