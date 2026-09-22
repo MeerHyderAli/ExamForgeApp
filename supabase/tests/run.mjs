@@ -2034,6 +2034,90 @@ await ok("35. duplicate PYQ storage keys are rejected without deleting existing 
   assert((await q("select id from public.pyq_files where id=$1", [f.id])).length === 1, "original file was removed after collision");
 });
 
+console.log("\nPYQ analytics (Phase 35)");
+
+await ok("36. student PYQ analytics RPC exists and is authenticated-only", async () => {
+  assert((await q("select proname from pg_proc where proname='get_student_pyq_analytics'")).length === 1, "student analytics RPC missing");
+  assert((await q("select proname from pg_proc where proname='get_admin_pyq_analytics'")).length === 1, "admin analytics RPC missing");
+  await as(null, () => rejects(
+    "select * from public.get_student_pyq_analytics(null::uuid,null::uuid,null::uuid,null::uuid)",
+    /permission denied/));
+});
+
+await ok("37. student PYQ analytics are published-only and exclude drafts/archived rows", async () => {
+  const [freshSubject] = await q(
+    "insert into public.subjects (name, code, scheme_id, branch_id, semester_id) values ($1,$2,$3,$4,$5) returning id",
+    [`Phase35 Analytics ${pyqHash}`, `P35A${pyqHash}`, scheme_id, branch_id, semester_id]);
+  const year = nextPyqYear();
+  const published = await adminPyqCollection({ branch: branch_id, year, session: "jul", status: "published" });
+  const draftCollection = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "jul", status: "draft" });
+  const archivedCollection = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "jul", status: "archived" });
+  await adminPyqFile(published, { status: "published", original_filename: "analytics-published.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P35A${pyqHash}` });
+  await adminPyqFile(published, { status: "draft", original_filename: "analytics-draft-file.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P35A${pyqHash}` });
+  await adminPyqFile(published, { status: "archived", original_filename: "analytics-archived-file.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P35A${pyqHash}` });
+  await adminPyqFile(draftCollection, { status: "published", original_filename: "analytics-draft-collection.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P35A${pyqHash}` });
+  await adminPyqFile(archivedCollection, { status: "published", original_filename: "analytics-archived-collection.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P35A${pyqHash}` });
+  await as(alice.id, async () => {
+    const rows = await q("select facet,value,count from public.get_student_pyq_analytics($1,null::uuid,null::uuid,$2)", [branch_id, freshSubject.id]);
+    assert(rows.some((r) => r.facet === "summary" && r.value === "total" && r.count === 1), "unpublished rows counted");
+    assert(rows.some((r) => r.facet === "year" && r.value === String(year) && r.count === 1), "published year missing");
+  });
+});
+
+await ok("38. student PYQ analytics expose branch/year/session/year-session distributions", async () => {
+  const year = nextPyqYear();
+  const jan = await adminPyqCollection({ branch: branch_id, year, session: "jan", status: "published" });
+  const dec = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "dec", status: "published" });
+  await adminPyqFile(jan, { status: "published", original_filename: "dist-jan.pdf" });
+  await adminPyqFile(dec, { status: "published", original_filename: "dist-dec.pdf" });
+  await as(alice.id, async () => {
+    const rows = await q("select facet,value,count from public.get_student_pyq_analytics($1,null::uuid,null::uuid,null::uuid)", [branch_id]);
+    assert(rows.some((r) => r.facet === "branch" && r.value === branch_id && r.count >= 2), "branch distribution missing");
+    assert(rows.some((r) => r.facet === "year" && r.value === String(year) && r.count === 1), "year distribution missing");
+    assert(rows.some((r) => r.facet === "session" && r.value === "jan" && r.count >= 1), "session distribution missing");
+    assert(rows.some((r) => r.facet === "year_session" && r.value === `${year}:jan` && r.count === 1), "year/session distribution missing");
+  });
+});
+
+await ok("39. student PYQ analytics count subject/semester coverage and keep unclassified papers unattributed", async () => {
+  const [freshSubject] = await q(
+    "insert into public.subjects (name, code, scheme_id, branch_id, semester_id) values ($1,$2,$3,$4,$5) returning id",
+    [`Phase35 Subject Coverage ${pyqHash}`, `P35S${pyqHash}`, scheme_id, branch_id, semester_id]);
+  const year = nextPyqYear();
+  const c = await adminPyqCollection({ branch: branch_id, year, session: "jun", status: "published" });
+  await adminPyqFile(c, { status: "published", original_filename: "subject-classified.pdf", scheme_id, semester_id, subject_id: freshSubject.id, subject_code: `P35S${pyqHash}` });
+  await adminPyqFile(c, { status: "published", original_filename: "subject-unclassified.pdf" });
+  await as(alice.id, async () => {
+    const subjectRows = await q("select facet,value,count from public.get_student_pyq_analytics($1,null::uuid,null::uuid,$2)", [branch_id, freshSubject.id]);
+    assert(subjectRows.some((r) => r.facet === "summary" && r.value === "total" && r.count === 1), "subject total wrong");
+    assert(subjectRows.some((r) => r.facet === "semester" && r.value === semester_id && r.count === 1), "semester coverage missing for subject");
+    const branchRows = await q("select facet,value,count from public.get_student_pyq_analytics($1,null::uuid,null::uuid,null::uuid)", [branch_id]);
+    assert(branchRows.some((r) => r.facet === "summary" && r.value === "unclassified" && r.count >= 1), "unclassified branch count missing");
+    assert(!subjectRows.some((r) => r.facet === "subject" && r.count > 1), "unclassified paper was attributed to subject");
+  });
+});
+
+await ok("40. admin PYQ analytics are admin-only and expose published coverage without storage keys", async () => {
+  const c = await adminPyqCollection({ branch: branch_id, year: nextPyqYear(), session: "dec", status: "published" });
+  await adminPyqFile(c, { status: "published", original_filename: "admin-analytics.pdf", scheme_id, semester_id, subject_id: os.id, subject_code: "BCS303" });
+  await as(alice.id, async () => {
+    const rows = await q("select * from public.get_admin_pyq_analytics()");
+    assert(rows.length === 0, "student saw admin analytics");
+  });
+  await as(bob.id, async () => {
+    const rows = await q("select * from public.get_admin_pyq_analytics()");
+    assert(rows.some((r) => r.facet === "summary" && r.value === "total_published" && r.count >= 1), "admin published total missing");
+    assert(rows.some((r) => r.facet === "subject" && r.value === os.id && r.count >= 1), "admin subject coverage missing");
+    assert(!rows.some((r) => Object.prototype.hasOwnProperty.call(r, "storage_key")), "storage key leaked");
+  });
+});
+
+await ok("41. PYQ schema intentionally has no question text or module-level PYQ classification", async () => {
+  const cols = await q("select column_name from information_schema.columns where table_schema='public' and table_name='pyq_files' and column_name in ('question_text','topic','module_id')");
+  assert(cols.length === 0, "unexpected question/topic/module column exists on pyq_files");
+  assert((await q("select to_regclass('public.pyq_questions') as r"))[0].r === null, "question-level PYQ table unexpectedly exists");
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.close();
 process.exit(failed ? 1 : 0);

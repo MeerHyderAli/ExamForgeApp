@@ -1795,6 +1795,19 @@ export type Database = {
         };
         Returns: { facet: string; value: string; label: string; count: number }[];
       };
+      get_student_pyq_analytics: {
+        Args: {
+          p_branch_id?: string | null;
+          p_scheme_id?: string | null;
+          p_semester_id?: string | null;
+          p_subject_id?: string | null;
+        };
+        Returns: { facet: string; value: string; label: string; count: number }[];
+      };
+      get_admin_pyq_analytics: {
+        Args: Record<PropertyKey, never>;
+        Returns: { facet: string; value: string; label: string; count: number }[];
+      };
       pyq_entity_dependents: {
         Args: { p_kind: string; p_id: string };
         Returns: { dependent: string; count: number }[];

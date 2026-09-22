@@ -10,9 +10,11 @@ import { ReadinessLinkCard } from "@/components/readiness/readiness-link-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { PyqCoverageCard } from "@/components/pyqs/pyq-coverage-card";
 import { getExamPrepWorkspace } from "@/features/exam-prep/core";
 import { requireOnboardedUser } from "@/features/profile/guards";
-import { resolveContextualPyqHref } from "@/features/pyqs/core";
+import { loadStudentPyqCoverageInsight } from "@/features/pyqs/analytics-server";
+import { pyqHref } from "@/features/pyqs/core";
 import { EXAM_PREP_RECENT_LIMIT } from "@/features/study-progress/constants";
 import { getRecentProgressSummary } from "@/features/study-progress/core";
 import { createClient } from "@/lib/supabase/server";
@@ -36,11 +38,16 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
   const result = await getExamPrepWorkspace({ db, user: { id: user.id }, profile }, params);
   // Phase 16: concise recent-progress card, scoped to the validated subject selection.
   const selectedSubject = result.ok ? result.workspace.selection.subject : null;
-  const pyqHref = await resolveContextualPyqHref(db, {
-    branchId: profile.branch_id,
-    semesterId: profile.semester_id,
-    subjectId: selectedSubject?.id ?? null,
-  });
+  const pyqInsight = selectedSubject
+    ? await loadStudentPyqCoverageInsight(db, {
+        branchId: profile.branch_id,
+        semesterId: profile.semester_id,
+        subjectId: selectedSubject.id,
+      }).catch(() => null)
+    : null;
+  const subjectPyqHref = selectedSubject && pyqInsight?.totalPublishedPapers
+    ? pyqHref({ branchId: profile.branch_id, semesterId: profile.semester_id, subjectId: selectedSubject.id })
+    : "/pyqs";
   const recent = result.ok && result.workspace.subjects.length > 0
     ? await getRecentProgressSummary({ db, user: { id: user.id }, profile }, { subjectId: selectedSubject?.id ?? null, limit: EXAM_PREP_RECENT_LIMIT }).catch(() => null)
     : null;
@@ -51,20 +58,31 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
       {result.ok ? (
         <>
           <ExamPrepView workspace={result.workspace} />
-          <Card>
-            <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
-                  <FileQuestion className="size-5" aria-hidden />
-                </span>
-                <div className="space-y-1">
-                  <h2 className="font-medium">Previous Year Questions</h2>
-                  <p className="text-muted-foreground text-sm">Open PYQs filtered to your branch, semester and selected subject where available.</p>
+          {pyqInsight && selectedSubject ? (
+            <PyqCoverageCard
+              title="PYQ Coverage"
+              description={`Observed PYQ coverage for ${selectedSubject.name}. These counts describe stored published papers only; they are not predictions.`}
+              insight={pyqInsight}
+              href={subjectPyqHref}
+              cta="View Subject PYQs"
+              emptyMessage="No published PYQs are currently available for this subject."
+            />
+          ) : (
+            <Card>
+              <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+                    <FileQuestion className="size-5" aria-hidden />
+                  </span>
+                  <div className="space-y-1">
+                    <h2 className="font-medium">Previous Year Questions</h2>
+                    <p className="text-muted-foreground text-sm">Open PYQs filtered to your branch, semester and selected subject where available.</p>
+                  </div>
                 </div>
-              </div>
-              <Button asChild variant="outline" className="shrink-0"><Link href={pyqHref}>Open PYQs</Link></Button>
-            </CardContent>
-          </Card>
+                <Button asChild variant="outline" className="shrink-0"><Link href="/pyqs">Open PYQs</Link></Button>
+              </CardContent>
+            </Card>
+          )}
           {recent ? <PreparationRecentProgress summary={recent} subjectName={selectedSubject?.name ?? null} now={new Date()} /> : null}
           {result.workspace.subjects.length > 0 ? (
             <ReadinessLinkCard

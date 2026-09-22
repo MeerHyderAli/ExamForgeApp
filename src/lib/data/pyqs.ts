@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Branch, PyqCollection, PyqFile, PyqFilterCount, StudentPyqCollection, StudentPyqFile } from "@/types";
+import type { Branch, PyqAnalyticsRow, PyqCollection, PyqFile, PyqFilterCount, StudentPyqCollection, StudentPyqFile } from "@/types";
 
 import { DataError, type DbClient } from "./types";
 
@@ -222,6 +222,23 @@ export async function listPyqFilterCounts(db: DbClient, filters: StudentPyqFilte
     p_subject_id: filters.subjectId ?? null,
     p_subject_code: filters.subjectCode ?? null,
   });
+  if (error) fail(error);
+  return data ?? [];
+}
+
+export async function listStudentPyqAnalytics(db: DbClient, filters: Pick<StudentPyqFilters, "branchId" | "schemeId" | "semesterId" | "subjectId">): Promise<PyqAnalyticsRow[]> {
+  const { data, error } = await db.rpc("get_student_pyq_analytics", {
+    p_branch_id: filters.branchId ?? null,
+    p_scheme_id: filters.schemeId ?? null,
+    p_semester_id: filters.semesterId ?? null,
+    p_subject_id: filters.subjectId ?? null,
+  });
+  if (error) fail(error);
+  return data ?? [];
+}
+
+export async function listAdminPyqAnalytics(db: DbClient): Promise<PyqAnalyticsRow[]> {
+  const { data, error } = await db.rpc("get_admin_pyq_analytics", {});
   if (error) fail(error);
   return data ?? [];
 }

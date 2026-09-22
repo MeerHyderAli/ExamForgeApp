@@ -32,3 +32,4 @@ export type PyqFileUpdate = TablesUpdate<"pyq_files">;
 export type StudentPyqCollection = Database["public"]["Views"]["student_pyq_collections"]["Row"];
 export type StudentPyqFile = Database["public"]["Views"]["student_pyq_files"]["Row"];
 export type PyqFilterCount = Database["public"]["Functions"]["get_student_pyq_filter_counts"]["Returns"][number];
+export type PyqAnalyticsRow = Database["public"]["Functions"]["get_student_pyq_analytics"]["Returns"][number];

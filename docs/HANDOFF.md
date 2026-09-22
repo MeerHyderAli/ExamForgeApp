@@ -2166,3 +2166,47 @@ quiz/results suites):
 ### Notes/backlog
 - No genuine Phase 34 backlog items were deferred in this pass.
 - A logged full-test rerun failed once with `EADDRINUSE 0.0.0.0:54321` because the smoke mock Supabase process was still running; after stopping the smoke services, the final logged `npm test` pass completed at 998/0.
+
+---
+
+## Phase 35 — PYQ Intelligence & Exam Preparation Insights (IMPLEMENTED, automated gates passed)
+
+### Scope preserved
+- Built on completed Phases 33/34 without replacing `/pyqs`, `/admin/pyqs`, `pyq_collections`, `pyq_files`, private R2 signed URLs, canonical catalog relationships, RLS, archive restrictions, or CORE/free PYQs.
+- No scraping, VTU portal access, AI/OCR/RAG, predictions, rankings, payment/auth changes, premium gating, public R2, duplicate academic hierarchy, or merge into `document_sources`.
+
+### Data investigation result
+- Current PYQ storage contains whole paper files plus optional scheme/semester/subject metadata.
+- Current PYQ storage does **not** contain individual question text, topic metadata, `module_id`, or question-level rows.
+- Therefore Phase 35 implements paper-level and classification-level analytics only. Question repetition, topic analysis, and module-level PYQ coverage are intentionally deferred rather than inferred from filenames/titles.
+
+### Database / analytics
+- Added additive migration `supabase/migrations/20260921000001_pyq_analytics.sql`.
+- New RPCs:
+  - `get_student_pyq_analytics(uuid, uuid, uuid, uuid)` — authenticated, published-only, student-safe aggregate rows.
+  - `get_admin_pyq_analytics()` — admin-only aggregate rows for content-quality analytics.
+- Counting semantics: one published PYQ file counts once per applicable facet (branch, year, session, year/session, scheme, semester, subject). Unclassified files count for branch/year/session only and are not attributed to subjects/modules/topics.
+- Coverage thresholds centralized in `src/features/pyqs/analytics.ts`: NO_DATA=0, LIMITED=1–2, PARTIAL=3–5, GOOD=6+.
+
+### UI integrations
+- Exam Prep displays a factual PYQ coverage card for the validated selected subject: total stored published papers, year range, sessions, distributions, classified/unclassified counts, and a filtered PYQ link when subject PYQs exist.
+- Study Plan displays optional PYQ context for a validated selected subject; study-plan priorities remain unchanged.
+- `/admin/pyqs` shows published PYQ coverage analytics for admins: totals, branch/year/session distributions, classified/unclassified counts, and subject/semester coverage where metadata exists.
+- Performance and Readiness formulas remain unchanged and do not import/use PYQ analytics.
+
+### Question/topic/module limitations
+- Module-level coverage is shown as unavailable because PYQ files do not contain module-level classification.
+- Repeated-question analysis is unavailable because there is no extracted question text table/column.
+- Topic analysis is unavailable because Phase 35 does not infer topics or use AI.
+
+### Verification status
+- `npm test`: PASS — DB harness **166/0** plus node summaries **843/0** = **1009 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **166 passed, 0 failed**.
+- `npm run pyqs:test`: PASS — **26 passed, 0 failed**.
+- `npm run pyqs-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- `npm audit`: PASS — **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **157 passed, 0 failed** against mock Supabase + `next start`.
+- Browser/manual testing: NOT TESTED.

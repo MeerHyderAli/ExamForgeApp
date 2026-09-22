@@ -9,6 +9,7 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 
 import { PyqAdminManager } from "@/components/admin/pyqs/pyq-admin-manager";
 import { PyqLibrary } from "@/components/pyqs/pyq-library";
+import { buildPyqCoverageInsight } from "@/features/pyqs/analytics";
 import type { PyqLibraryState } from "@/features/pyqs/core";
 import type { Branch, Scheme, Semester, Subject } from "@/types";
 
@@ -91,6 +92,16 @@ test("admin PYQ manager renders create, ZIP, multi-PDF and classification contro
       collections={[{ id: U(10), branch_id: branch.id, exam_year: 2025, exam_session: "jun", title: "CSE June 2025", description: null, publication_status: "draft", file_count: 1, published_file_count: 0, branch }]}
       selectedCollection={{ id: U(10), branch_id: branch.id, exam_year: 2025, exam_session: "jun", title: "CSE June 2025", description: null, publication_status: "draft", file_count: 1, published_file_count: 0, branch }}
       files={[{ id: U(11), original_filename: "BCS501.pdf", title: null, file_size: 2048, publication_status: "draft", scheme_id: null, semester_id: null, subject_id: null, subject_code: "BCS501", source_name: null, description: null }]}
+      analytics={buildPyqCoverageInsight([
+        { facet: "summary", value: "total_published", label: "Published papers", count: 1 },
+        { facet: "summary", value: "classified", label: "Classified", count: 1 },
+        { facet: "summary", value: "unclassified", label: "Unclassified", count: 0 },
+        { facet: "branch", value: branch.id, label: "CSE — Computer Science", count: 1 },
+        { facet: "year", value: "2025", label: "2025", count: 1 },
+        { facet: "session", value: "jun", label: "jun", count: 1 },
+        { facet: "semester", value: semester.id, label: "Semester 5", count: 1 },
+        { facet: "subject", value: subject.id, label: "BCS501 — Computer Networks", count: 1 },
+      ])}
     />
   );
   const t = text(h);
@@ -98,6 +109,8 @@ test("admin PYQ manager renders create, ZIP, multi-PDF and classification contro
   assert.match(t, /ZIP upload/);
   assert.match(t, /Multiple PDF upload/);
   assert.match(t, /Import valid files/);
+  assert.match(t, /Published PYQ coverage analytics/);
+  assert.match(t, /Branch coverage/);
   assert.match(t, /Quality overview/);
   assert.match(t, /Unclassified files here/);
   assert.match(t, /Unclassified/);

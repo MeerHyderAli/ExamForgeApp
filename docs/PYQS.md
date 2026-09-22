@@ -281,8 +281,108 @@ Permanent delete rules:
 - Files can be deleted through `delete_pyq_file(uuid)`, which returns the private storage key for server-side cleanup.
 - If R2 cleanup fails after DB deletion, the action reports `storageCleanup: "failed"`; it does not falsely report a fully clean deletion.
 
-## Future AI extension point
+## Phase 35 analytics model
+
+Phase 35 adds a factual PYQ analytics layer. It answers preparation-coverage questions from the PYQs stored in ExamForge; it does **not** predict exam questions.
+
+Additive migration:
+
+- `20260921000001_pyq_analytics.sql`
+
+New aggregate RPCs:
+
+- `get_student_pyq_analytics(branch, scheme, semester, subject)` — authenticated, publication-aware, student-safe counts.
+- `get_admin_pyq_analytics()` — database-admin-only coverage counts for `/admin/pyqs`.
+
+Both return aggregate rows only: `facet`, `value`, `label`, `count`. They never return storage keys, checksums, uploaded-by metadata, private R2 paths, unpublished paper metadata to students, or any provider secret.
+
+### Counting semantics
+
+All Phase 35 student analytics count **published PYQ files under published collections only**. Draft and archived files/collections are excluded.
+
+A paper is counted at most once per facet:
+
+- one published file counts once toward its branch;
+- once toward its exam year;
+- once toward its exam session;
+- once toward its year/session bucket;
+- once toward its semester when `semester_id` is present;
+- once toward its subject when `subject_id` is present.
+
+Unclassified published papers remain valid and discoverable through branch/year/session analytics, but they are not attributed to a subject, semester, module, or topic.
+
+`0 papers stored` means only that ExamForge has no matching **published stored PYQ**. It does not mean VTU did not conduct an exam.
+
+### Coverage states
+
+Coverage states describe how many stored published papers exist for a scope. They are not academic quality rankings.
+
+Thresholds are centralized in `src/features/pyqs/analytics.ts`:
+
+- `NO_DATA`: 0 published papers;
+- `LIMITED`: 1–2 published papers;
+- `PARTIAL`: 3–5 published papers;
+- `GOOD`: 6+ published papers.
+
+UI language should say `PYQ coverage: Good`, meaning the stored dataset has many papers for that scope. It must not say or imply that a question is likely, expected, or guaranteed.
+
+### Subject insights
+
+For a selected subject, Exam Prep can show:
+
+- total published PYQ papers classified to that subject;
+- available years;
+- available sessions;
+- oldest/latest stored paper year;
+- year/session distribution;
+- classified/unclassified counts for that filtered scope;
+- a filtered `/pyqs` link when subject PYQs exist.
+
+If no subject-classified PYQs exist, the UI says no published PYQs are currently available for that subject. It does not infer from filenames or unclassified papers.
+
+### Study Plan integration
+
+Study Plan may display contextual PYQ availability for a validated selected subject. This is informational only. Study-plan priority calculations are not changed by PYQ availability.
+
+### Performance and Readiness
+
+Performance and Readiness formulas are unchanged. Phase 35 does not mix PYQ counts into quiz scores, readiness scores, trends, SGPA/CGPA, or any student performance formula.
+
+### Admin analytics
+
+`/admin/pyqs` includes aggregate content-coverage information:
+
+- total published papers;
+- branch coverage;
+- year/session distribution;
+- classified vs unclassified published papers;
+- semester and subject coverage where metadata exists;
+- collection/file status counts through the admin RPC.
+
+This is a content-quality tool only. It does not create student, college, or institution rankings.
+
+### Module, question, and topic limitations
+
+Phase 33/34 stores whole PYQ paper files. The current schema does **not** store:
+
+- individual question text;
+- extracted topics;
+- PYQ `module_id` classification;
+- question-level metadata.
+
+Therefore Phase 35 intentionally does **not** implement:
+
+- repeated-question analysis;
+- topic analysis;
+- module-level PYQ coverage counts;
+- question-bank generation.
+
+The UI states: `Module-level PYQ coverage is unavailable because stored PYQ files do not contain module-level classification.`
+
+Question-level repetition analysis requires a future additive extraction/storage design. Filenames, titles, or subject codes must not be used as question text or topic evidence.
+
+## Future AI/extraction extension point
 
 The schema keeps file-level rows with stable IDs, checksums, optional catalog classification, source metadata, and publication lifecycle. Future phases can add separate extraction/OCR/question-frequency tables referencing `pyq_files` without changing the PYQ upload hierarchy.
 
-Phases 33–34 do **not** perform AI extraction, OCR, scraping, RAG, answer generation, or VTU data inference.
+Phases 33–35 do **not** perform AI extraction, OCR, scraping, RAG, answer generation, topic inference, repeated-question inference, or VTU data inference.

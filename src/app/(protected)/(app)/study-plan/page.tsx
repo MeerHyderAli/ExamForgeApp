@@ -5,9 +5,12 @@ import { AdSlot } from "@/components/advertising/ad-slot";
 import { StudyPlanHeader } from "@/components/study-planner/study-plan-header";
 import { StudyPlanScope } from "@/components/study-planner/study-plan-scope";
 import { StudyPlanView } from "@/components/study-planner/study-plan-view";
+import { PyqCoverageCard } from "@/components/pyqs/pyq-coverage-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toSubjectOptions } from "@/features/exam-prep/selection";
 import { requireOnboardedUser } from "@/features/profile/guards";
+import { loadStudentPyqCoverageInsight } from "@/features/pyqs/analytics-server";
+import { pyqHref } from "@/features/pyqs/core";
 import { getMyStudyPlanWithProgress } from "@/features/study-progress/core";
 import { listSubjectsWithModules } from "@/lib/data/academic";
 import { createClient } from "@/lib/supabase/server";
@@ -39,6 +42,17 @@ export default async function StudyPlanPage({ searchParams }: PageProps<"/study-
   const subjects = toSubjectOptions(tree);
   const { context } = academicContextFromParams(params, subjects);
   const result = await getMyStudyPlanWithProgress({ db, user: { id: user.id }, profile }, context);
+  const selectedSubject = context.subjectId ? subjects.find((subject) => subject.id === context.subjectId) ?? null : null;
+  const pyqInsight = selectedSubject
+    ? await loadStudentPyqCoverageInsight(db, {
+        branchId: profile.branch_id,
+        semesterId: profile.semester_id,
+        subjectId: selectedSubject.id,
+      }).catch(() => null)
+    : null;
+  const subjectPyqHref = selectedSubject && pyqInsight?.totalPublishedPapers
+    ? pyqHref({ branchId: profile.branch_id, semesterId: profile.semester_id, subjectId: selectedSubject.id })
+    : null;
 
   return (
     <div className="page-container space-y-8">
@@ -46,6 +60,16 @@ export default async function StudyPlanPage({ searchParams }: PageProps<"/study-
       <StudyPlanScope subjects={subjects} subjectId={context.subjectId} moduleId={context.moduleId} />
       {result.ok ? (
         <>
+          {pyqInsight && selectedSubject ? (
+            <PyqCoverageCard
+              title="PYQ context for this study plan"
+              description={`Factual PYQ availability for ${selectedSubject.name}. Study-plan priorities are unchanged.`}
+              insight={pyqInsight}
+              href={subjectPyqHref}
+              cta="Open Subject PYQs"
+              emptyMessage="No published PYQs are currently available for this selected subject."
+            />
+          ) : null}
           <StudyPlanView
             plan={result.value.plan}
             degraded={result.value.degraded}

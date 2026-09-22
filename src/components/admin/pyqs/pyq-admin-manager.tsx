@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { AlertTriangle, Archive, CheckCircle2, FileArchive, FileText, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
 
+import { PyqCoverageCard } from "@/components/pyqs/pyq-coverage-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +25,7 @@ import {
   type PyqImportPreviewResult,
   type PyqImportResult,
 } from "@/features/pyqs/actions";
+import type { PyqCoverageInsight } from "@/features/pyqs/analytics";
 import { examSessionLabel, PYQ_EXAM_SESSIONS, PYQ_UPLOAD_LIMIT_LABELS } from "@/features/pyqs/schemas";
 import type { Branch, Scheme, Semester, Subject } from "@/types";
 
@@ -99,6 +101,7 @@ export function PyqAdminManager({
   collections,
   selectedCollection,
   files,
+  analytics,
 }: {
   branches: Branch[];
   schemes: Scheme[];
@@ -107,6 +110,7 @@ export function PyqAdminManager({
   collections: CollectionRow[];
   selectedCollection: CollectionRow | null;
   files: FileRow[];
+  analytics: PyqCoverageInsight | null;
 }) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -229,6 +233,15 @@ export function PyqAdminManager({
       </section>
 
       {message ? <p role="status" className="rounded-lg border px-4 py-3 text-sm">{message}</p> : null}
+
+      {analytics ? (
+        <PyqCoverageCard
+          title="Published PYQ coverage analytics"
+          description="Administrative content-coverage counts from published stored papers only. These are not predictions, rankings or quality scores."
+          insight={analytics}
+          showSubjectBreakdown
+        />
+      ) : null}
 
       <Card>
         <CardHeader>

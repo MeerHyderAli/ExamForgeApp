@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { PyqAdminManager } from "@/components/admin/pyqs/pyq-admin-manager";
 import { requireAdmin } from "@/features/admin/guards";
 import { listBranches, listSchemes } from "@/lib/data/academic";
+import { loadAdminPyqCoverageInsight } from "@/features/pyqs/analytics-server";
 import { getPyqCollectionById, listPyqCollectionsForAdmin, listPyqFilesForAdmin } from "@/lib/data/pyqs";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,10 +14,11 @@ export default async function AdminPyqsPage({ searchParams }: PageProps<"/admin/
   const db = await createClient();
   const params = await searchParams;
 
-  const [branches, schemes, collections] = await Promise.all([
+  const [branches, schemes, collections, analytics] = await Promise.all([
     listBranches(db).catch(() => []),
     listSchemes(db).catch(() => []),
     listPyqCollectionsForAdmin(db).catch(() => []),
+    loadAdminPyqCoverageInsight(db).catch(() => null),
   ]);
 
   const selectedId = typeof params.collection === "string" ? params.collection : collections[0]?.id;
@@ -44,6 +46,7 @@ export default async function AdminPyqsPage({ searchParams }: PageProps<"/admin/
         collections={collections}
         selectedCollection={selectedCollection}
         files={files}
+        analytics={analytics}
       />
     </div>
   );
