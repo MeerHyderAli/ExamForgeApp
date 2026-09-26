@@ -103,6 +103,7 @@ export const CONTEXT_ROUTES = {
   importantQuestions: "/important-questions", // subject, module
   answers: "/answers", // subject, module, saved=true (+ existing filters)
   studentCorner: "/student-corner", // subject, module (+ type, q)
+  subjectHub: "/subjects", // dynamic /subjects/[subjectId] (+ module)
   studyPlan: "/study-plan", // subject, module
   readiness: "/readiness", // subject, module (Phase 19)
   assistant: "/assistant", // subject, module (Phase 20)
@@ -118,6 +119,13 @@ export const importantQuestionsHref = (subjectId?: string | null, moduleId?: str
 export const answersHref = (subjectId?: string | null, moduleId?: string | null, opts?: { saved?: boolean }) =>
   buildAcademicHref(CONTEXT_ROUTES.answers, { subjectId, moduleId }, { saved: opts?.saved ? "true" : undefined });
 export const studentCornerHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.studentCorner, { subjectId, moduleId });
+export function subjectHubHref(subjectId?: string | null, moduleId?: string | null): string {
+  if (!subjectId) return CONTEXT_ROUTES.studentCorner;
+  const p = new URLSearchParams();
+  if (moduleId) p.set("module", moduleId);
+  const qs = p.toString();
+  return qs ? `${CONTEXT_ROUTES.subjectHub}/${subjectId}?${qs}` : `${CONTEXT_ROUTES.subjectHub}/${subjectId}`;
+}
 export const studyPlanHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.studyPlan, { subjectId, moduleId });
 export const readinessHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.readiness, { subjectId, moduleId });
 export const assistantHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.assistant, { subjectId, moduleId });

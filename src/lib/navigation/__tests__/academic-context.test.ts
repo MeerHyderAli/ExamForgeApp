@@ -14,6 +14,7 @@ import {
   resolveAcademicContext,
   studentCornerHref,
   studyPlanHref,
+  subjectHubHref,
 } from "../academic-context";
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -83,6 +84,8 @@ describe("Academic navigation context (Phase 17)", () => {
       assert.equal(answersHref(DS, DS_M1, { saved: true }), `/answers?saved=true&subject=${DS}&module=${DS_M1}`);
       assert.equal(answersHref(null, null, { saved: true }), "/answers?saved=true", "Phase 11E Saved view preserved");
       assert.equal(studentCornerHref(DS), `/student-corner?subject=${DS}`);
+      assert.equal(subjectHubHref(DS, DS_M1), `/subjects/${DS}?module=${DS_M1}`);
+      assert.equal(subjectHubHref(), "/student-corner");
       assert.equal(studyPlanHref(DS, DS_M1), `/study-plan?subject=${DS}&module=${DS_M1}`);
       assert.equal(studyPlanHref(), "/study-plan");
     });

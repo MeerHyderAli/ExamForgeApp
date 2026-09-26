@@ -91,7 +91,6 @@ export async function listPublishedDocumentsForProfile(
     .eq("scheme_id", scope.scheme_id)
     .eq("branch_id", scope.branch_id)
     .eq("semester_id", scope.semester_id);
-
   if (filters.documentType) query = query.eq("document_type", filters.documentType);
   if (filters.moduleId) query = query.eq("module_id", filters.moduleId);
 
@@ -101,20 +100,22 @@ export async function listPublishedDocumentsForProfile(
       // lets callers distinguish semester-wide rows (subject_id === null).
       const [subjectRows, semesterRows] = await Promise.all([
         query.eq("subject_id", filters.subjectId).order("created_at", { ascending: false }).limit(limit),
-        db
-          .from("student_documents")
-          .select("*")
-          .eq("scheme_id", scope.scheme_id)
-          .eq("branch_id", scope.branch_id)
-          .eq("semester_id", scope.semester_id)
-          .is("subject_id", null)
-          .order("created_at", { ascending: false })
-          .limit(limit),
+        (() => {
+          let semesterQuery = db
+            .from("student_documents")
+            .select("*")
+            .eq("scheme_id", scope.scheme_id)
+            .eq("branch_id", scope.branch_id)
+            .eq("semester_id", scope.semester_id)
+            .is("subject_id", null);
+          if (filters.documentType) semesterQuery = semesterQuery.eq("document_type", filters.documentType);
+          if (filters.moduleId) semesterQuery = semesterQuery.eq("module_id", filters.moduleId);
+          return semesterQuery.order("created_at", { ascending: false }).limit(limit);
+        })(),
       ]);
       if (subjectRows.error) throw new DataError(subjectRows.error.message, subjectRows.error.code);
       if (semesterRows.error) throw new DataError(semesterRows.error.message, semesterRows.error.code);
       let semesterWide = semesterRows.data ?? [];
-      if (filters.documentType) semesterWide = semesterWide.filter((r) => r.document_type === filters.documentType);
       if (filters.moduleId) semesterWide = []; // a module always belongs to a subject
       return [...(subjectRows.data ?? []), ...semesterWide]
         .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
@@ -127,6 +128,43 @@ export async function listPublishedDocumentsForProfile(
   const { data, error } = await query.order("created_at", { ascending: false }).limit(limit);
   if (error) throw new DataError(error.message, error.code);
   return (data ?? []).map(normalise);
+}
+
+/** Count published, entitled, student-visible documents without returning rows. */
+export async function countPublishedDocumentsForProfile(
+  db: DbClient,
+  scope: StudentScope,
+  filters: Omit<StudentDocumentFilters, "limit"> = {}
+): Promise<number> {
+  if (!scopeIsComplete(scope)) return 0;
+
+  const base = () => {
+    let query = db
+      .from("student_documents")
+      .select("id", { count: "exact", head: true })
+      .eq("scheme_id", scope.scheme_id)
+      .eq("branch_id", scope.branch_id)
+      .eq("semester_id", scope.semester_id);
+    if (filters.documentType) query = query.eq("document_type", filters.documentType);
+    if (filters.moduleId) query = query.eq("module_id", filters.moduleId);
+    return query;
+  };
+
+  if (filters.subjectId && filters.includeSemesterWide && !filters.moduleId) {
+    const [subjectRows, semesterRows] = await Promise.all([
+      base().eq("subject_id", filters.subjectId),
+      base().is("subject_id", null),
+    ]);
+    if (subjectRows.error) throw new DataError(subjectRows.error.message, subjectRows.error.code);
+    if (semesterRows.error) throw new DataError(semesterRows.error.message, semesterRows.error.code);
+    return (subjectRows.count ?? 0) + (semesterRows.count ?? 0);
+  }
+
+  let query = base();
+  if (filters.subjectId) query = query.eq("subject_id", filters.subjectId);
+  const { count, error } = await query;
+  if (error) throw new DataError(error.message, error.code);
+  return count ?? 0;
 }
 
 /**

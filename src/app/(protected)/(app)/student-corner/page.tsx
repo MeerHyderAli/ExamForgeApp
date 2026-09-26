@@ -7,6 +7,7 @@ import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
 import { LockedFeatureCta } from "@/components/entitlements/locked-feature-cta";
 import { ResourceList } from "@/components/student-corner/resource-list";
 import { StudentCornerHeader } from "@/components/student-corner/student-corner-header";
+import { SubjectHubLinks } from "@/components/subjects/subject-hub-links";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -64,6 +65,7 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
   return (
     <div className="page-container space-y-6">
       <StudentCornerHeader academic={academic} />
+      {data.subjects.ok ? <SubjectHubLinks subjects={subjects} /> : null}
       {data.resources.ok ? (
         <ResourceList
           resources={data.resources.items}

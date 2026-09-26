@@ -120,6 +120,23 @@ export async function countGeneratedAnswers(db: DbClient, userId: string): Promi
   return count ?? 0;
 }
 
+/** Count a user's answer-library rows with the same subject/module filter semantics as /answers. */
+export async function countGeneratedAnswersForUser(
+  db: DbClient,
+  params: { userId: string; filters?: Pick<AnswerListFilters, "subjectId" | "moduleId"> }
+): Promise<number> {
+  const f = params.filters ?? {};
+  let query = db
+    .from("generated_answers")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", params.userId);
+  if (f.subjectId) query = query.eq("subject_id", f.subjectId);
+  if (f.moduleId) query = query.eq("module_id", f.moduleId);
+  const { count, error } = await query;
+  if (error) throw new DataError(error.message, error.code);
+  return count ?? 0;
+}
+
 // ---------------------------------------------------------------------------
 // Answer library (Phase 9)
 // ---------------------------------------------------------------------------

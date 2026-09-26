@@ -237,6 +237,28 @@ export async function listPublishedQuestionsForProfile(
   return (data ?? []).map(toStudentSafe);
 }
 
+/** Count published, student-visible important questions without returning question text. */
+export async function countPublishedQuestionsForProfile(
+  db: DbClient,
+  scope: StudentScope,
+  filters: Omit<StudentImportantQuestionFilters, "limit"> = {}
+): Promise<number> {
+  if (!scopeIsComplete(scope)) return 0;
+  let query = db
+    .from("student_important_questions")
+    .select("id", { count: "exact", head: true })
+    .eq("scheme_id", scope.scheme_id)
+    .eq("branch_id", scope.branch_id)
+    .eq("semester_id", scope.semester_id);
+  if (filters.subjectId) query = query.eq("subject_id", filters.subjectId);
+  if (filters.moduleId) query = query.eq("module_id", filters.moduleId);
+  if (filters.priority) query = query.eq("priority", filters.priority);
+  if (filters.marks !== undefined) query = query.eq("marks", filters.marks);
+  const { count, error } = await query;
+  if (error) throw new DataError(error.message, error.code);
+  return count ?? 0;
+}
+
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }

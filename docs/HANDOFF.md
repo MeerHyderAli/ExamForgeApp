@@ -2415,3 +2415,103 @@ quiz/results suites):
 ### Genuine backlog
 - Add more synthetic parser fixtures only when new deterministic paper structures are observed.
 - Consider richer admin extraction history only if one-row current job state proves insufficient for operations.
+
+---
+
+## Phase 38 — Student Academic Resource Experience (IMPLEMENTED, automated gates passed)
+
+### Objective
+- Added a subject-context academic hub that connects existing academic domains into one student workflow:
+  - Student Corner resources;
+  - PYQs;
+  - Important Questions;
+  - Answers;
+  - Exam Prep;
+  - Study Plan.
+- No new academic hierarchy, resource table, PYQ domain, Notes domain, `/study` route, AI pipeline, or provider integration was introduced.
+
+### Route / entry point
+- Added `/subjects/[subjectId]` with optional `?module=<module-id>`.
+- Added a small contextual “Subject resource hubs” entry card on `/student-corner` using the already-loaded subject tree.
+- No permanent navigation item or bottom-tab item was added.
+
+### Subject context validation
+- The route subject id is validated tree-first against the authenticated student’s own active semester subject tree.
+- The subject must match the profile’s scheme, branch, and semester.
+- Optional module context is kept only when the module belongs to the resolved subject and is active.
+- Malformed/unauthorised subjects return a safe not-found response; invalid modules fall back to subject scope.
+
+### Resource summary architecture
+- Added `src/features/subjects/resource-summary.ts` as a reusable server-side composition layer.
+- The summary performs bounded server-side reads and returns only safe counts/labels/links.
+- Existing domain helpers/views are reused; no browser fan-out requests are introduced for the hub cards.
+- Request-scoped profile/entitlement caching continues through `requireOnboardedUser()` and `resolveMyEntitlementsForRequest()`.
+
+### Visibility/count semantics
+- Student Corner resource count uses `student_documents`, so rows are published, in-scope, active-subject/module, and entitlement-visible.
+- PYQ count uses existing student PYQ visibility rules and counts published student-visible papers only.
+- Important Questions count uses `student_important_questions`, published/student-visible rows only.
+- Answers count uses the authenticated student’s own `generated_answers` rows only.
+- Study Plan status uses existing deterministic planner/progress overlay; no tasks are created.
+- Exam Prep is linked contextually; its UI is not duplicated.
+
+### Module behavior
+- Module scope is applied only where supported: Student Corner resources, Important Questions, Answers, Study Plan, Exam Prep link context.
+- PYQs remain subject-level because the PYQ domain has no `module_id`; the UI explicitly states this when a module is selected.
+
+### Entitlement behavior
+- Monetization is unchanged.
+- Student Corner resource counts are current-access counts through the entitlement-gated student view.
+- Premium metadata/storage keys remain protected; the hub only shows existing entitlement-context copy.
+- PYQs remain free/CORE under the existing domain behavior.
+
+### Deep linking
+- Existing destination links preserve canonical `subject`/`module` query parameters where supported:
+  - `/student-corner?subject=&module=`
+  - `/pyqs?branch=&scheme=&semester=&subject=`
+  - `/important-questions?subject=&module=`
+  - `/answers?subject=&module=`
+  - `/exam-prep?subject=&module=`
+  - `/study-plan?subject=&module=`
+- Added shared `subjectHubHref()` for `/subjects/[subjectId]?module=` entry links.
+
+### Security / privacy
+- Hub payloads contain no admin notes, storage keys, R2 paths, checksums, extraction metadata, unpublished/archived rows, support data, or provider secrets.
+- Data remains server-fetched with RLS-aware clients; service-role credentials are not moved to client code.
+
+### Performance
+- Summary is server-side and bounded by domain count helpers.
+- No PDF download, PYQ extraction, background worker, queue, cron, or unbounded loop is introduced.
+- No performance/readiness/quiz/SGPA/CGPA formulas changed.
+
+### Database/migrations
+- No Phase 38 migration was required.
+- Added count helpers over existing views/tables only.
+
+### Tests added
+- Added `subjects:test` and `subjects-ui:test` to the npm pipeline.
+- Covered valid/invalid subject context, unauthorised subject scope, module ownership/active checks, contextual links, Notes/PYQ/IQ/Answers/Study Plan counts, module-aware and unsupported-module behavior, no N+1 domain loops, empty-state wording, and no private/provider metadata leakage.
+
+### Documentation
+- Added `docs/STUDENT-ACADEMIC-HUB.md`.
+- This handoff section records Phase 38 implementation semantics.
+
+### Verification status
+- `npm test`: PASS — DB harness **177/0** plus node test summaries **860/0** = **1037 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **177 passed, 0 failed**.
+- `npm run pyqs:test`: PASS — **35 passed, 0 failed**.
+- `npm run pyqs-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run subjects:test`: PASS — **7 passed, 0 failed**.
+- `npm run subjects-ui:test`: PASS — **1 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- `npm audit`: PASS — **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **157 passed, 0 failed** against mock Supabase + `next start`.
+
+### Manual/browser/external status
+- Browser/manual testing: NOT TESTED in Phase 38.
+- Hosted Supabase/R2/Razorpay/production infrastructure: NOT TESTED in Phase 38.
+
+### Genuine backlog
+- Consider richer subject hub previews only after real usage shows which cards need more detail; keep the current hub as a gateway to existing domains.

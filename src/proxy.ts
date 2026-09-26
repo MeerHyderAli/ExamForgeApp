@@ -32,6 +32,7 @@ const PROTECTED_PREFIXES = [
   "/saved",
   "/performance",
   "/study-plan",
+  "/subjects",
   "/readiness",
   "/progress",
   "/results",
