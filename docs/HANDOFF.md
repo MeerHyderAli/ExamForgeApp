@@ -2515,3 +2515,93 @@ quiz/results suites):
 
 ### Genuine backlog
 - Consider richer subject hub previews only after real usage shows which cards need more detail; keep the current hub as a gateway to existing domains.
+
+---
+
+## Phase 39 — My Semester Academic Dashboard (IMPLEMENTED, VERIFIED)
+
+### Objective
+- Added a protected `/my-semester` student dashboard that summarizes the authenticated student's current scheme/branch/semester and active subjects.
+- The page composes existing academic catalog, Student Corner, PYQ, Important Questions, Answers, Study Plan, Performance and Readiness systems.
+- No new academic hierarchy, tables, resource domain, AI, recommendations, ranking, scoring formula or extraction behavior was introduced.
+
+### Route / access
+- Added `/my-semester` under the authenticated/onboarded app route group.
+- Added loading UI for `/my-semester`.
+- Added `/my-semester` to proxy protected prefixes and SEO non-indexable prefixes.
+- Updated QA smoke protected/authenticated page lists for `/my-semester`.
+
+### Academic scope
+- Scope comes only from `requireOnboardedUser()` profile fields: `scheme_id`, `branch_id`, `semester_id`.
+- The page ignores any query attempts to provide scheme/branch/semester authority.
+- Optional query param `filter` only narrows already-loaded subjects; malformed filters fall back to `all`.
+
+### Subject list
+- Loads canonical subject tree with `listSubjectsWithModules()` for the profile semester.
+- Keeps only active subjects matching profile scheme + branch + semester.
+- Preserves catalog ordering and active module counts.
+- Subject cards link to Phase 38 `/subjects/[subjectId]` hubs.
+
+### Resource summary semantics
+- Added `src/features/my-semester/summary.ts`.
+- Resource counts are factual and visibility-aware:
+  - Notes/resources via `student_documents` semantics; semester-wide rows are counted consistently with Phase 38 subject hub behavior.
+  - PYQs via existing student PYQ facet counts; subject-level only.
+  - Important Questions via `student_important_questions` semantics.
+  - Answers via the authenticated student's own answer rows.
+  - Study tasks via existing Study Plan/progress overlay.
+- Coverage cards mean “subjects with at least one visible item,” not readiness or full preparation.
+
+### Performance / readiness / study plan
+- Performance uses `getStudentPerformanceAnalytics()`.
+- Readiness uses existing readiness pure engine `computeExamReadiness()` over the Performance/Trend DTO.
+- Study Plan status uses `getMyStudyPlanWithProgress()` once and groups existing tasks by subject.
+- No performance, readiness, quiz, study-plan, SGPA or CGPA formula was changed.
+
+### Dashboard integration / navigation
+- Added a compact “My Semester” card to `/dashboard` with current semester/branch and active subject count.
+- Did not add a permanent bottom navigation item.
+- Did not duplicate the full semester dashboard inside `/dashboard`.
+
+### Security / privacy
+- My Semester payload contains safe labels, counts and links only.
+- No admin metadata, storage keys, R2 paths, checksums, extraction internals, support/private data, provider secrets, other-user progress or other-user performance are exposed.
+- Server-side RLS-aware clients remain the data boundary.
+
+### Performance
+- No N+1 per-subject resource queries were introduced.
+- No PDF download, PYQ parsing/extraction, cron, queue or background worker was introduced.
+- Summary composition is batched by domain and bounded to the current academic scope.
+
+### Database/migrations
+- No Phase 39 database migration was required.
+
+### Tests added
+- Added `my-semester:test` and `my-semester-ui:test` to the npm pipeline.
+- Covered filter parsing, profile-derived scope, active/cross-scope subject exclusion, resource/study/performance/readiness composition, degraded/unavailable states, factual filters, static accessibility structure, dashboard gateway behavior, subject-hub links, and no private/provider metadata leakage.
+
+### Documentation
+- Updated `docs/STUDENT-ACADEMIC-HUB.md` with `/my-semester` architecture and semantics.
+- This handoff section records Phase 39 behavior.
+
+### Verification status
+- `npm test`: PASS — DB harness **177/0** plus node test summaries **869/0** = **1046 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **177 passed, 0 failed**.
+- `npm run pyqs:test`: PASS — **35 passed, 0 failed**.
+- `npm run pyqs-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run subjects:test`: PASS — **7 passed, 0 failed**.
+- `npm run subjects-ui:test`: PASS — **1 passed, 0 failed**.
+- `npm run my-semester:test`: PASS — **6 passed, 0 failed**.
+- `npm run my-semester-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- `npm audit`: PASS — **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **160 passed, 0 failed** against mock Supabase + local `next start`.
+
+### Manual/browser/external status
+- Browser/manual testing: NOT TESTED in Phase 39; verification was automated HTTP smoke/static rendering only.
+- Hosted Supabase/R2/Razorpay/production infrastructure: NOT TESTED in Phase 39.
+
+### Genuine backlog
+- Consider adding richer card-level previews only if real usage shows they improve scanning without duplicating the Phase 38 subject hub.

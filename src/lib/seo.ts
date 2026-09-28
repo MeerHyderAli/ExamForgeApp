@@ -67,7 +67,7 @@ export const PUBLIC_ROUTES = [
  * crawler-cooperation mechanism and are never a security control.
  */
 export const NON_INDEXABLE_PREFIXES = [
-  "/dashboard", "/onboarding", "/student-corner", "/important-questions",
+  "/dashboard", "/onboarding", "/my-semester", "/student-corner", "/important-questions",
   "/answers", "/exam-prep", "/ask", "/assistant", "/quiz", "/saved",
   "/performance", "/study-plan", "/readiness", "/progress", "/results",
   "/profile", "/support", "/admin", "/auth", "/api",

@@ -7,6 +7,7 @@ import { UpgradeCta } from "@/components/entitlements/upgrade-cta";
 import { ContinueCard, ContinueCardSkeleton } from "@/components/dashboard/continue-card";
 import { DashboardHero, DashboardHeroSkeleton } from "@/components/dashboard/dashboard-hero";
 import { MotivationCard } from "@/components/dashboard/motivation-card";
+import { MySemesterCard, MySemesterCardSkeleton } from "@/components/dashboard/my-semester-card";
 import { QuickActions } from "@/components/dashboard/quick-actions";
 import { RecentAnswers, RecentAnswersSkeleton } from "@/components/dashboard/recent-answers";
 import { RecentQuizzes, RecentQuizzesSkeleton } from "@/components/dashboard/recent-quizzes";
@@ -15,6 +16,7 @@ import { requireOnboardedUser } from "@/features/profile/guards";
 import { getExamReadiness } from "@/features/readiness/core";
 import { getRecentProgressSummary } from "@/features/study-progress/core";
 import { listRecentAnswers } from "@/lib/data/answers";
+import { listSubjectsWithModules } from "@/lib/data/academic";
 import { getDashboardStats } from "@/lib/data/dashboard";
 import { listRecentQuizzes } from "@/lib/data/quizzes";
 import { resolveMyEntitlementsForRequest } from "@/lib/entitlements/request";
@@ -45,6 +47,10 @@ export default async function DashboardPage() {
 
       <Suspense fallback={<StudyOverviewSkeleton />}>
         <StudyOverviewSection userId={user.id} />
+      </Suspense>
+
+      <Suspense fallback={<MySemesterCardSkeleton />}>
+        <MySemesterSection profile={profile} />
       </Suspense>
 
       <div className="grid gap-4 lg:grid-cols-5">
@@ -106,6 +112,16 @@ async function StudyOverviewSection({ userId }: { userId: string }) {
     .then((db) => getDashboardStats(db, userId))
     .catch(() => null);
   return <StudyOverview stats={stats} />;
+}
+
+async function MySemesterSection({ profile }: { profile: ProfileWithAcademics }) {
+  const subjectCount = profile.semester_id
+    ? await createClient()
+      .then((db) => listSubjectsWithModules(db, { semesterId: profile.semester_id! }))
+      .then((subjects) => subjects.filter((subject) => subject.is_active && subject.scheme_id === profile.scheme_id && subject.branch_id === profile.branch_id).length)
+      .catch(() => null)
+    : null;
+  return <MySemesterCard branchName={profile.academic?.branch?.name ?? null} semesterNumber={profile.academic?.semester?.number ?? null} subjectCount={subjectCount} />;
 }
 
 async function RecentAnswersSection({ userId }: { userId: string }) {

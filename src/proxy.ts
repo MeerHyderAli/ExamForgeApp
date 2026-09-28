@@ -21,6 +21,7 @@ import { advertisingCspSources, type AdvertisingCspSources } from "@/lib/adverti
 const PROTECTED_PREFIXES = [
   "/dashboard",
   "/onboarding",
+  "/my-semester",
   "/student-corner",
   "/pyqs",
   "/important-questions",

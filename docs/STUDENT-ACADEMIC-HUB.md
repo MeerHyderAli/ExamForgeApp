@@ -95,3 +95,82 @@ The UI payload consists of validated subject/module labels, safe counts, and con
 ## Non-goals
 
 Phase 38 does not add AI, OCR, RAG, embeddings, semantic search, question prediction, new academic tables, duplicate resource tables, a `/study` route, payment changes, readiness/performance formula changes, or PYQ extraction changes.
+
+---
+
+## Phase 39: My Semester dashboard
+
+Phase 39 adds `/my-semester`, a protected student-facing overview of the authenticated student's current academic scope.
+
+### Route
+
+- `/my-semester`
+- Optional UI-only filter: `/my-semester?filter=notes|pyqs|important-questions|study-tasks`
+
+The filter never changes academic authority. Scheme, branch and semester always come from the onboarded profile.
+
+### Scope derivation
+
+Server flow:
+
+1. Require authenticated, onboarded profile.
+2. Read the current profile academic scope: scheme, branch and semester.
+3. Load the canonical semester subject tree once.
+4. Keep only active subjects matching the profile's scheme, branch and semester.
+5. Link every subject card to the Phase 38 subject hub: `/subjects/[subjectId]`.
+
+`?scheme=`, `?branch=` and `?semester=` are not accepted as authority for the page.
+
+### Subject ordering
+
+Subjects stay in canonical academic catalog order from `listSubjectsWithModules()`:
+
+- code order where available;
+- then name order;
+- modules by module number.
+
+The page does not sort by weakness, performance, PYQ frequency, AI recommendation or any inferred priority.
+
+### Resource count semantics
+
+Counts are factual availability counts, not preparation scores.
+
+- Notes/resources: visible rows from `student_documents`; subject-level counts include semester-wide rows consistently with the Phase 38 subject hub.
+- PYQs: existing publication-aware PYQ subject facet counts; PYQs remain CORE/free.
+- Important Questions: visible rows from `student_important_questions`.
+- Answers: the authenticated student's own `generated_answers` for current semester subjects.
+- Study tasks: existing deterministic Study Plan tasks grouped by subject; no task is created by visiting the page.
+
+Coverage cards mean “subjects with at least one visible item in this category.” They do not mean “fully prepared.”
+
+### Performance and readiness
+
+`/my-semester` reuses existing engines only:
+
+- Performance comes from `getStudentPerformanceAnalytics()`.
+- Readiness comes from the existing readiness engine's pure `computeExamReadiness()` over the same performance/trend DTO.
+
+No performance formula, readiness formula, quiz scoring rule or study-plan priority rule is changed.
+
+### Entitlement behavior
+
+Entitlements are unchanged. Premium resource metadata remains protected by `student_documents`; the dashboard sees only resources visible to the current user. PYQs remain CORE/free.
+
+### Dashboard integration
+
+`/dashboard` includes a compact “My Semester” gateway card showing current semester/branch labels and active subject count. It links to `/my-semester` and does not duplicate the full semester dashboard.
+
+### Security model
+
+The My Semester payload contains safe labels, counts and subject hub links only. It does not include admin notes, storage keys, R2 paths, checksums, PYQ extraction internals, support data, provider secrets or other students' data.
+
+### Performance model
+
+The summary layer batches by domain:
+
+- one canonical subject-tree load;
+- one resource-count composition call;
+- one Study Plan/progress overlay;
+- one Performance/Readiness composition call.
+
+It does not issue one resource query per subject, download PDFs, parse PYQs, run extraction, or invoke background workers.
