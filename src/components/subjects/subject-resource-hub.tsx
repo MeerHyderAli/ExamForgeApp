@@ -8,6 +8,7 @@ import {
   FileQuestion,
   GraduationCap,
   Library,
+  Search,
   Star,
 } from "lucide-react";
 
@@ -15,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buildSubjectHubHref, resourceCountText, type SubjectResourceSummary } from "@/features/subjects/resource-summary";
+import { searchHref } from "@/lib/navigation/academic-context";
 import { cn } from "@/lib/utils";
 
 interface SubjectResourceHubProps {
@@ -124,6 +126,14 @@ export function SubjectResourceHub({ summary, hasPremiumResources }: SubjectReso
                   </Link>
                 </Button>
               ))}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button asChild size="sm" variant="secondary">
+                <Link href={searchHref(summary.subject.id, summary.module?.id ?? null)}>
+                  <Search className="size-4" aria-hidden />
+                  Search this subject
+                </Link>
+              </Button>
             </div>
           </CardContent>
         </Card>

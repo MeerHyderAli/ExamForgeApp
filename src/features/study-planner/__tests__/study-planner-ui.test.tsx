@@ -70,7 +70,9 @@ describe("Study plan UI (Phase 12C)", () => {
     assert.ok(h.includes("Critical"));
     assert.ok(h.includes("30% over 10 questions"));
     assert.ok(h.includes('href="/quiz?subject=ds&amp;module=ds-m1"'), "Phase 17: Start Here CTA carries the task's subject/module");
+    assert.ok(h.includes('href="/search?subject=ds&amp;module=ds-m1"'), "Phase 41: Start Here can continue to contextual search without inventing filters");
     assert.ok(h.includes("Practice now"));
+    assert.ok(h.includes("Find resources"));
   });
 
   it("Study plan lists tasks in DTO order with priority, subject/module, type, effort, reason, CTA, and a Mark done button", () => {
@@ -83,6 +85,8 @@ describe("Study plan UI (Phase 12C)", () => {
     assert.ok(h.includes('href="/important-questions?subject=ds&amp;module=ds-m1"'));
     assert.ok(h.includes('href="/student-corner?subject=ds"'));
     assert.ok(h.includes('href="/answers?saved=true"'));
+    assert.ok(h.includes('href="/search?subject=ds&amp;module=ds-m1"'));
+    assert.ok(h.includes('href="/search?subject=ds"'));
     assert.equal((h.match(/aria-pressed="false"/g) ?? []).length, 4);
     assert.match(h, /<button[^>]*type="button"[^>]*aria-pressed="false"/);
     assert.ok(h.includes("0 of 4 done today · saved to your progress"));
@@ -135,6 +139,9 @@ describe("Study plan UI (Phase 12C)", () => {
     assert.ok(full.includes("Partial coverage"));
     assert.ok(full.includes("couldn&#x27;t be loaded") || full.includes("couldn't be loaded"));
     assert.ok(full.includes("Start here") && full.includes("Your study plan") && full.includes("Quick revision"));
+    const scoped = html(<StudyPlanView plan={PLAN} degraded={false} scope={{ subjectId: "ds", moduleId: "ds-m1" }} />);
+    assert.ok(scoped.includes("Find resources for this plan scope"));
+    assert.ok(scoped.includes('href="/search?subject=ds&amp;module=ds-m1"'));
     const strong = html(<StudyPlanView plan={{ ...PLAN, summary: { ...PLAN.summary, state: "strong" } }} degraded={false} />);
     assert.ok(strong.includes("You&#x27;re in good shape") || strong.includes("You're in good shape"));
   });

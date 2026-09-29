@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { TASK_CTA_LABEL, taskHref } from "@/features/study-planner/links";
 import type { StudyPlanTask } from "@/features/study-planner/types";
 import { completeStudyTaskAction, uncompleteStudyTaskAction } from "@/features/study-progress/actions";
+import { searchHref } from "@/lib/navigation/academic-context";
 import { cn } from "@/lib/utils";
 
 import type { StudyPriority } from "@/features/study-planner/types";
@@ -112,12 +113,19 @@ export function StudyPlanTasks({
                 <h3 className="text-xl font-semibold">{startHere.title}</h3>
                 <p className="text-muted-foreground text-sm">{startHere.reason}</p>
               </div>
-              <Button asChild className="shrink-0">
-                <Link href={taskHref(startHere.action, startHere.subjectId, startHere.moduleId)}>
-                  {TASK_CTA_LABEL[startHere.action]}
-                  <ArrowRight aria-hidden="true" />
-                </Link>
-              </Button>
+              <div className="flex shrink-0 flex-col gap-2 sm:flex-row md:flex-col">
+                <Button asChild>
+                  <Link href={taskHref(startHere.action, startHere.subjectId, startHere.moduleId)}>
+                    {TASK_CTA_LABEL[startHere.action]}
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+                {startHere.subjectId ? (
+                  <Button asChild variant="outline">
+                    <Link href={searchHref(startHere.subjectId, startHere.moduleId)}>Find resources</Link>
+                  </Button>
+                ) : null}
+              </div>
             </CardContent>
           </Card>
         ) : (
@@ -194,6 +202,11 @@ export function StudyPlanTasks({
                           <ArrowRight aria-hidden="true" />
                         </Link>
                       </Button>
+                      {t.subjectId ? (
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={searchHref(t.subjectId, t.moduleId)}>Find resources</Link>
+                        </Button>
+                      ) : null}
                       <Button type="button" variant="ghost" size="sm" aria-pressed={isDone} aria-busy={isBusy || undefined} disabled={busy !== null && !isBusy} onClick={() => toggle(t)}>
                         {isBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : isDone ? <RotateCcw aria-hidden="true" /> : <Check aria-hidden="true" />}
                         {isDone ? "Mark not done" : "Mark done"}

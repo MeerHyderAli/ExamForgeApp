@@ -54,6 +54,8 @@ describe("Subject resource hub UI", () => {
     assert.match(html, /Answers/);
     assert.match(html, /Exam Preparation/);
     assert.match(html, /Study Plan/);
+    assert.match(html, /Search this subject/);
+    assert.match(html, new RegExp(`href="/search\\?subject=${subjectId}&amp;module=${moduleId}`));
     assert.match(html, /href="\/student-corner\?subject=/);
     assert.match(html, /href="\/exam-prep\?subject=/);
     assert.match(html, /href="\/study-plan\?subject=/);

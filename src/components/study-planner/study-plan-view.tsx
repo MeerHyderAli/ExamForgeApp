@@ -1,13 +1,14 @@
-import { AlertCircle } from "lucide-react";
-
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
-import { AssistantLinkCard } from "@/components/assistant/assistant-link-card";
-import { ReadinessLinkCard } from "@/components/readiness/readiness-link-card";
-import type { StudyPlan } from "@/features/study-planner/types";
-import { type AcademicContext, EMPTY_ACADEMIC_CONTEXT, examPrepHref, studyPlanHref } from "@/lib/navigation/academic-context";
-import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { AlertCircle, Search } from "lucide-react";
+
+import { AssistantLinkCard } from "@/components/assistant/assistant-link-card";
+import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
+import { ReadinessLinkCard } from "@/components/readiness/readiness-link-card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import type { StudyPlan } from "@/features/study-planner/types";
+import { type AcademicContext, EMPTY_ACADEMIC_CONTEXT, examPrepHref, searchHref, studyPlanHref } from "@/lib/navigation/academic-context";
 
 import { QuickRevision } from "./quick-revision";
 import { StudyPlanEmptyState, StudyPlanNoTasks } from "./study-plan-empty-state";
@@ -62,11 +63,34 @@ export function StudyPlanView({
       ) : (
         <StudyPlanTasks tasks={plan.tasks} initialCompleted={completedTaskIds} allDoneFallback={allDoneFallback} />
       )}
+      {scoped ? <StudyPlanSearchCard scope={scope} /> : null}
       <QuickRevision items={plan.quickRevision} />
       <ExamPrepLinkCard title="Prefer to work subject by subject?" description="The exam prep workspace connects questions, material, quizzes and review for one subject or module." cta="Open Exam Prep" subjectId={scope.subjectId} moduleId={scope.moduleId} />
       <ReadinessLinkCard cta="Check exam readiness" subjectId={scope.subjectId} moduleId={scope.moduleId} />
       <AssistantLinkCard title="Questions about a task?" description="Ask the assistant to explain a task, the topic behind it, or how to approach it." cta="Ask about this plan" subjectId={scope.subjectId} moduleId={scope.moduleId} />
     </>
+  );
+}
+
+function StudyPlanSearchCard({ scope }: { scope: AcademicContext }) {
+  if (!scope.subjectId) return null;
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <Search className="size-5" aria-hidden />
+          </span>
+          <div className="space-y-1">
+            <h2 className="font-medium">Find resources for this plan scope</h2>
+            <p className="text-muted-foreground text-sm">Search academic resources using the same validated subject or module context.</p>
+          </div>
+        </div>
+        <Button asChild variant="outline" className="shrink-0">
+          <Link href={searchHref(scope.subjectId, scope.moduleId)}>Find resources</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -84,6 +108,9 @@ function StudyPlanScopeEmpty({ scope }: { scope: AcademicContext }) {
           </Button>
           <Button asChild variant="ghost">
             <Link href={examPrepHref(scope.subjectId, scope.moduleId)}>Open Exam Prep</Link>
+          </Button>
+          <Button asChild variant="ghost">
+            <Link href={searchHref(scope.subjectId, scope.moduleId)}>Find resources</Link>
           </Button>
         </div>
       </div>

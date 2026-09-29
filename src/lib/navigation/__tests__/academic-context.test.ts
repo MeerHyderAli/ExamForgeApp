@@ -12,6 +12,7 @@ import {
   parseAcademicContext,
   quizHref,
   resolveAcademicContext,
+  searchHref,
   studentCornerHref,
   studyPlanHref,
   subjectHubHref,
@@ -88,6 +89,9 @@ describe("Academic navigation context (Phase 17)", () => {
       assert.equal(subjectHubHref(), "/student-corner");
       assert.equal(studyPlanHref(DS, DS_M1), `/study-plan?subject=${DS}&module=${DS_M1}`);
       assert.equal(studyPlanHref(), "/study-plan");
+      assert.equal(searchHref(DS, DS_M1), `/search?subject=${DS}&module=${DS_M1}`);
+      assert.equal(searchHref(DS, null, { type: "important-question", q: " arrays " }), `/search?q=arrays&type=important-question&subject=${DS}`);
+      assert.equal(searchHref(null, DS_M1, { type: "pyq", year: 2024, session: "jan" }), "/search?type=pyq&year=2024&session=jan");
     });
   });
 });

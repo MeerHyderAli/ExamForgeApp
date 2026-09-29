@@ -52,6 +52,13 @@ const SESSION_ALIASES: Record<string, PyqExamSession> = {
 };
 
 const first = (value: ParamValue): string | undefined => (Array.isArray(value) ? value[0] : value);
+const firstOf = (...values: ParamValue[]): string | undefined => {
+  for (const value of values) {
+    const raw = first(value);
+    if (raw !== undefined) return raw;
+  }
+  return undefined;
+};
 
 function parseType(value: ParamValue): AcademicSearchFilterType {
   const raw = first(value)?.trim().toLowerCase().replace(/[\s_]+/g, "-") ?? "all";
@@ -67,15 +74,13 @@ function parsePositiveInt(value: ParamValue, fallback: number, min: number, max:
   return Math.min(Math.max(n, min), max);
 }
 
-function parseExamYear(value: ParamValue): number | null {
-  const raw = first(value);
+function parseExamYearValue(raw: string | undefined): number | null {
   if (!raw) return null;
   const n = Number(raw);
   return Number.isInteger(n) && n >= PYQ_EXAM_YEAR_MIN && n <= PYQ_EXAM_YEAR_MAX ? n : null;
 }
 
-function parseExamSession(value: ParamValue): PyqExamSession | null {
-  const raw = first(value);
+function parseExamSessionValue(raw: string | undefined): PyqExamSession | null {
   if (!raw) return null;
   const normalized = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
   const session = SESSION_ALIASES[normalized] ?? normalized;
@@ -122,17 +127,22 @@ export function parseAcademicSearchParams(params: SearchParamsLike, subjects: re
     const subject = subjectId ? subjects.find((item) => item.id === subjectId) : null;
     const mod = id && subject ? subject.modules.find((item) => item.id === id) : null;
     if (mod) moduleId = mod.id;
-    else invalidFilter = true;
+    else if (!subjectId) invalidFilter = true;
+    // A stale or cross-subject module with a valid subject is discarded. This
+    // preserves the subject context without broadening to the whole semester.
   }
+
+  const type = parseType(params.type);
+  const pyqFiltersAllowed = type === "all" || type === "pyq";
 
   const filters: AcademicSearchFilters = {
     q: normalized.raw,
     normalizedQ: normalized.normalized,
-    type: parseType(params.type),
+    type,
     subjectId,
     moduleId,
-    examYear: parseExamYear(params.year),
-    examSession: parseExamSession(params.session),
+    examYear: pyqFiltersAllowed ? parseExamYearValue(firstOf(params.year, params.examYear)) : null,
+    examSession: pyqFiltersAllowed ? parseExamSessionValue(firstOf(params.session, params.examSession)) : null,
     page: parsePositiveInt(params.page, 1, 1, SEARCH_MAX_PAGE),
     pageSize: parsePositiveInt(params.pageSize, SEARCH_DEFAULT_PAGE_SIZE, 1, SEARCH_MAX_PAGE_SIZE),
   };
@@ -148,12 +158,16 @@ export function parseAcademicSearchParams(params: SearchParamsLike, subjects: re
 export function searchFiltersToQuery(filters: AcademicSearchFilters, overrides: Partial<AcademicSearchFilters> = {}): string {
   const next = { ...filters, ...overrides };
   const p = new URLSearchParams();
+  const subjectId = next.subjectId || null;
+  const moduleId = subjectId ? (next.moduleId || null) : null;
+  const pyqFiltersAllowed = next.type === "all" || next.type === "pyq";
+
   if (next.q) p.set("q", next.q);
   if (next.type !== "all") p.set("type", next.type);
-  if (next.subjectId) p.set("subject", next.subjectId);
-  if (next.moduleId) p.set("module", next.moduleId);
-  if (next.examYear) p.set("year", String(next.examYear));
-  if (next.examSession) p.set("session", next.examSession);
+  if (subjectId) p.set("subject", subjectId);
+  if (moduleId) p.set("module", moduleId);
+  if (pyqFiltersAllowed && next.examYear) p.set("year", String(next.examYear));
+  if (pyqFiltersAllowed && next.examSession) p.set("session", next.examSession);
   if (next.page && next.page > 1) p.set("page", String(next.page));
   if (next.pageSize !== SEARCH_DEFAULT_PAGE_SIZE) p.set("pageSize", String(next.pageSize));
   const query = p.toString();

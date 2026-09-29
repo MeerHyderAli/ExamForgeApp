@@ -106,6 +106,8 @@
 | 12 — Deployment | ⬜ (see `docs/SPEC.md` §16) |
 | 30 — Production stabilization, frontend performance, SEO | ✅ Done — Phase 2 landing cleanup, SEO/sitemap/robots/canonical/JSON-LD, fail-closed noindex. Browser + real-infrastructure validation **BLOCKED**. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md) |
 | 31 — Monetization, advertising, and performance diagnostic/fixes | ✅ Implemented and offline/fixture verified — payment CTA clarity, Test-plan cadence/pre-provider recovery/SDK retry, safe conversion prompts, ad-policy fixture verification, concurrency/loading feedback. Live provider/browser/deployment work remains **BLOCKED**. See [`docs/PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md). |
+| 40 — Deterministic Academic Search & Discovery (`/search`) | ✅ Implemented and automated verified — server-side profile-scoped metadata/text search across existing student-visible domains. See [`docs/ACADEMIC-SEARCH.md`](./ACADEMIC-SEARCH.md). |
+| 41 — Academic Discovery UX & Cross-feature Integration | ✅ Implemented and automated verified — contextual Search entry points, validated context banner, URL-state hygiene and result-continuity links while reusing Phase 40 completely. See [`docs/ACADEMIC-SEARCH.md`](./ACADEMIC-SEARCH.md). |
 
 ## Architecture decisions already made (do not redo)
 
@@ -2695,3 +2697,86 @@ quiz/results suites):
 
 ### Genuine backlog
 - Defer semantic search, embeddings/vector search, typo tolerance, search analytics, extracted PYQ question search, OCR/full PDF text indexing, admin/global search, personalized ranking, recent-search history and saved searches until real requirements/measurements justify them.
+
+---
+
+## Phase 41 — Academic Discovery UX & Cross-feature Integration (IMPLEMENTED, VERIFIED)
+
+### Objective
+- Turned Phase 40 deterministic Academic Search into a connected student discovery workflow without creating a new search engine.
+- Reused Phase 40 server-side search, normalization, ranking, candidate windows, profile/RLS scoping, entitlements, and canonical destinations.
+- No AI, embeddings, vector search, semantic search, typo correction, external search service, new academic hierarchy, new resource domain, payment change, PYQ extraction change, quiz/results/readiness formula change, or production-data change was introduced.
+
+### UX / integration changes
+- Search remains in desktop/secondary navigation. It is **not** added to the mobile bottom bar; mobile users can reach it through the existing header page-search dialog (`APP_NAV_LINKS`).
+- My Semester: added a concise "Search your semester" action to `/search`.
+- Subject Hub: added "Search this subject" using validated subject/module context.
+- Student Corner: added "Search academic resources" preserving validated subject/module filters and using resource search type.
+- PYQs: added "Search PYQs" using `type=pyq` and only valid year/session UI filters; branch/scheme/semester are not passed because `/search` remains profile-authoritative.
+- Important Questions: added "Search questions" preserving validated `subject`/`module` context.
+- Answers: added "Search your answers" preserving the answer library's applied subject/module context.
+- Exam Prep: added a selected-subject "Find resources for this subject" card.
+- Study Plan: added scoped plan/task "Find resources" links only when canonical subject/module ids exist.
+- Search results now include continuity actions: primary canonical destination, optional Subject Hub link, optional Exam Prep link, and Plus text for premium resources.
+
+### Search page UX / URL state
+- Added a validated subject/module context banner with "View subject", "Clear module", and "Clear subject" actions. It renders only from the server-validated subject tree.
+- Empty states now distinguish no-query, no-results, invalid-query/filter, PYQ-filtered no results, and subject/module-scoped no results with safe recovery links.
+- Generated `/search` links preserve only supported stable params and omit invalid combinations.
+- Canonical serialized PYQ params remain `year` and `session`; inbound `examYear` and `examSession` aliases are accepted and normalized back to `year`/`session`.
+- Stale/cross-subject module under a valid subject is discarded while keeping the subject scope; invalid/foreign subject remains a safe invalid-filter state; module without valid subject does not broaden to semester scope.
+- Selecting a non-PYQ type clears/ignores PYQ-only year/session filters in parsed state and generated links.
+
+### Security / entitlement / performance
+- Search authorization remains profile-derived: scheme/branch/semester from `requireOnboardedUser()` only; query params are UI state only.
+- Uses normal authenticated Supabase client/RLS; no service role.
+- No new database migration, index, RPC, storage access, presigned URL, AI call, browser fan-out, or client-side whole-dataset load.
+- Existing bounded candidate windows and server-side merge/rank/pagination remain unchanged.
+- Student-visible search/result DTOs still exclude storage keys, R2 paths, private URLs, checksums, admin notes, extraction internals, source hashes, provider secrets, and other-user data.
+- Premium resources remain governed by existing entitlement UI/action rules; Search only labels visible Plus metadata.
+
+### Accessibility / responsive notes
+- Code-level/static audit only: semantic links/buttons/forms, labelled controls, associated helper text, meaningful result link labels, text/ARIA selected states, keyboard-usable links/buttons/pagination, logical headings, no clickable divs, and wrapping flex/grid layouts to avoid obvious horizontal overflow.
+- No real screen-reader session, manual keyboard pass, or physical responsive-device test was performed in Phase 41.
+
+### Files changed
+- Search/core UI: `src/features/search/filters.ts`, `src/components/search/academic-search-page.tsx`, `src/lib/navigation/academic-context.ts`.
+- Cross-feature entry points: `src/components/my-semester/my-semester-dashboard.tsx`, `src/components/subjects/subject-resource-hub.tsx`, `src/app/(protected)/(app)/student-corner/page.tsx`, `src/app/(protected)/(app)/pyqs/page.tsx`, `src/app/(protected)/(app)/important-questions/page.tsx`, `src/app/(protected)/(app)/answers/page.tsx`, `src/app/(protected)/(app)/exam-prep/page.tsx`, `src/components/study-planner/study-plan-view.tsx`, `src/components/study-planner/study-plan-tasks.tsx`.
+- Tests: search service/UI, subject hub UI, my-semester UI, study-planner UI, academic navigation helper tests.
+- Docs: `docs/ACADEMIC-SEARCH.md`, `docs/HANDOFF.md`.
+- Migrations: none.
+
+### Verification status
+- `npm test`: PASS — DB harness **177/0** plus node test summaries **885/0** = **1062 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **177 passed, 0 failed** (inside `npm test`).
+- `npm run search:test`: PASS — **13 passed, 0 failed**.
+- `npm run search-ui:test`: PASS — **3 passed, 0 failed**.
+- Relevant suites from full `npm test`:
+  - `student-corner:test`: **26 passed, 0 failed**.
+  - `pyqs:test`: **35 passed, 0 failed**.
+  - `pyqs-ui:test`: **3 passed, 0 failed**.
+  - `important-questions:test`: **25 passed, 0 failed**.
+  - `answers:test`: **16 passed, 0 failed**.
+  - `subjects:test`: **7 passed, 0 failed**.
+  - `subjects-ui:test`: **1 passed, 0 failed**.
+  - `my-semester:test`: **6 passed, 0 failed**.
+  - `my-semester-ui:test`: **3 passed, 0 failed**.
+  - `exam-prep:test`: **23 passed, 0 failed**.
+  - `exam-prep-ui:test`: **8 passed, 0 failed**.
+  - `study-planner:test`: **25 passed, 0 failed**.
+  - `study-planner-ui:test`: **9 passed, 0 failed**.
+  - `navigation:test`: **17 passed, 0 failed**.
+  - `navigation-ui:test`: **7 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- `npm audit --audit-level=high`: PASS — **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **165 passed, 0 failed** against mock Supabase + local `next start`.
+
+### Browser/manual/external status
+- Browser automation unavailable.
+- Hosted Supabase/R2/Razorpay/Vercel/production/staging validation: NOT TESTED in Phase 41.
+- Manual screen-reader/device testing: NOT TESTED in Phase 41.
+
+### Genuine backlog
+- Consider richer search analytics, saved searches, typo tolerance, extracted PYQ-question search, OCR/PDF full-text, or targeted DB indexes only after product need and production measurements justify them. These were intentionally not added in Phase 41.

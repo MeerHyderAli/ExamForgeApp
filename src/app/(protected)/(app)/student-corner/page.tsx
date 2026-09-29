@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertCircle, FileQuestion } from "lucide-react";
+import { AlertCircle, FileQuestion, Search } from "lucide-react";
 
 import { AdSlot } from "@/components/advertising/ad-slot";
 import { ExamPrepLinkCard } from "@/components/exam-prep/exam-prep-link-card";
@@ -17,6 +17,7 @@ import { loadStudentCorner, type StudentContext } from "@/features/student-corne
 import { parseResourceFilters } from "@/features/student-corner/filters";
 import { hasEntitlement } from "@/lib/entitlements";
 import { resolveMyEntitlementsForRequest } from "@/lib/entitlements/request";
+import { searchHref } from "@/lib/navigation/academic-context";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -80,6 +81,22 @@ export default async function StudentCornerPage({ searchParams }: PageProps<"/st
           <AlertDescription>{data.resources.message} Refresh the page to try again.</AlertDescription>
         </Alert>
       )}
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+              <Search className="size-5" aria-hidden />
+            </span>
+            <div className="space-y-1">
+              <h2 className="font-medium">Search academic resources</h2>
+              <p className="text-muted-foreground text-sm">Find matching notes and resources while keeping this validated subject or module context when one is selected.</p>
+            </div>
+          </div>
+          <Button asChild variant="outline" className="shrink-0">
+            <Link href={searchHref(initialFilters.subjectId, initialFilters.moduleId, { type: "note" })}>Search resources</Link>
+          </Button>
+        </CardContent>
+      </Card>
       {!hasEntitlement(entitlements, "PREMIUM_RESOURCES") ? (
         <LockedFeatureCta
           compact

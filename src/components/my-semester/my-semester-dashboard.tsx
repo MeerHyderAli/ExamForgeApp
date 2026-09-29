@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, BarChart3, BookOpen, ClipboardList, FileQuestion, Gauge, GraduationCap, Library, Star } from "lucide-react";
+import { ArrowRight, BarChart3, BookOpen, ClipboardList, FileQuestion, Gauge, GraduationCap, Library, Search, Star } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
   type MySemesterSubjectSummary,
   type MySemesterSummary,
 } from "@/features/my-semester/summary";
+import { searchHref } from "@/lib/navigation/academic-context";
 import { cn } from "@/lib/utils";
 
 const FILTER_LABELS: Record<MySemesterFilter, string> = {
@@ -130,19 +131,27 @@ export function MySemesterDashboard({ summary, filter }: { summary: MySemesterSu
   return (
     <div className="page-container space-y-8">
       <header className="space-y-4">
-        <div className="flex items-start gap-4">
-          <span className="bg-primary-soft text-primary flex size-12 shrink-0 items-center justify-center rounded-xl">
-            <GraduationCap aria-hidden />
-          </span>
-          <div className="min-w-0 space-y-2">
-            <p className="text-muted-foreground text-sm">Academic dashboard</p>
-            <h1 className="text-page-title">My Semester</h1>
-            <div className="flex flex-wrap gap-2" aria-label="Your academic scope">
-              {summary.academic.schemeName ? <Badge variant="secondary">Scheme: {summary.academic.schemeName}</Badge> : null}
-              {summary.academic.branchName ? <Badge variant="secondary">Branch: {summary.academic.branchName}</Badge> : null}
-              {summary.academic.semesterNumber ? <Badge variant="secondary">Semester {summary.academic.semesterNumber}</Badge> : null}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="bg-primary-soft text-primary flex size-12 shrink-0 items-center justify-center rounded-xl">
+              <GraduationCap aria-hidden />
+            </span>
+            <div className="min-w-0 space-y-2">
+              <p className="text-muted-foreground text-sm">Academic dashboard</p>
+              <h1 className="text-page-title">My Semester</h1>
+              <div className="flex flex-wrap gap-2" aria-label="Your academic scope">
+                {summary.academic.schemeName ? <Badge variant="secondary">Scheme: {summary.academic.schemeName}</Badge> : null}
+                {summary.academic.branchName ? <Badge variant="secondary">Branch: {summary.academic.branchName}</Badge> : null}
+                {summary.academic.semesterNumber ? <Badge variant="secondary">Semester {summary.academic.semesterNumber}</Badge> : null}
+              </div>
             </div>
           </div>
+          <Button asChild variant="secondary" className="w-full sm:w-auto">
+            <Link href={searchHref()}>
+              <Search className="size-4" aria-hidden />
+              Search your semester
+            </Link>
+          </Button>
         </div>
       </header>
 

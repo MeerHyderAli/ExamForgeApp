@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, Search } from "lucide-react";
 
 import { StudentQuestionList } from "@/components/important-questions/student-question-list";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { requireOnboardedUser } from "@/features/profile/guards";
 import { listMyImportantQuestions, listMySubjectsWithModules, type StudentQuestionContext } from "@/features/important-questions/core";
-import { academicContextFromParams } from "@/lib/navigation/academic-context";
+import { academicContextFromParams, searchHref } from "@/lib/navigation/academic-context";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Important Questions" };
@@ -39,9 +41,17 @@ export default async function ImportantQuestionsPage({ searchParams }: PageProps
   return (
     <div className="page-container space-y-6">
       <header className="space-y-3">
-        <div>
-          <h1 className="text-page-title">Important Questions</h1>
-          <p className="text-muted-foreground mt-1">Curated based on syllabus and previous question patterns</p>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-page-title">Important Questions</h1>
+            <p className="text-muted-foreground mt-1">Curated based on syllabus and previous question patterns</p>
+          </div>
+          <Button asChild variant="secondary" className="w-full sm:w-auto">
+            <Link href={searchHref(context.subjectId, context.moduleId, { type: "important-question" })}>
+              <Search className="size-4" aria-hidden />
+              Search questions
+            </Link>
+          </Button>
         </div>
         {academic && (academic.scheme || academic.branch || academic.semester) ? (
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">

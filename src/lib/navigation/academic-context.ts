@@ -129,3 +129,27 @@ export function subjectHubHref(subjectId?: string | null, moduleId?: string | nu
 export const studyPlanHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.studyPlan, { subjectId, moduleId });
 export const readinessHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.readiness, { subjectId, moduleId });
 export const assistantHref = (subjectId?: string | null, moduleId?: string | null) => buildAcademicHref(CONTEXT_ROUTES.assistant, { subjectId, moduleId });
+
+export type SearchResourceType = "all" | "subject" | "note" | "pyq" | "important-question" | "answer";
+
+/**
+ * Canonical /search href. Search remains profile-scoped; these params are
+ * UI state only and the destination revalidates subject/module ids against
+ * the current student's authorised tree before applying them.
+ */
+export function searchHref(
+  subjectId?: string | null,
+  moduleId?: string | null,
+  opts: { q?: string | null; type?: SearchResourceType | null; year?: number | string | null; session?: string | null } = {}
+): string {
+  return buildAcademicHref(
+    "/search",
+    { subjectId, moduleId },
+    {
+      q: opts.q?.trim() || undefined,
+      type: opts.type && opts.type !== "all" ? opts.type : undefined,
+      year: opts.year ? String(opts.year) : undefined,
+      session: opts.session ?? undefined,
+    }
+  );
+}

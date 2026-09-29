@@ -1,6 +1,6 @@
 # Academic Search & Discovery
 
-Phase 40 adds a protected `/search` experience for deterministic academic discovery across the existing student-visible ecosystem.
+Phase 40 added a protected `/search` experience for deterministic academic discovery across the existing student-visible ecosystem. Phase 41 turns it into a connected discovery workflow by adding contextual entry points and result-continuity affordances while reusing the same Phase 40 server-side search engine.
 
 > Search is deterministic metadata/text matching. It is not semantic or AI-powered.
 
@@ -13,6 +13,25 @@ Academic Search helps an onboarded student find existing ExamForge academic cont
 - PYQs → `/pyqs?...`
 - Important Questions → `/important-questions?...`
 - Answers → `/answers/[id]`
+
+The intended Phase 41 flow is: student context page → `/search` → canonical resource → Subject Hub / Exam Prep / Study Plan / related resource, without introducing duplicate route aliases or a second resource hierarchy.
+
+## Discoverability and cross-feature entry points
+
+`/search` remains in the authenticated app navigation as a desktop/secondary entry. It is intentionally not added to the mobile bottom tab bar; mobile users can still reach it through the existing header page-search dialog because `/search` is part of `APP_NAV_LINKS`.
+
+Phase 41 contextual entry points:
+
+- My Semester: "Search your semester" → `/search` (profile-derived current semester remains authoritative).
+- Subject Hub: "Search this subject" → `/search?subject=<subjectId>[&module=<moduleId>]` from the already-validated hub context.
+- Student Corner: "Search academic resources" → note/resource-scoped search while preserving validated subject/module context when selected.
+- PYQs: "Search PYQs" → `/search?type=pyq` with valid year/session UI filters when present; branch/scheme/semester are not carried because search uses the student's profile scope.
+- Important Questions: "Search questions" → `/search?type=important-question` with validated subject/module context.
+- Answers: "Search your answers" → `/search?type=answer` with the library's applied subject/module context.
+- Exam Prep: selected-subject workspace card → `/search?subject=...&module=...` from the validated Exam Prep selection.
+- Study Plan: scoped plan and tasks expose "Find resources" links only when a task/scope has canonical subject ids; text-only tasks do not invent filters.
+
+These are links only. They do not authorize data access; `/search` revalidates every subject/module parameter against the current student's profile-scoped tree.
 
 ## Supported resource types
 
@@ -111,7 +130,7 @@ The authoritative academic scope is taken only from the server-loaded profile:
 - `branch_id`
 - `semester_id`
 
-The route does not trust `scheme`, `branch`, or `semester` query parameters. Subject/module filters are resolved against the already-authorized active subject tree for the profile semester. Invalid, malformed, inactive or foreign subject/module filters produce a safe empty/invalid-filter state rather than broadening the search.
+The route does not trust `scheme`, `branch`, or `semester` query parameters. Subject/module filters are resolved against the already-authorized active subject tree for the profile semester. Invalid, malformed, inactive or foreign subject filters produce a safe empty/invalid-filter state rather than broadening the search. A stale or cross-subject module under a valid subject is discarded while keeping the valid subject context; a module without a valid subject is rejected instead of widening to semester scope.
 
 ## URL state and filters
 
@@ -126,9 +145,13 @@ Supported query parameters:
 - `page`
 - `pageSize`
 
+`year` and `session` remain the canonical serialized names because they match the existing PYQ route vocabulary. `examYear` and `examSession` are accepted as inbound aliases for compatibility but generated links serialize back to `year`/`session`.
+
 Type aliases such as `notes`, `pyqs`, `important_questions`, and `answers` normalize to the canonical type values.
 
-Exam year/session filters apply only to PYQ results. Module filters apply only to resource types with module context; PYQs and subject results are not fabricated as module-level data.
+Exam year/session filters apply only to PYQ-compatible searches (`type=pyq` or `type=all`). If a non-PYQ type such as `note`, `important-question`, or `answer` is selected, PYQ-only year/session params are cleared/ignored in parsed state and omitted from generated links. Clearing a subject clears the module. Clearing a module preserves the subject. Generated links preserve only supported, valid parameters; malformed values normalize safely and never become authorization.
+
+Module filters apply only to resource types with module context; PYQs and subject results are not fabricated as module-level data.
 
 ## Normalization
 
@@ -198,6 +221,30 @@ Controls:
 - current-semester active subject restriction for answers
 - defensive result-side scope filtering
 - no raw storage paths, signed URLs, checksums, extraction internals, admin notes, provider secrets or other-user data in result DTOs
+
+## Result continuity and empty states
+
+Result cards show the resource type, title, subject, module where applicable, semester/year/session when useful, and Plus text for premium resources. The primary action always opens the canonical resource destination. When a result has subject context, secondary actions may link to the Subject Hub and Exam Prep using the existing contextual deep-linking helpers; these links never replace the canonical primary destination.
+
+When a valid server-validated subject/module context is active, the search page displays it explicitly and offers:
+
+- View subject
+- Clear module (only when a valid module is active)
+- Clear subject (also clears module)
+
+No context banner is rendered from untrusted raw query text alone.
+
+Empty-state behavior:
+
+- no query: explains searchable domains and offers a subject-browsing path;
+- no results: shows the query/active filters, a clear-filters action, and browse alternatives;
+- subject/module-scoped no results: offers Subject Hub and subject-only search paths;
+- PYQ-filtered no results: offers removal of year/session and `/pyqs` browsing;
+- invalid query/filter/error: generic, safe copy only; no database/provider internals.
+
+## Accessibility / responsive notes
+
+The Phase 41 changes remain semantic links/buttons/forms — no clickable `div`s. Search controls are labelled, helper text is associated with fields, result links have meaningful labels, pagination remains keyboard-usable, selected navigation uses text/ARIA in addition to colour, and mobile layouts use wrapping/flex/grid patterns to avoid horizontal overflow. These are code-level/static assertions; real screen-reader/device/browser testing must be reported separately if performed.
 
 ## Entitlement behavior
 

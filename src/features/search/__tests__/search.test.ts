@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { searchFiltersToQuery } from "../filters";
 import { loadAcademicSearch, type AcademicSearchDeps } from "../search";
 import type { ProfileWithAcademics, StudentImportantQuestion, StudentPyqFile, SubjectWithModules } from "@/types";
 import type { StudentSafeDocument } from "@/types/document";
@@ -174,8 +175,55 @@ describe("Phase 40 academic search service", () => {
     assert.equal(state.results.length, 1);
     assert.equal(state.results[0].type, "pyq");
 
+    const alias = await loadAcademicSearch(ctx(), { q: "data", type: "pyq", subject: SUBJECT, examYear: "2024", examSession: "january" }, deps({
+      async listPyqs(_ctx, _scope, filters) {
+        assert.equal(filters.examYear, 2024);
+        assert.equal(filters.examSession, "jan");
+        return [pyq];
+      },
+    }));
+    assert.equal(alias.results[0].type, "pyq");
+
     const modulePyq = await loadAcademicSearch(ctx(), { q: "data", type: "pyq", subject: SUBJECT, module: MODULE }, deps());
     assert.equal(modulePyq.results.length, 0, "PYQs do not pretend to support module-level search");
+  });
+
+  it("normalizes stale module and PYQ-only URL state without broadening scope", async () => {
+    const staleModule = await loadAcademicSearch(ctx(), { q: "data", subject: SUBJECT, module: FOREIGN_MODULE }, deps());
+    assert.equal(staleModule.kind, "results");
+    assert.equal(staleModule.filters.subjectId, SUBJECT);
+    assert.equal(staleModule.filters.moduleId, null);
+    assert.ok(staleModule.results.length > 0);
+    assert.ok(staleModule.results.every((result) => result.subjectId === SUBJECT), "stale module is cleared only inside the valid subject scope");
+
+    const calls: string[] = [];
+    const noteState = await loadAcademicSearch(ctx(), { q: "data", type: "note", year: "2024", session: "jan" }, deps({
+      async listNotes(_ctx, _scope, filters) { calls.push(`notes:${filters.subjectId}:${filters.moduleId}`); return [note]; },
+      async listPyqs() { calls.push("pyqs"); return [pyq]; },
+      async listImportantQuestions() { calls.push("iq"); return [iq]; },
+      async listAnswers() { calls.push("answers"); return [answer]; },
+    }));
+    assert.deepEqual(calls, ["notes:null:null"]);
+    assert.equal(noteState.filters.examYear, null);
+    assert.equal(noteState.filters.examSession, null);
+    assert.equal(noteState.results.every((result) => result.type === "note"), true);
+  });
+
+  it("serializes stable canonical search links for clear actions", () => {
+    const filters = {
+      q: "data",
+      normalizedQ: "data",
+      type: "pyq" as const,
+      subjectId: SUBJECT,
+      moduleId: MODULE,
+      examYear: 2024,
+      examSession: "jan" as const,
+      page: 3,
+      pageSize: 20,
+    };
+    assert.equal(searchFiltersToQuery(filters, { subjectId: null }), "?q=data&type=pyq&year=2024&session=jan&page=3");
+    assert.equal(searchFiltersToQuery(filters, { type: "note", page: 1 }), `?q=data&type=note&subject=${SUBJECT}&module=${MODULE}`);
+    assert.equal(searchFiltersToQuery(filters, { moduleId: null, page: 1 }), `?q=data&type=pyq&subject=${SUBJECT}&year=2024&session=jan`);
   });
 
   it("enforces bounded pagination and reports hasMore without a total count", async () => {

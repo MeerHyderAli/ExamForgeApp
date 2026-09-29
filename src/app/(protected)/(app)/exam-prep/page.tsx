@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertCircle, FileQuestion } from "lucide-react";
+import { AlertCircle, FileQuestion, Search } from "lucide-react";
 
 import { ExamPrepHeader } from "@/components/exam-prep/exam-prep-header";
 import { ExamPrepView } from "@/components/exam-prep/exam-prep-view";
@@ -18,6 +18,7 @@ import { loadStudentPyqCoverageInsight, loadStudentPyqQuestionInsight } from "@/
 import { pyqHref } from "@/features/pyqs/core";
 import { EXAM_PREP_RECENT_LIMIT } from "@/features/study-progress/constants";
 import { getRecentProgressSummary } from "@/features/study-progress/core";
+import { searchHref } from "@/lib/navigation/academic-context";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -63,6 +64,24 @@ export default async function ExamPrepPage({ searchParams }: PageProps<"/exam-pr
       {result.ok ? (
         <>
           <ExamPrepView workspace={result.workspace} />
+          {selectedSubject ? (
+            <Card>
+              <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+                    <Search className="size-5" aria-hidden />
+                  </span>
+                  <div className="space-y-1">
+                    <h2 className="font-medium">Find resources for this subject</h2>
+                    <p className="text-muted-foreground text-sm">Search notes, PYQs, important questions and answers while preserving this validated Exam Prep context.</p>
+                  </div>
+                </div>
+                <Button asChild variant="outline" className="shrink-0">
+                  <Link href={searchHref(selectedSubject.id, result.workspace.selection.module?.id ?? null)}>Search resources</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
           {pyqInsight && selectedSubject ? (
             <PyqCoverageCard
               title="PYQ Coverage"

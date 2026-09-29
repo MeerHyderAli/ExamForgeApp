@@ -55,6 +55,8 @@ describe("My Semester UI", () => {
     assert.match(html, /BCS301/);
     assert.match(html, /4 credits/);
     assert.match(html, /Open Subject/);
+    assert.match(html, /Search your semester/);
+    assert.match(html, /href="\/search"/);
     assert.match(html, new RegExp(`href="/subjects/${subjectId}`));
     assert.match(html, /3 completed quizzes · 80% accuracy/);
     assert.match(html, /Readiness:/);

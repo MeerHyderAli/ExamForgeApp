@@ -89,16 +89,48 @@ describe("Academic Search UI", () => {
     assert.match(html, /BCS301 · Data Structures/);
     assert.match(html, new RegExp(`href="/subjects/${S}`));
     assert.match(html, /href="\/answers\/answer-id"/);
+    assert.match(html, new RegExp(`href="/subjects/${S}\\?module=${M}"`));
+    assert.match(html, new RegExp(`href="/exam-prep\\?subject=${S}&amp;module=${M}"`));
+    assert.match(html, /View subject/);
+    assert.match(html, /Prepare for subject/);
     assert.match(html, /Showing 1–2 of 2 bounded-window matches/);
     for (const forbidden of ["storage_key", "r2://", "admin_notes", "source_text_hash", "provider_secret", "semantic search", "vector search"]) {
       assert.doesNotMatch(html.toLowerCase(), new RegExp(forbidden));
     }
   });
 
-  it("renders no-query and invalid-filter states truthfully", () => {
+  it("renders validated subject/module context with safe clear actions", () => {
+    const html = renderToStaticMarkup(
+      <AcademicSearchPage
+        state={state({
+          filters: { ...state().filters, subjectId: S, moduleId: M },
+          moduleOptions: [{ id: M, name: "Stacks", number: 1, subjectId: S }],
+        })}
+      />
+    );
+    assert.match(html, /Searching within validated subject context/);
+    assert.match(html, /This context came from your authorised academic profile/);
+    assert.match(html, /Clear module/);
+    assert.match(html, /Clear subject/);
+    assert.match(html, new RegExp(`href="/search\\?q=data&amp;subject=${S}"`));
+    assert.match(html, /href="\/search\?q=data"/);
+    assert.match(html, new RegExp(`href="/subjects/${S}\\?module=${M}"`));
+  });
+
+  it("renders no-query, no-results and invalid-filter states truthfully", () => {
     const noQuery = renderToStaticMarkup(<AcademicSearchPage state={state({ kind: "no-query", results: [], pageInfo: { page: 1, pageSize: 20, hasMore: false, windowCount: 0 }, message: "Search your subjects, notes, PYQs, important questions and answers." })} />);
     assert.match(noQuery, /Start with a search/);
     assert.match(noQuery, /Search your subjects, notes, PYQs, important questions and answers\./);
+    assert.match(noQuery, /Browse your subjects/);
+
+    const noResults = renderToStaticMarkup(<AcademicSearchPage state={state({ results: [], filters: { ...state().filters, q: "arrays", normalizedQ: "arrays", type: "pyq", subjectId: S, examYear: 2024, examSession: "jan" }, pageInfo: { page: 1, pageSize: 20, hasMore: false, windowCount: 0 }, message: "No matching academic resources found." })} />);
+    assert.match(noResults, /No results/);
+    assert.match(noResults, /Active filters:/);
+    assert.match(noResults, /query “arrays”/);
+    assert.match(noResults, /Remove year\/session/);
+    assert.match(noResults, /Browse PYQs/);
+    assert.match(noResults, /Browse subject hub/);
+    assert.match(noResults, /href="\/search\?q=arrays"/);
 
     const invalid = renderToStaticMarkup(<AcademicSearchPage state={state({ kind: "invalid-filter", results: [], pageInfo: { page: 1, pageSize: 20, hasMore: false, windowCount: 0 }, message: "No matching academic resources found. One or more filters do not belong to your current semester." })} />);
     assert.match(invalid, /No results for those filters/);
