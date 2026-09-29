@@ -2605,3 +2605,93 @@ quiz/results suites):
 
 ### Genuine backlog
 - Consider adding richer card-level previews only if real usage shows they improve scanning without duplicating the Phase 38 subject hub.
+
+---
+
+## Phase 40 — Deterministic Academic Search & Discovery (IMPLEMENTED, VERIFIED)
+
+### Objective
+- Added protected `/search` for deterministic, server-side academic discovery across existing student-visible academic domains.
+- Search covers Subjects, Student Corner resources, PYQs, Important Questions, and the authenticated student's own Answers.
+- No AI, embeddings, vector search, semantic search, RAG, external search service, academic hierarchy, generic resource table, PYQ extraction change, entitlement change, Results change, or scoring formula change was introduced.
+
+### Route / access
+- Added `/search` under the protected app route group with a loading skeleton.
+- Added `/search` to proxy protected prefixes and SEO non-indexable prefixes.
+- Added `/search` to app navigation as a desktop/secondary entry; mobile bottom tabs remain unchanged.
+- Added `/search` smoke coverage for anonymous protection, authenticated render, malformed filter, wildcard-heavy query, and oversized query.
+
+### Architecture
+- Added `src/features/search/`:
+  - `types.ts` — typed result/filter/page models.
+  - `normalize.ts` — reusable deterministic query/text normalization.
+  - `filters.ts` — URL-state parsing, aliases, bounds, profile-tree subject/module validation.
+  - `ranking.ts` — exact/prefix/token/substring scoring and deterministic sorting.
+  - `destinations.ts` — centralized canonical destination generation.
+  - `search.ts` — server-only composition service.
+- Added `src/components/search/academic-search-page.tsx` for the server-rendered search UI.
+
+### Academic scope
+- Scope comes only from the authenticated/onboarded profile: scheme, branch, semester.
+- `scheme`, `branch`, and `semester` URL parameters are not accepted as authorization inputs.
+- Subject/module filters are validated against the current active profile-scoped subject tree before any narrowing is applied.
+- Invalid, malformed, inactive or cross-scope subject/module filters produce a safe empty/invalid-filter state rather than broadening search.
+
+### Resource types
+- Subjects: active profile-semester subject name/code; links to `/subjects/[subjectId]`.
+- Student Corner resources: `student_documents` safe view; links to `/student-corner` with existing context/type filters.
+- PYQs: `student_pyq_files` published metadata only; links to `/pyqs` with existing filters/selected paper.
+- Important Questions: `student_important_questions` safe view; links to `/important-questions` with subject/module context.
+- Answers: own `generated_answers` only, constrained to active current-semester subject IDs; links to existing `/answers/[id]` detail route.
+
+### Normalization / ranking
+- Query normalization trims, Unicode-normalizes, removes combining marks, lowercases deterministically, strips controls, handles punctuation, and collapses whitespace.
+- Query bounds: 2–100 normalized characters.
+- Ranking is deterministic only: exact > prefix > token containment > substring; ties use type order, catalog/context ordering, timestamps/title/id.
+- Search is deterministic metadata/text matching. It is not semantic or AI-powered.
+
+### Pagination / performance
+- Server-side bounded pagination.
+- Default page size 20; max page size 50; max page 10; per-domain candidate window capped at 501.
+- No browser fan-out, no unbounded table fetches, no search-wide `COUNT(*)`, no PDF parsing/download, no PYQ extraction, no AI/provider call.
+
+### Security / entitlement
+- Uses normal authenticated Supabase client/RLS; no service-role path.
+- Reads only student-safe projections or owned answer rows.
+- Defensive result-side scope checks drop cross-scope candidates even if a dependency returns broad data.
+- No storage keys, R2 paths, private URLs, checksums, admin notes, extraction internals, source hashes, provider/API secrets, or other-user data are returned.
+- Search itself is CORE/free. Existing entitlement/visibility semantics still control which Student Corner resources are discoverable/actionable.
+
+### Database/migrations
+- No Phase 40 database migration or index was added.
+- No pg_trgm, pgvector, embedding table, vector DB, or full-text infrastructure was added.
+
+### Tests added
+- Added `search:test` and `search-ui:test` to the npm pipeline.
+- Focused tests cover normalization, query bounds, punctuation/wildcards, aliases, scope validation, cross-scope and inactive exclusion, all result types, entitlement-safe premium metadata representation, type/year/session/module filters, deterministic ranking, canonical destinations, bounded pagination, no-query/invalid-query states, UI accessibility structure, canonical links, and no private/provider metadata leakage.
+
+### Documentation
+- Added `docs/ACADEMIC-SEARCH.md`.
+- This handoff section records Phase 40 behavior.
+
+### Verification status
+- `npm test`: PASS — DB harness **177/0** plus node test summaries **882/0** = **1059 total checks, 0 failed/cancelled/skipped/todo**.
+- `npm run db:test`: PASS — **177 passed, 0 failed**.
+- `npm run pyqs:test`: PASS — **35 passed, 0 failed**.
+- `npm run pyqs-ui:test`: PASS — **3 passed, 0 failed**.
+- `npm run subjects:test`: PASS — **7 passed, 0 failed**.
+- `npm run subjects-ui:test`: PASS — **1 passed, 0 failed**.
+- `npm run search:test`: PASS — **11 passed, 0 failed**.
+- `npm run search-ui:test`: PASS — **2 passed, 0 failed**.
+- `npm run typecheck`: PASS.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- `npm audit --audit-level=high`: PASS — **0 vulnerabilities**.
+- `node scripts/qa-smoke.mjs`: PASS — **165 passed, 0 failed** against mock Supabase + local `next start`.
+
+### Manual/browser/external status
+- Browser/manual testing: NOT TESTED in Phase 40; verification was automated tests and HTTP smoke only.
+- Hosted Supabase/R2/Razorpay/Vercel/production data/AI providers: NOT TESTED in Phase 40.
+
+### Genuine backlog
+- Defer semantic search, embeddings/vector search, typo tolerance, search analytics, extracted PYQ question search, OCR/full PDF text indexing, admin/global search, personalized ranking, recent-search history and saved searches until real requirements/measurements justify them.

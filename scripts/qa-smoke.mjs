@@ -54,7 +54,7 @@ async function onboard(userId) {
 const get = (path, cookie, extra = {}) => fetch(APP + path, { redirect: "manual", headers: cookie ? { cookie, ...extra } : extra });
 const loc = (r) => r.headers.get("location") ?? "";
 
-const PROTECTED = ["/dashboard", "/my-semester", "/student-corner", "/important-questions", "/quiz", "/answers", "/performance", "/study-plan", "/exam-prep", "/progress", "/readiness", "/assistant", "/ask", "/pyqs", "/profile", "/saved", "/support", "/onboarding", "/admin"];
+const PROTECTED = ["/dashboard", "/my-semester", "/search", "/student-corner", "/important-questions", "/quiz", "/answers", "/performance", "/study-plan", "/exam-prep", "/progress", "/readiness", "/assistant", "/ask", "/pyqs", "/profile", "/saved", "/support", "/onboarding", "/admin"];
 
 const stamp = Date.now();
 const alice = await signUp(`alice${stamp}@example.com`, "Alice QA");
@@ -121,7 +121,7 @@ await check("public /plans stays informational and leaks no checkout key when Te
 });
 
 console.log("\nAuthenticated pages (student)");
-const PAGES = ["/dashboard", "/my-semester", "/my-semester?filter=pyqs", "/student-corner", "/important-questions", "/quiz", "/quiz?mode=exam", "/answers", "/answers?saved=true", "/performance", "/performance?trend=90", "/study-plan", "/exam-prep", "/progress", "/progress?range=all", "/readiness", "/assistant", "/ask", "/pyqs", "/profile", "/support", "/support/contact", "/support/bug-report", "/support/feature-request", "/support/resource-request", "/support/requests"];
+const PAGES = ["/dashboard", "/my-semester", "/my-semester?filter=pyqs", "/search", "/search?q=data&type=all", "/search?q=%25%25%25%25%25&type=note&subject=not-a-uuid", "/search?q=" + "a".repeat(3000), "/student-corner", "/important-questions", "/quiz", "/quiz?mode=exam", "/answers", "/answers?saved=true", "/performance", "/performance?trend=90", "/study-plan", "/exam-prep", "/progress", "/progress?range=all", "/readiness", "/assistant", "/ask", "/pyqs", "/profile", "/support", "/support/contact", "/support/bug-report", "/support/feature-request", "/support/resource-request", "/support/requests"];
 for (const p of PAGES) {
   await check(`alice ${p} → 200 with <h1> and <main>`, async () => {
     const r = await get(p, alice.cookie);
