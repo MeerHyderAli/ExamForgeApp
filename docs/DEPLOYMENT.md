@@ -4,27 +4,29 @@ Repeatable, secret-free description of how ExamForge is built, configured,
 deployed, verified and rolled back. Variable **names** only — never values.
 Local/dev setup lives in `docs/SETUP.md`; the QA recipe in `docs/QA.md`.
 
-> **Status honesty.** Everything in this document that says *repository
-> side* was implemented and verified in this repo. The owner manually
-> confirmed the live state below; other items marked **MANUAL** remain
-> dashboard/DNS/account work not performed from this environment. Do not
-> infer completion of a manual item unless it is explicitly marked complete.
+> **Status honesty.** Phase 42 did not validate a hosted staging or production
+> deployment. Anything marked local/repository-side was verified in this repo;
+> anything requiring Vercel, hosted Supabase, R2, Razorpay, AI providers,
+> browser tooling, DNS or production dashboards remains MANUAL unless a dated
+> verification note says otherwise.
+>
+> Phase 42 required limitation: **Staging infrastructure unavailable in this session.**
 
-## Live state (manually confirmed)
+## Phase 42 deployment status
 
-- Production deploy: `https://examforge.vercel.app`, deployed from `main`.
-- Supabase project `examforge-prod` has all 12 migrations applied; its Site
-  URL and Redirect URLs point to the `vercel.app` deployment. The built-in
-  mailer was manually verified with test users (rate-limited to 2 emails/hr).
-- Cloudflare R2 bucket `examforge-prod` is private and uses a scoped token.
-- Gemini is live with `GEMINI_MODEL=gemini-3.6-flash`; Google retired
-  `gemini-2.5-flash` for new API projects (the production 404 was confirmed).
-- The real-deployment browser CSP check passed: console clean, with CSP and
-  HSTS present.
-- Custom domain, Resend SMTP, Vercel Pro, branch protection and a backup plan
-  remain deferred to launch. Preview deployments currently share production
-  Supabase; that is acceptable only while the owner is the sole user and a
-  separate staging project is required before launch.
+- Current branch for this session: `arena/01a0b34a-examforgeapp`.
+- Local production build passed with Next.js `16.3.4` and React `19.2.8`.
+- Deployment config present in this checkout: `.github/workflows/ci.yml`.
+- `vercel` CLI unavailable; no `.vercel` project metadata found; `VERCEL_TOKEN`
+  unset. No Vercel staging deploy was performed.
+- `supabase` CLI unavailable; `SUPABASE_ACCESS_TOKEN` and
+  `SUPABASE_PROJECT_REF` unset. No hosted Supabase migration/RLS validation was
+  performed.
+- Provider credentials for R2, Razorpay Test Mode and real AI providers were
+  unset. No external provider validation was performed.
+- Historical production notes in older phase records must not be treated as Phase
+  42 validation; re-run the deployment smoke matrix below on a fresh staging
+  deployment before any production launch decision.
 
 ---
 
@@ -118,26 +120,30 @@ read at build time, **T** = test/dev only.
 | `NODE_ENV` | C | set by platform | `production` disables `/api/ai/test` and CSP dev relaxations |
 | `MOCK_DEBUG`, `SKIP_SEED`, `APP`, `SB` | T | never | Test harness / smoke script only |
 
-There is **no** `NEXT_PUBLIC_SITE_URL`: the canonical origin is derived per
-request from `X-Forwarded-Host`/`X-Forwarded-Proto` (password-reset link) and
-Supabase's own Site URL (auth emails). Keep it that way unless a future
-feature needs an absolute URL outside a request.
+`NEXT_PUBLIC_SITE_URL` **is required for staging and production**. It is the
+canonical public origin used by SEO metadata, Open Graph URLs, `sitemap.xml` and
+`robots.txt`. If it is missing, these SEO surfaces intentionally fall back to
+`http://localhost:3000`, which is acceptable only for local development and must
+not be published to crawlers.
 
-Client-bundle exposure is test-enforced (`qa:test`): only the two
-`NEXT_PUBLIC_SUPABASE_*` names may be public.
+Password-reset links and Supabase auth emails still depend on the platform request
+origin and Supabase Auth URL configuration; keep those aligned with the same
+canonical origin. Client-bundle exposure is test-enforced (`qa:test`): no secret
+may be exposed through a `NEXT_PUBLIC_*` name.
 
 ## 5. Supabase (production project) — MANUAL
 
 1. Create a **new** project for production (region near the hosting region).
-2. **Migrations** — source of truth `supabase/migrations/` (12 files,
-   timestamp-ordered, all forward-only, none destructive). Apply in order:
+2. **Migrations** — source of truth `supabase/migrations/` (25 files as of
+   Phase 42, timestamp-ordered, all forward-only, none destructive). Apply in
+   order:
    ```bash
    supabase link --project-ref <prod-ref>
    supabase db push            # applies pending migrations in filename order
    ```
-   Clean-database applicability is verified on every CI run: `db:test`
-   applies all migrations to an empty PGlite Postgres before running the
-   86 RLS/grant assertions.
+   Clean-database applicability is verified by `db:test`, which applies all
+   migrations to an empty PGlite Postgres before running the migration/RLS/grant
+   assertions. Phase 42 local result: **177 passed, 0 failed**.
 3. **Auth → URL Configuration**: Site URL = `https://<canonical-domain>`;
    Redirect URLs = `https://<canonical-domain>/**` plus, for previews,
    `https://*-<team>.vercel.app/**`. Remove `http://localhost:3000/**` from
@@ -272,8 +278,8 @@ forward-fix migration; re-run CI; retry.
 ## 13. Production smoke checklist
 
 Automated equivalent exists for a local production build
-(`node scripts/qa-smoke.mjs`, 151 checks against the mock stack — see
-docs/QA.md). Against the real deployment, run manually with a **test
+(`node scripts/qa-smoke.mjs`, 165 checks against the mock stack in Phase 42 — see
+`docs/QA.md`). Against the real deployment, run manually with a **test
 account** and a **test PDF** (non-destructive):
 
 - **Anonymous**: `/` 200; `/auth/login` 200; `/dashboard` → 307 `/auth/login?next=/dashboard`; `/api/health` 200; headers present (CSP nonce, HSTS).
@@ -309,29 +315,48 @@ or restore → smoke → communicate.
 
 ## 15. Launch checklist
 
+Phase 42 local/repository-side items are checked below. Hosted production/staging
+items must be re-run and dated before launch; they were **not** validated in this
+session because staging infrastructure was unavailable.
+
 Application
-- [x] production build passes · [x] tests pass · [x] TypeScript · [x] lint
-- [ ] canonical domain configured (MANUAL) · [ ] HTTPS verified (MANUAL) · [ ] redirects verified on real host (MANUAL)
-- [x] security headers · [x] CSP implemented and smoke-verified locally · [x] CSP zero-violation check on the real deployment (manual; `https://examforge.vercel.app`)
+- [x] Phase 42 local production build passes · [x] tests pass · [x] TypeScript · [x] lint
+- [ ] canonical domain configured and verified on staging/production (MANUAL)
+- [ ] HTTPS and redirects verified on the real host (MANUAL)
+- [x] security headers/CSP implemented and smoke-verified locally
+- [ ] browser console/network CSP check on deployed staging (MANUAL)
 
 Supabase
-- [x] production project (`examforge-prod`) · [x] `supabase db push` (all 12 migrations) · [x] RLS (86 automated) · [x] indexes reviewed · [x] Site URL / Redirect URLs (current `vercel.app` host) · [ ] backup plan chosen
+- [x] repo contains 25 ordered migrations through `20260923000001_pyq_extraction_hardening.sql`
+- [x] local `db:test` migration/RLS suite passed **177/0**
+- [ ] hosted staging project linked and migrated with `supabase db push` (MANUAL)
+- [ ] hosted RLS/functions/grants validated with Anonymous, Student A, Student B and Admin (MANUAL)
+- [ ] backup/PITR plan chosen and restore tested (MANUAL)
 
 R2
-- [x] production bucket (`examforge-prod`) · [x] private model in code · [x] no CORS needed · [ ] signed URL real test · [x] credentials server-only · [x] deletion behaviour documented
+- [x] private bucket/signed-URL model exists in code and automated mocks
+- [ ] real staging bucket, private object access, signed URL expiry and wrong-scope denial tested (MANUAL)
 
 AI
-- [x] production Gemini key set · [x] keys server-only · [x] timeout · [x] quotas · [x] failure behaviour tested (mock) · [ ] console spend caps
+- [x] provider abstraction, timeout, quota and mock/failure behavior tested locally
+- [ ] real provider key/request/quota/timeout/fallback behavior tested on staging (MANUAL)
+
+Razorpay
+- [x] Test-only config, pricing validation, HMAC/webhook core and lifecycle tests pass locally
+- [ ] real Razorpay Test Mode Checkout/webhook/cancel/renewal validated on staging (MANUAL)
 
 Advertising
-- [x] opt-in entitlement/provider boundary · [x] no database tracking · [x] no-network development provider · [ ] provider account/policy approval · [ ] reviewed consent manager · [ ] real Free/Plus/network/CSP/browser verification
+- [x] opt-in entitlement/provider boundary and no-network development provider tested locally
+- [ ] provider account/policy approval, consent manager and deployed Free/Plus/browser behavior verified (MANUAL)
 
 CI/CD
-- [x] workflow committed · [x] first green run on GitHub · [x] PR/preview/promotion/rollback documented · [ ] branch protection
+- [x] workflow committed and audited
+- [ ] staging deploy of the current branch recorded (MANUAL)
+- [ ] branch protection and promotion/rollback procedure verified (MANUAL)
 
-Security (automated, all green): open redirect · XSS · prompt injection · RLS · service-role isolation · env exposure · Server-Action origin.
+Security (automated locally): open redirect · XSS/Markdown escaping · prompt injection boundaries · RLS · service-role isolation · env exposure · Server-Action origin.
 
-Smoke (real deployment): the CSP zero-violation console check is **PASS (manual)**. The remaining §13 rows are **NOT TESTED / not yet recorded**.
+Smoke (deployed staging/production): **NOT TESTED in Phase 42**.
 
 ## 16. Logging baseline
 
@@ -389,7 +414,7 @@ Currently public (5): `/`, `/plans`, `/calculators/sgpa`, `/calculators/cgpa`,
 **Post-deploy verification**
 
 ```bash
-curl -s https://<domain>/robots.txt    # real origin; Disallow for all 20 private prefixes
+curl -s https://<domain>/robots.txt    # real origin; Disallow for all 24 non-indexable prefixes
 curl -s https://<domain>/sitemap.xml   # exactly the 5 public routes, absolute URLs
 curl -s https://<domain>/ | grep -o 'rel="canonical"[^>]*'
 curl -s https://<domain>/dashboard | grep -o 'content="noindex, nofollow"'

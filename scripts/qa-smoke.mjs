@@ -311,7 +311,11 @@ await check("Phase 30: /robots.txt serves and disallows every protected prefix",
   const r = await get("/robots.txt");
   eq(r.status, 200);
   const body = await r.text();
-  for (const prefix of ["/dashboard", "/results", "/performance", "/admin", "/support", "/profile", "/api"]) {
+  for (const prefix of [
+    "/dashboard", "/my-semester", "/search", "/subjects", "/student-corner", "/pyqs",
+    "/important-questions", "/answers", "/exam-prep", "/study-plan", "/performance",
+    "/readiness", "/results", "/support", "/profile", "/admin", "/api",
+  ]) {
     ok(body.includes(`Disallow: ${prefix}/`), `missing Disallow for ${prefix}`);
   }
   ok(/Sitemap:\s*https?:\/\/\S+\/sitemap\.xml/.test(body), "sitemap reference");
@@ -323,7 +327,11 @@ await check("Phase 30: /sitemap.xml lists only public routes, never academic dat
   for (const path of ["/calculators/sgpa", "/calculators/cgpa", "/plans"]) {
     ok(body.includes(path), `missing public route ${path}`);
   }
-  for (const priv of ["/dashboard", "/results", "/performance", "/readiness", "/study-plan", "/admin", "/profile", "/saved", "/answers"]) {
+  for (const priv of [
+    "/dashboard", "/my-semester", "/search", "/subjects", "/student-corner", "/pyqs",
+    "/important-questions", "/answers", "/exam-prep", "/study-plan", "/performance",
+    "/readiness", "/results", "/support", "/admin", "/profile", "/saved",
+  ]) {
     ok(!new RegExp(`<loc>[^<]*${priv}(/|<)`).test(body), `sitemap exposes ${priv}`);
   }
 });
@@ -339,7 +347,7 @@ await check("Phase 30: landing page is indexable, canonical, and free of Phase 2
   ok(!/aggregateRating|reviewCount|FAQPage/i.test(h), "fabricated structured data present");
 });
 await check("Phase 30: authenticated pages are noindex and leak no academic data to crawlers", async () => {
-  for (const p of ["/dashboard", "/results", "/performance"]) {
+  for (const p of ["/dashboard", "/my-semester", "/search", `/subjects/${subject.id}`, "/student-corner", "/pyqs", "/answers", "/results", "/performance"]) {
     const h = await (await get(p, alice.cookie)).text();
     ok(/noindex/i.test(h), `${p} is missing a noindex robots directive`);
     ok(!/rel="canonical"/.test(h), `${p} must not publish a canonical URL`);

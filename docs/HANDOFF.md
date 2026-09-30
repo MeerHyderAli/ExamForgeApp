@@ -2,7 +2,34 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 31 — monetization, advertising, and performance diagnostics)
+## Session state (Phase 42 — staging validation & production readiness)
+
+- **Branch:** `arena/01a0b34a-examforgeapp`.
+- **Scope:** validation/hardening/readiness only. No new product features, no new
+  search engine, no semantic/vector/RAG/AI search, no academic-domain expansion,
+  no payment architecture change, and no production data mutation.
+- **Infrastructure limitation:** **Staging infrastructure unavailable in this
+  session.** Checked staging/provider/deployment env names were unset; `vercel`
+  and `supabase` CLIs were unavailable; no `.vercel` project metadata was found.
+  Do not claim hosted staging, production, real Supabase, R2, Razorpay, AI,
+  browser, responsive-device or screen-reader validation from Phase 42.
+- **Fixes applied:** `/pyqs` and `/subjects` were added to
+  `NON_INDEXABLE_PREFIXES`; SEO unit coverage and HTTP smoke coverage now guard
+  protected academic prefixes. A transitive `brace-expansion` audit advisory was
+  remediated via lockfile-only updates (`1.1.21` and `5.0.12`).
+- **Phase 42 local verification:** `npm ci`, `npm run seo:test`, `npm test`,
+  `npm run typecheck`, `npm run lint`, `npm run build`,
+  `npm audit --audit-level=high`, and local production-build
+  `node scripts/qa-smoke.mjs` all exited 0. Exact counts: `db:test` **177/0**;
+  Node/UI suites **886/0**; total `npm test` assertions **1,063/0**; focused SEO
+  **14/0**; local production-build smoke **165/0**.
+- **Readiness recommendation:** ready to deploy to isolated staging; not ready for
+  production launch from this session alone because external infrastructure,
+  browser/responsive/accessibility and provider validation remain incomplete.
+  See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md) and
+  [`docs/QA.md`](./QA.md).
+
+### Previous session state (Phase 31 — monetization, advertising, and performance diagnostics)
 
 - **Branch:** `arena/01a0a020-examforgeapp`.
 - **Primary dated record:** [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md).
@@ -108,6 +135,7 @@
 | 31 — Monetization, advertising, and performance diagnostic/fixes | ✅ Implemented and offline/fixture verified — payment CTA clarity, Test-plan cadence/pre-provider recovery/SDK retry, safe conversion prompts, ad-policy fixture verification, concurrency/loading feedback. Live provider/browser/deployment work remains **BLOCKED**. See [`docs/PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md). |
 | 40 — Deterministic Academic Search & Discovery (`/search`) | ✅ Implemented and automated verified — server-side profile-scoped metadata/text search across existing student-visible domains. See [`docs/ACADEMIC-SEARCH.md`](./ACADEMIC-SEARCH.md). |
 | 41 — Academic Discovery UX & Cross-feature Integration | ✅ Implemented and automated verified — contextual Search entry points, validated context banner, URL-state hygiene and result-continuity links while reusing Phase 40 completely. See [`docs/ACADEMIC-SEARCH.md`](./ACADEMIC-SEARCH.md). |
+| 42 — Staging Validation & Production Readiness | ✅ Local validation/hardening complete — staging infrastructure unavailable; SEO noindex/robots hardening and audit remediation applied; all local gates passed. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md). |
 
 ## Architecture decisions already made (do not redo)
 
@@ -1453,10 +1481,12 @@ Full detail in `docs/DEPLOYMENT.md`. Summary of what changed in the repo:
   header config, health route purity, no shared caching in `src/app`).
 - Docs: `docs/DEPLOYMENT.md` (new), `docs/SETUP.md` §6 pointer, README, QA.
 
-Decisions: Vercel as target (not created — MANUAL); no `vercel.json`; no
-`NEXT_PUBLIC_SITE_URL` (origin derived per request); no new indexes (all hot
-paths already covered); no service-role usage; no app-level rate limiter
-(documented future operations gap); CORS not needed on R2 (top-level navigations).
+Decisions at Phase 23 time: Vercel as target (not created — MANUAL); no
+`vercel.json`; no new indexes (all hot paths already covered); no service-role
+usage; no app-level rate limiter (documented future operations gap); CORS not
+needed on R2 (top-level navigations). **Superseded by Phase 30/42:**
+`NEXT_PUBLIC_SITE_URL` now exists and is required for staging/production SEO
+canonicals, Open Graph, `sitemap.xml` and `robots.txt`.
 
 BLOCKED / not performed here: Vercel project, DNS/TLS, Supabase production
 project + `db push`, Auth URL config, SMTP, R2 buckets/tokens, provider keys
@@ -1468,21 +1498,23 @@ backlog (see DEPLOYMENT.md §18), alongside the Phase 23 additions in §17.
 
 Test totals after Phase 23: 28 suites / 766 assertions + 138 smoke checks.
 
-### Deployment status (manually confirmed after Phase 23)
+### Historical deployment status (manually confirmed after Phase 23; not revalidated in Phase 42)
 
-- Production is live from `main` at `https://examforge.vercel.app`.
-- `examforge-prod` has all 12 migrations applied; its Site URL and Redirect
-  URLs point at the `vercel.app` deployment. The built-in mailer was manually
-  confirmed with test users (2 emails/hr).
-- The private `examforge-prod` R2 bucket uses a scoped token. Gemini is live
-  with `GEMINI_MODEL=gemini-3.6-flash`; `gemini-2.5-flash` was retired for new
-  API projects and produced a confirmed production 404.
-- The real-deployment CSP check passed manually (browser console clean; CSP
-  and HSTS present). CI has had its first green GitHub run.
-- Preview deployments currently share production Supabase. This is acceptable
-  only while the owner is the sole user; a separate staging Supabase project
-  is a launch prerequisite. Custom domain, Resend SMTP, Vercel Pro, branch
-  protection and a backup plan remain deferred to launch.
+The following bullets are retained as historical context only. Phase 42 did not
+validate production or staging infrastructure; rely on the current Phase 42
+session state and `docs/PRODUCTION-READINESS.md` for launch decisions.
+
+- Production was reported live from `main` at `https://examforge.vercel.app` at
+  that time.
+- `examforge-prod` was reported to have the then-current 12 migrations applied;
+  the repo now contains 25 migrations and hosted apply status must be rechecked.
+- The built-in mailer, private R2 bucket, Gemini configuration, real-deployment
+  CSP check and first green GitHub CI run were reported after Phase 23, but were
+  not revalidated in Phase 42.
+- Preview/staging must use a separate non-production Supabase project before
+  launch validation. Custom domain, SMTP, paid hosting plan, branch protection,
+  backup/PITR and observability remain deployment/operations gates until freshly
+  verified.
 
 ## Sandbox-specific notes
 

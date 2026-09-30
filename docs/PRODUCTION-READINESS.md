@@ -1,369 +1,382 @@
-# Production Readiness (Phase 31; Phase 30 baseline retained)
+# Production Readiness — Phase 42 Staging Validation & Launch Gate
 
-> Stabilization, monetization/advertising diagnostics, frontend performance,
-> SEO and production-configuration status. Phase 31 adds targeted reliability
-> and conversion fixes; it is **not** a live-payment or real-advertising launch.
-> Measurements in this document were taken on **2026-09-14** in the sandbox.
+> Date: 2026-09-30. Branch: `arena/01a0b34a-examforgeapp`.
 >
-> Honesty rule: anything not actually executed is **BLOCKED** or **NOT TESTED**.
-> No Lighthouse score, browser result, real provider result or deployed-domain
-> performance claim is made without the required tooling/credentials. The dated
-> Phase 31 evidence, exact external setup and backlog are in
-> [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md).
+> Phase 42 is validation/hardening/readiness only. It did not add product
+> features, change payment architecture, add AI/vector/semantic/RAG search, or
+> rewrite the Phase 40/41 academic search/discovery work.
+>
+> Honesty rule: this document records only work actually executed in this
+> session. Do not infer browser, screen-reader, mobile-device, provider,
+> hosted-Supabase, Vercel, production, or real staging validation from local
+> build/test/smoke success.
 
 ---
 
-## 1. Summary
+## 1. Executive summary
 
-| Area | Status |
-|---|---|
-| Existing public landing/SEO/security controls | **VERIFIED** — retained and regression-tested |
-| Monetization conversion state | **VERIFIED** — truthful Free/Plus copy; visible unavailable checkout state; centralized contextual CTA |
-| Razorpay safety/reliability | **VERIFIED (offline)** — cadence validation, narrow pre-provider recovery, SDK retry; **BLOCKED** live Test lifecycle |
-| Advertising policy | **VERIFIED (offline/fixture)** — Free test slot, Plus/prohibited suppression; **BLOCKED** real CMP/provider/deployment |
-| Request concurrency/loading feedback | **VERIFIED (code/focused tests)** — targeted changes; no browser timing claim |
-| Automated regression | **VERIFIED** — `npm test` exited 0; DB/RLS **105/0** |
-| Production smoke | **VERIFIED** — mock HTTP **155/0** |
-| Build/type/lint/audit | **VERIFIED** — build, typecheck, lint pass; high-severity audit: 0 vulnerabilities |
-| Real infrastructure (Supabase/R2/Razorpay/AI) | **BLOCKED** — no credentials in sandbox |
-| Browser / Lighthouse / a11y / responsive | **BLOCKED** — no browser/tooling in sandbox |
+**Final Phase 42 recommendation:** ready to deploy to a properly isolated
+staging environment, but **not ready for production launch from this session
+alone**.
 
-**Recommendation: technically ready to deploy to a staging environment.** The
-remaining gates are external (credentials, a browser, and a legal/privacy review),
-not code.
+Reason: all required local gates passed and one concrete hardening issue was
+fixed, but no hosted staging infrastructure or external-provider credentials were
+available. Real Supabase, R2, Razorpay, AI-provider, Vercel staging, browser,
+responsive-device and assistive-technology validation remain unperformed.
+
+Required limitation statement: **Staging infrastructure unavailable in this session.**
+
+No RED production-readiness blockers were found in local validation. The open
+items are YELLOW because implementation exists but real staging/provider/browser
+validation is incomplete.
 
 ---
 
-## 2. Phase 2 landing-page cleanup
+## 2. Phase 42 environment inventory
 
-The landing page rendered a `<Badge>` reading **"Phase 2 complete — authentication
-ready"** — development status messaging visible to every public visitor and to
-crawlers.
+### Runtime and framework versions
 
-**Removed completely**, not hidden: the badge JSX, its text, and the now-unused
-`Badge` and `Separator` imports. Authentication itself is untouched — `/auth/signup`
-and `/auth/login` remain the primary CTAs.
-
-Regression-guarded by `src/app/__tests__/landing-page.test.tsx`, which fails if
-`/Phase \d+ complete/i`, `/authentication ready/i`, or a re-added `Badge` import
-appears, and separately asserts the content was not merely CSS-hidden.
-
----
-
-## 3. Landing page
-
-Rebuilt as a production entry point with four sections: hero + CTA, who it is for,
-six real capabilities, closing CTA.
-
-**Performance properties** (all verified by test and by HTTP measurement):
-
-- **Server component.** No `"use client"`, no state, no effects → **zero
-  page-level client JavaScript**. Measured: `/` ships the *fewest* bytes of any
-  route in the app (§7).
-- **No images.** Icons are inline SVG (lucide), so there is no image request and
-  no unsized-image layout shift at LCP. CLS contribution from imagery is
-  structurally zero.
-- **LCP text is in the initial HTML** — 8.9 KB gzipped document, TTFB 8.8 ms
-  locally.
-
-**Content honesty.** Every listed capability maps to a route that exists. No
-statistics, testimonials, partnerships, guarantees, or user counts — none are real.
-Tests fail the build on `testimonial`, `trusted by`, `N students`, `rated N`,
-`guarantee`, `partnership`, `endorsed`.
-
-Per the **Phase 29 NO-GO**, the page makes no ranking claim, and states plainly:
-*"We never ask for a USN or password, and we do not look up official VTU results."*
-A test asserts ranking vocabulary is absent and that this disclaimer is present.
-
-**Accessibility structure:** exactly one `<h1>`; each section has
-`aria-labelledby` pointing at a real heading id; decorative icons are
-`aria-hidden`; `id="main"` provides the skip-link target. All asserted in tests.
-
----
-
-## 4. SEO implementation
-
-New module `src/lib/seo.ts` centralises the public/private boundary.
-
-### 4.1 Indexing fails closed
-
-The root layout now sets `robots: { index: false, follow: false }` as the
-**default**. Public pages opt back in explicitly via `publicMetadata()`.
-
-This direction matters: most routes in this app are authenticated and carry
-academic data. Defaulting to indexable would mean any newly added route is
-exposed to crawlers until someone remembers to block it. Defaulting to `noindex`
-means a new route can only be indexed **deliberately**.
-
-Verified over HTTP against the production build:
-
-| Route | `<meta name="robots">` |
-|---|---|
-| `/`, `/plans`, `/calculators/*` | `index, follow` |
-| `/dashboard`, `/results`, `/performance` | `noindex, nofollow` |
-
-### 4.2 Public metadata
-
-`publicMetadata()` emits title, description, **canonical URL**, Open Graph
-(`type`, `siteName`, `title`, `description`, `url`, `locale: en_IN`) and
-Twitter `summary`. Applied to all five public routes, each with a unique,
-descriptive title and description.
-
-`metadataBase` is set from `NEXT_PUBLIC_SITE_URL` (new env var, documented in
-`.env.example`). **Production must set it** — otherwise canonicals resolve to
-`http://localhost:3000`.
-
-### 4.3 Metadata security
-
-Metadata is crawler-visible, so it must never carry personal data. A test
-serialises generated metadata and JSON-LD and fails on
-`USN|SGPA|CGPA|marks|grade card|subscription|razorpay|payment`. Private pages get
-**no description at all** via `noIndexMetadata()`.
-
-### 4.4 Structured data
-
-JSON-LD on `/` only, containing exactly two truthful nodes: `WebSite` and
-`SoftwareApplication`.
-
-Deliberately **excluded**: `aggregateRating`, `reviewCount`, `Review`, `FAQPage`,
-`award`, `accreditedBy` — all would be fabricated. `offers` is also omitted: a free
-tier exists, but asserting price structure is a commercial claim that should be
-reviewed before publication. Tests validate the JSON parses and fail if any
-prohibited node type appears.
-
-The script carries the **CSP nonce** — without it the strict `script-src` would
-silently block it in production. Verified in the served HTML.
-
-### 4.5 sitemap.xml / robots.txt
-
-Both generated from the hand-maintained `PUBLIC_ROUTES` allowlist rather than a
-filesystem crawl, so a route is only ever indexed by human decision.
-
-`lastModified` is intentionally omitted rather than set to `new Date()` — a build
-timestamp is not a content-modification date, and emitting one would tell crawlers
-these pages change on every deploy.
-
-`robots.txt` disallows all 20 protected prefixes and references the sitemap.
-**It is a crawler-cooperation signal, not a security control** — authentication,
-server guards and RLS are what actually protect this data.
-
----
-
-## 5. Frontend performance findings
-
-Audited before changing anything; changes were made only where evidence supported
-them.
-
-### 5.1 Already correct — deliberately left alone
-
-| Checked | Finding |
-|---|---|
-| Razorpay Checkout | Already lazy: injected on click inside `loadRazorpayCheckout()`, module-level promise prevents duplicates. **Verified: 0 references in anonymous `/plans` HTML.** |
-| Advertising provider | Already entitlement-gated and lazy; smoke confirms no script/slot/placeholder with config absent. |
-| Fonts | Already optimal — Geist self-hosted from `node_modules` via `geist/font`, zero network fetch, `font-src 'self'`. |
-| Request-level data fetching | `requireUser()` and `loadProfile()` already wrapped in React `cache()`. |
-| Client components | 85 total; audited for unnecessary `"use client"`. The only candidates (`separator`, `dropdown-menu`, `label`, `radio-group`, `user-menu`, `ad-slot-client`) are Radix primitives or provider adapters that genuinely require it. |
-| Images | None in the app; icons are inline SVG. Nothing to optimise. |
-
-**Duplicate `auth/v1/user` + `profiles` reads per request** were observed in the
-mock-server log. Investigated and **not a defect**: one pair comes from the proxy
-(token refresh) and one from the layout guard (authoritative check). They are
-architecturally required and are already memoised *within* the render pass. Removing
-either would weaken authorization for a negligible gain.
-
-### 5.2 Changed in Phase 31
-
-- Dashboard starts independent academic-profile and readiness reads concurrently in a
-  streamed section, and reuses its server entitlement resolution for the Free conversion
-  CTA plus optional advertising decision.
-- AI quota checking starts the independent count and entitlement RPC together. This is
-  covered by a test which holds the count unresolved and observes the RPC start.
-- `getProfileWithAcademics()` is request-cached for equivalent server calls. The cache
-  does not cross requests and does not replace RLS.
-- Primary-navigation pending feedback and route `loading.tsx` skeletons provide honest
-  visual progress without delaying navigation or interfering with auth/exams/submission.
-- The optional Razorpay Checkout SDK is still lazy. Its failed-load path is now retryable,
-  rather than leaving an in-memory rejected promise until a page refresh.
-
-### 5.3 Deliberately not done
-
-No Redis, CDN/domain change, database rewrite, auth-bypass, removal of proxy refresh,
-speculative cross-user caching, prefetch disabling, state-management library, payment
-architecture rewrite, or ad enablement was introduced. None is supported by the available
-evidence; removing the proxy or layout guard would weaken authentication. In particular,
-there is no evidence that the absence of a custom domain causes the reported latency.
-
----
-
-## 6. Measured baseline (production build, sandbox)
-
-**VERIFIED only as local server measurement.** These requests used a production
-`next start` build, mock Supabase, and warm-ish local HTTP. They are neither
-browser performance nor deployed RUM/Core Web Vitals. Values are TTFB / total.
-
-| Route / fixture | Result |
+| Item | Observed / configured |
 | --- | --- |
-| `/api/health` anonymous | 200; **32.3 / 33.4 ms**; 11 bytes |
-| `/` anonymous | 200; **28.9 / 29.2 ms**; 40,606 bytes |
-| `/plans` anonymous | 200; **73.4 / 76.2 ms**; 37,897 bytes |
-| `/auth/login` anonymous | 200; **46.6 / 46.7 ms**; 19,605 bytes |
-| `/dashboard` authenticated fixture | 200; **39.8 / 73.2 ms**; 191,487 bytes |
-| `/student-corner` authenticated fixture | 200; **15.6 / 33.2 ms**; 90,172 bytes |
-| `/performance` authenticated fixture | 200; **19.5 / 33.9 ms**; 75,526 bytes |
-| `/results` authenticated fixture | 200; **15.2 / 18.2 ms**; 59,644 bytes |
-| `/study-plan` authenticated fixture | 200; **13.3 / 40.8 ms**; 85,220 bytes |
-| `/exam-prep` authenticated fixture | 200; **14.4 / 50.1 ms**; 92,274 bytes |
-| `/assistant` authenticated fixture | 200; **27.6 / 34.3 ms**; 76,913 bytes |
-| `/plans` authenticated fixture | 200; **12.7 / 13.8 ms**; 40,527 bytes |
+| Node runtime in sandbox | `v22.22.3` |
+| npm | `10.9.8` |
+| `.nvmrc` | `22` |
+| `package.json` engines | `node >=20.9 <23` |
+| Next.js | `16.3.4` |
+| React | `19.2.8` |
+| TypeScript | `^5` |
+| ESLint | `^9` |
 
-The emitted `.next/static` JavaScript inventory was **2,133.9 KiB uncompressed**;
-the ten largest files totalled **1,410.2 KiB**. This is not a route-by-route
-compressed transfer, downloaded JavaScript, parsed/executed code, hydration cost,
-or attribution to a feature.
+### Deployment and migration inventory
 
-**Not measured / BLOCKED:** production-region latency, CDN/cache behavior,
-Supabase/Auth provider latency, DNS/TLS/custom-domain impact, throttled-device
-performance, client transitions, bundle coverage, LCP, INP, CLS and a browser
-waterfall. A domain purchase/change must not be proposed as a generic remedy
-without those measurements.
+| Item | Result |
+| --- | --- |
+| Deployment config found | `.github/workflows/ci.yml` |
+| Vercel CLI | unavailable in this session |
+| Supabase CLI | unavailable in this session |
+| GitHub CLI | available |
+| `.vercel` project metadata | not present |
+| Supabase migrations | 25 SQL files through `20260923000001_pyq_extraction_hardening.sql` |
 
----
+### Environment variables checked
 
-## 7. Security status (re-verified, unchanged)
+Checked by name only; no secret values were printed or stored.
 
-No security control was weakened for performance. Re-confirmed in this phase:
+| Class | Variables |
+| --- | --- |
+| Public/build | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+| Server-only secrets | `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `EXAMFORGE_BILLING_MUTATION_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` |
+| Server config / optional | `AI_PROVIDER`, provider model names, `OPENROUTER_FREE_ONLY`, AI quotas/timeouts, Razorpay Test plan IDs/price metadata/total count, R2 account/bucket/endpoint/TTL, document upload/processing limits |
+| Deployment tokens checked | `VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` |
 
-- **CSP** — per-request nonce, `strict-dynamic`, no `unsafe-inline`/`unsafe-eval`
-  in `script-src` in production. Present on pages, redirects and authenticated
-  routes. New JSON-LD correctly nonced.
-- **Headers** — HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`,
-  `Referrer-Policy`, `Permissions-Policy`; no `X-Powered-By`.
-- **Secrets** — grepped `/`, `/plans`, `/calculators/sgpa`: no service-role key,
-  provider key, or Razorpay secret. Storage keys absent from student HTML.
-- **CSRF** — foreign-origin server-action POST rejected.
-- **Authorization** — RLS/guard behaviour untouched; 104/104 DB·RLS checks pass.
-- **`/api/ai/test`** — audited; returns **404 in production** and 401 without a
-  session. Correctly fenced dev-only tooling.
+All checked staging/provider/deployment values were unset in this session.
+Therefore **Staging infrastructure unavailable in this session.**
 
 ---
 
-## 8. Validation status — explicit
+## 3. Audit scope completed
 
-### ✅ VERIFIED (actually executed)
+Phase 42 inspected package/config, proxy, environment validation, Supabase
+clients, R2 storage config, AI config, Razorpay/billing code, CSP/security
+headers, SEO, migrations, QA smoke, CI/deployment workflow, and readiness/handoff
+QA documentation.
 
-- Full automated regression: `npm test` exited 0; real-migration DB/RLS result
-  was **105/0**.
-- Focused monetization, payments, advertising and AI concurrency regression commands
-  passed; advertising policy/SSR/loader result was **13/0** and monetization UI **5/0**.
-- Typecheck, lint, production build, and `npm audit --audit-level=high` (0 vulns).
-- Production-build HTTP smoke: **155/155**.
-- Corrected development-only advertising fixture: confirmed Free dashboard/Student
-  Corner test slots; no Quiz or current-Plus dashboard advertising markup. No network
-  ad was loaded.
-- Served-HTML checks, local server timings and static-JS inventory (§6).
+Important audited files:
 
-### ⛔ BLOCKED — no tooling in sandbox
+- `package.json`, `package-lock.json`, `.nvmrc`
+- `.github/workflows/ci.yml`, `next.config.ts`, `src/proxy.ts`
+- `.env.example`
+- `src/lib/supabase/server.ts`, `src/lib/supabase/client.ts`, `src/lib/supabase/admin.ts`
+- `src/lib/ai/config.ts`, `src/lib/storage/config.ts`
+- `src/lib/payments/razorpay.ts`, `src/features/billing/core.ts`
+- `src/lib/seo.ts`, `src/app/robots.ts`, `src/app/sitemap.ts`
+- `scripts/qa-smoke.mjs`
+- `supabase/migrations/`
 
-No browser, Lighthouse, Playwright, Puppeteer or Chromium is installed.
-
-- Lighthouse / Core Web Vitals (LCP, CLS, INP) — **BLOCKED**
-- Keyboard navigation, focus order, screen-reader, colour contrast — **BLOCKED**
-- Responsive testing at 320/360/390/414/768/1024/1280 px — **BLOCKED**
-- Light/dark visual verification, back/forward/refresh behaviour — **BLOCKED**
-
-Structural a11y (heading hierarchy, landmark labelling, `aria-hidden` on
-decorative icons, skip-link target) **is** asserted in tests — but **SSR assertions
-are not browser verification** and are not claimed as such.
-
-### ⛔ BLOCKED — no credentials in sandbox
-
-Confirmed unset: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
-`R2_ACCOUNT_ID`, `RAZORPAY_KEY_ID`, AI provider keys.
-
-| Domain | Status |
-|---|---|
-| Supabase — real project, migrations, live RLS, auth | **BLOCKED** (mock-backed only) |
-| R2 — upload, private object, signed URL expiry, premium gating | **BLOCKED** |
-| Razorpay Test — plans, Checkout, payment, cancellation, webhook, duplicate webhook, renewal | **BLOCKED** |
-| AI — real provider request, quota, timeout, error handling | **BLOCKED** (mock provider only) |
-| Ads — provider account, CMP consent, Free-shows/Plus-hides, deployed CSP | **BLOCKED** |
+No production data, production subscriptions, production R2 objects, Razorpay
+Live Mode configuration, AI provider configuration, or hosted database was
+mutated.
 
 ---
 
-## 9. Deployment checklist
+## 4. Bugs fixed in Phase 42
 
-**Before first deploy**
+### 4.1 Protected academic routes missing from non-indexable SEO prefix list
 
-- [ ] Set `NEXT_PUBLIC_SITE_URL` to the real origin — **required**, or canonicals
-      and the sitemap point at `localhost`
-- [ ] Set Supabase URL + anon key; keep service-role server-only
-- [ ] Apply the complete ordered `supabase/migrations/` set, including
-      `20260914000002_razorpay_test_billing.sql` and
-      `20260914000003_billing_checkout_recovery.sql`, then verify RLS
-- [ ] Configure R2 bucket; confirm objects are **private**
-- [ ] Configure AI provider key (server-only)
-- [ ] Razorpay **Test Mode** only; secrets server-only; webhook endpoint + secret
-- [ ] Leave advertising disabled until a provider account and CMP are approved
-- [ ] HTTPS + domain; confirm HSTS
-- [ ] Confirm `/api/ai/test` returns **404** in production
+**Finding:** `src/proxy.ts` protects `/pyqs` and `/subjects`, but
+`src/lib/seo.ts` did not include those prefixes in `NON_INDEXABLE_PREFIXES`.
+That meant `robots.txt` did not explicitly disallow those protected academic
+surfaces, even though authentication and layout defaults still protected/noindexed
+page content.
 
-**After deploy**
+**Fix:** Added `/pyqs` and `/subjects` to `NON_INDEXABLE_PREFIXES`.
 
-- [ ] Fetch `/robots.txt` and `/sitemap.xml` — confirm the real origin appears
-- [ ] Confirm `/dashboard` and `/results` serve `noindex, nofollow`
-- [ ] Inspect CSP in a browser; confirm no console violations
-- [ ] Submit sitemap to Search Console
-- [ ] Run Lighthouse and record the first real baseline
-- [ ] Full browser QA pass (§8 BLOCKED list)
-- [ ] Razorpay Test Mode end-to-end incl. webhook + duplicate delivery
-- [ ] Verify backups/PITR and error reporting
+**Regression coverage:**
 
----
+- Added `src/lib/seo/__tests__/seo.test.ts` assertion that protected academic
+  surfaces remain non-indexable.
+- Strengthened `scripts/qa-smoke.mjs` to verify robots/sitemap/noindex coverage
+  for protected academic routes including `/pyqs`, `/subjects`, `/search`,
+  `/student-corner`, IQ, Answers, Exam Prep, Study Plan, Performance, Readiness,
+  Results, Support, Profile, Admin, Auth and API surfaces.
 
-## 10. Observability
+### 4.2 High-severity transitive audit advisory
 
-No monitoring platform is installed and none was added (per §29 — do not introduce
-one unless already supported).
+**Finding:** Fresh `npm audit --audit-level=high` reported a high-severity
+transitive `brace-expansion` advisory after `npm ci`.
 
-Current: `/api/health` liveness probe (200, `no-store`, body `{"ok":true}`, leaks
-nothing); server-side `console.error` with sanitised messages; typed AI error
-classes; route-level error boundaries that never surface stack traces.
+**Fix:** Ran `npm audit fix`, which updated only transitive lockfile entries:
 
-**Recommended before production** (documented, not implemented): error reporting
-(e.g. Sentry) with PII scrubbing for **authentication, database, R2, AI, payments,
-webhooks, application errors**; uptime monitoring on `/api/health`; alerting on
-webhook signature failures and AI quota exhaustion.
+- `brace-expansion` `1.1.18` → `1.1.21`
+- nested `brace-expansion` `5.0.9` → `5.0.12`
 
-Any tool must be configured to **never** capture academic data, USNs, marks, AI
-conversation content, or payment identifiers.
+`npm audit --audit-level=high` then reported `found 0 vulnerabilities`.
 
 ---
 
-## 11. Remaining blockers
+## 5. Automated verification performed
 
-| # | Blocker | Type | Owner |
-|---|---|---|---|
-| 1 | Real Supabase project + migrations + live RLS | Infrastructure | Deployment |
-| 2 | R2 bucket, signed URLs, premium gating | Infrastructure | Deployment |
-| 3 | Razorpay Test Mode end-to-end + webhook | Infrastructure | Deployment |
-| 4 | Real AI provider request/quota/timeout | Infrastructure | Deployment |
-| 5 | Browser QA: a11y, responsive, light/dark | Manual | QA |
-| 6 | Lighthouse / Core Web Vitals baseline | Manual | QA |
-| 7 | Ad provider account + reviewed CMP | External | Product/Legal |
-| 8 | Privacy policy + terms pages | Legal | Product/Legal |
-| 9 | DPDP review (incl. minors) | Legal | Legal |
-| 10 | Error reporting + uptime monitoring | Ops | Ops |
+All commands below were executed locally in this session.
 
-None are code defects. All are external dependencies or manual verification.
+| Gate | Result |
+| --- | --- |
+| `npm ci` | PASS — 615 packages installed from lockfile; initial audit warned of one high advisory later fixed |
+| Focused `npm run seo:test` | PASS — 14 tests, 0 failures |
+| `npm test` | PASS — DB/RLS 177 passed, 0 failed; Node/UI suites 886 passed, 0 failed; total automated assertions recorded: 1,063 passed, 0 failed |
+| `npm run typecheck` | PASS |
+| `npm run lint` | PASS |
+| `npm run build` | PASS — Next.js production build completed; 9 static-generation steps completed; routes built dynamically under proxy |
+| `npm audit --audit-level=high` | PASS — `found 0 vulnerabilities` after transitive lockfile remediation |
+| `node scripts/qa-smoke.mjs` against production build + mock Supabase | PASS — 165 passed, 0 failed |
+
+Smoke environment used local `next start` with mock Supabase and mock AI:
+
+```text
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=x
+NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000
+AI_PROVIDER=mock
+```
+
+This is a local production-build smoke, not hosted staging or browser validation.
 
 ---
 
-## 12. Known limitations
+## 6. Local functional validation summary
 
-- All 51 routes are dynamic (nonce CSP) — no static/ISR caching. Deliberate.
-- No CDN/edge caching strategy; private data must never be cached globally.
-- Student Corner pagination/server-side search remains a pre-existing backlog item.
-- No `opengraph-image` — social previews use text only. Cosmetic.
-- Product name is **"VTU Prep AI"** per `docs/SPEC.md` §3, while the repository is
-  `ExamForgeApp`. **Not changed in this phase**: renaming is a product decision, not
-  a stabilization task, and would be spec drift. Flagged for product confirmation.
+The production-build HTTP smoke exercised this local mock-backed path:
+
+User/authentication guards → onboarding redirect handling → protected app pages →
+My Semester → Search → Student Corner → PYQs → Important Questions → Answers →
+Quiz/Exam Prep → Study Plan/Progress → Performance/Readiness → Results-adjacent
+protected pages → Support → Billing/Plans where available.
+
+Covered locally by automated smoke and/or unit/integration suites:
+
+- Anonymous redirects for protected routes.
+- Safe `?next=` handling and open-redirect rejection.
+- Invalid credentials and garbage-session handling.
+- Logged-in guest redirection away from auth pages.
+- Onboarding-required user redirection.
+- Student/admin boundary for admin routes.
+- Support ownership/admin boundary.
+- Academic URL-state hardening for malformed, duplicate, SQL-ish, cross-subject
+  and out-of-scope query parameters.
+- Search exact/malformed/long/wildcard-like query handling at local smoke level
+  and deterministic Phase 40/41 unit/integration level.
+- Protected academic route rendering with `<h1>` and `<main>`.
+- Premium/storage/provider-secret leakage checks in student HTML.
+- Public `/plans` behavior when billing setup is absent.
+
+Not covered in this session: real hosted Supabase auth/session expiry/email,
+real staging academic data, real R2 signed URLs, Razorpay Checkout/webhook Test
+Mode, live AI-provider calls, real browser interactions, real mobile/desktop
+viewports, real screen reader, Search Console/crawler behavior, production logs,
+or deployed observability.
+
+---
+
+## 7. Security validation summary
+
+Validated locally via code audit, source tests, DB/RLS tests and production-build
+smoke:
+
+- CSP with nonce on local production pages/redirects; smoke verifies no
+  `unsafe-inline`/`unsafe-eval` in production `script-src` and every `<script>`
+  carries the request nonce.
+- `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+  `Referrer-Policy`, `Permissions-Policy`, and no `X-Powered-By`.
+- Foreign-origin Server Action POST rejected by Next.js.
+- Service-role client is server-only and test-enforced not to be imported by app
+  code.
+- No service-role key, provider key, Razorpay secret, storage key, private URL,
+  or other-user identity appeared in smoke-checked student HTML.
+- Public SEO metadata omits personal academic/payment identifiers.
+- RLS/migration suite passed 177 checks over the full ordered migration set.
+- Protected academic route indexing now fails closed through default noindex plus
+  explicit `robots.txt` disallows.
+
+Limitations:
+
+- Hosted Supabase RLS/grants/functions were not validated because no staging
+  project/credentials/CLI were available.
+- Deployed CSP console/network behavior was not tested in a browser.
+- No penetration test, DAST scan, WAF/rate-limit validation, or production log
+  review was performed.
+
+---
+
+## 8. Local performance measurement
+
+Measured only against local production build + mock Supabase after warm-up. These
+numbers are total HTTP response times from inside the sandbox, not browser Core
+Web Vitals, hosted staging latency, CDN behavior, hydration cost, LCP, INP or CLS.
+
+| Route | Status | Local total ms | Bytes |
+| --- | ---: | ---: | ---: |
+| `/api/health` | 200 | 3.5 | 11 |
+| `/` | 200 | 9.1 | 40,606 |
+| `/dashboard` | 200 | 72.9 | 199,612 |
+| `/my-semester` | 200 | 63.7 | 136,109 |
+| `/search?q=data&type=all` | 200 | 46.8 | 102,326 |
+| `/subjects/<subjectId>` | 200 | 59.4 | 112,335 |
+| `/student-corner` | 200 | 38.6 | 118,426 |
+| `/pyqs` | 200 | 54.4 | 83,169 |
+| `/exam-prep` | 200 | 53.7 | 98,129 |
+
+Server logs after smoke/timing showed expected hostile-test messages only:
+invalid/chunked garbage auth-cookie handling and a rejected foreign-origin Server
+Action. No unexpected runtime error was observed locally.
+
+---
+
+## 9. Browser, responsive and accessibility status
+
+No real browser automation/tooling was available in this session. No claim is
+made for manual browser validation, real screen-reader validation, real device or
+viewport validation, Lighthouse, axe, Core Web Vitals, keyboard traversal, colour
+contrast, zoom, reduced motion, or light/dark visual review.
+
+What was validated:
+
+- Code/SSR assertions for landmarks, headings, labels, ARIA states/live regions,
+  mobile-nav item count and route skeletons through existing automated suites.
+- Smoke-level HTML presence of `<h1>` and `<main>` on protected pages.
+
+Remaining manual/browser work:
+
+- Keyboard flow: auth, dashboard, search, filters, quiz/exam, dialogs, support,
+  billing and admin.
+- Screen reader: VoiceOver/NVDA announcements for headings, forms, errors,
+  filters, quiz states, readiness/progress status and dialogs.
+- Responsive devices/viewports: 320/360/390/414/768/1024/1280/1440 px in light
+  and dark mode, checking overflow, bottom-nav clearance and chart/card layouts.
+- Browser console CSP/network review on a deployed staging URL.
+
+---
+
+## 10. External infrastructure status
+
+**Staging infrastructure unavailable in this session.**
+
+| Domain | Phase 42 status |
+| --- | --- |
+| Vercel staging deploy | NOT TESTED — no Vercel CLI/token/project metadata |
+| Supabase hosted staging | NOT TESTED — no access token/project ref/credentials/CLI |
+| R2 | NOT TESTED — credentials unset |
+| Razorpay Test Mode | NOT TESTED live — keys/secrets/plan IDs unset; automated adapter/core/webhook tests pass locally |
+| AI providers | NOT TESTED live — provider keys unset; mock provider used locally |
+| Search Console / crawler behavior | NOT TESTED |
+| Browser/mobile/a11y tooling | NOT TESTED |
+| Production data/subscriptions/objects | NOT TOUCHED |
+
+---
+
+## 11. Production readiness gate
+
+GREEN means sufficiently validated in the available local environment. YELLOW
+means implementation exists but validation is incomplete, generally because
+hosted staging/provider/browser infrastructure was unavailable. RED means a known
+critical blocker. Phase 42 found no RED blockers.
+
+| Area | Gate | Evidence / remaining validation |
+| --- | --- | --- |
+| Build | GREEN | `npm run build`, typecheck and lint passed locally. Hosted deploy not tested. |
+| Automated tests | GREEN | `npm test`: 177 DB/RLS + 886 Node/UI assertions = 1,063 passed, 0 failed. |
+| Authentication | YELLOW | Local smoke covers redirects, invalid credentials, garbage cookies and onboarding. Real Supabase hosted auth/session/email/expiry not tested. |
+| Authorization/RLS | YELLOW | 177 DB/RLS checks passed on local migrations. Hosted Supabase grants/policies/functions not tested. |
+| Academic scoping | YELLOW | Unit/integration/smoke cover malformed and cross-scope params. Real staging data/accounts not tested. |
+| Search | YELLOW | Phase 40/41 suites + smoke pass. Realistic staging academic data and browser flow not tested. |
+| Student Corner | YELLOW | Local suites/smoke pass, no storage-key leak. Real R2 signed URL/open/download/expiry not tested. |
+| PYQs | YELLOW | Local suites/smoke pass; SEO hardening added. Real staging files/extraction/browser PDF flow not tested. |
+| Important Questions | YELLOW | Local suites/smoke pass. Real staging data/browser flow not tested. |
+| Answers | YELLOW | Local suites/smoke pass. Real user browser flow not tested. |
+| Exam Prep | YELLOW | Local suites/smoke pass. Real browser flow not tested. |
+| Study Plan | YELLOW | Local suites/smoke pass. Browser interactions and two-tab behavior not tested. |
+| Progress | YELLOW | Local suites/smoke pass. Real browser interactions not tested. |
+| Performance | YELLOW | Local feature suites/smoke pass. Real staging/user data and browser validation not tested. |
+| Readiness | YELLOW | Local suites/smoke pass. Real staging/user data and browser validation not tested. |
+| Results | YELLOW | Local suites/build/smoke-adjacent checks pass. Real browser/manual flow not tested. |
+| Support | YELLOW | Local ownership/admin smoke and suites pass. Real email/chat/attachments do not exist; deployed workflow not tested. |
+| Monetization | YELLOW | Local entitlement/billing UI and DB tests pass. Real checkout lifecycle not tested. |
+| Razorpay | YELLOW | Test-only config/HMAC/core/webhook tests pass. Real Razorpay Test Mode Checkout/webhook/cancel/renewal not tested. |
+| R2 | YELLOW | Local storage contract/mocks pass. Real bucket/private object/signed URL expiry not tested. |
+| AI | YELLOW | Mock provider and offline provider tests pass. Real provider quota/timeout/error behavior not tested. |
+| Security headers/CSP | GREEN | Local production-build smoke verifies headers/CSP on pages/redirects. Deployed browser console still pending. |
+| SEO | GREEN | Unit + smoke pass; `/pyqs` and `/subjects` fixed in non-indexable prefixes. Real crawler/Search Console not tested. |
+| Responsive UX | YELLOW | Code/SSR partial checks only. No real viewport/device validation. |
+| Accessibility | YELLOW | Code/SSR partial checks only. No real keyboard/screen-reader/axe validation. |
+| Deployment | YELLOW | CI/deploy config audited; local build passes. Vercel/Supabase staging deploy not tested. |
+| Observability | YELLOW | `/api/health` smoke passes. No error monitoring, uptime checks, alerting or log drain configured/validated. |
+
+---
+
+## 12. Production blockers and deferred backlog
+
+### Production blockers from this session
+
+No code-level RED blocker was found. However, production launch should remain
+blocked until these non-code validation gates complete:
+
+1. Provision isolated staging infrastructure and run the full staging flow.
+2. Apply migrations to hosted staging Supabase and validate RLS/grants/functions
+   with Anonymous, Student A, Student B and Admin test accounts.
+3. Run Vercel staging deploy of the current branch with production-equivalent env.
+4. Validate R2 private bucket, signed URL open/download/expiry/wrong-scope denial.
+5. Validate Razorpay Test Mode Checkout, webhook HMAC/idempotency, cancellation,
+   renewal and duplicate delivery.
+6. Validate a real AI provider request, quota, timeout and fallback/error handling.
+7. Complete browser QA: desktop/mobile responsive, keyboard, screen reader, visual
+   contrast, light/dark, reduced motion, browser console and network/CSP.
+8. Configure/validate observability, backups/PITR, uptime checks and alerting.
+9. Complete privacy/legal/payment/ad-provider reviews as applicable.
+
+### Deferred backlog
+
+- Browser responsive matrix across key app surfaces.
+- Screen-reader and keyboard pass with documented issues/fixes.
+- Real staging academic dataset for search, Student Corner, PYQs, IQ, answers,
+  exam prep, study plan, progress, performance and readiness.
+- Provider-specific operational runbooks for Supabase, R2, Razorpay, AI and Vercel.
+- Observability integration with strict PII/academic-data scrubbing.
+- Search Console submission and crawler validation after `NEXT_PUBLIC_SITE_URL` is
+  set to the real origin.
+
+---
+
+## 13. Required pre-production checklist
+
+- [ ] Confirm `NEXT_PUBLIC_SITE_URL` is the canonical production origin.
+- [ ] Confirm all server-only secrets are configured only as server/runtime env.
+- [ ] Deploy to isolated staging and confirm no production data is used/mutated.
+- [ ] Run all required local gates in CI on the exact deployment commit.
+- [ ] Validate hosted Supabase migrations/RLS/functions and test accounts.
+- [ ] Validate complete target flow in browser:
+  User → Authentication → Onboarding / Academic Profile → My Semester → Subject
+  Hub → Search → Notes / PYQs / Important Questions / Answers → Exam Prep →
+  Study Plan / Progress → Performance / Readiness → Results → Support → Billing
+  / Plus where applicable.
+- [ ] Validate security headers/CSP/noindex/robots/sitemap on the deployed origin.
+- [ ] Validate R2, Razorpay Test Mode and AI provider behavior on staging.
+- [ ] Complete responsive, keyboard, screen-reader and realistic performance QA.
+- [ ] Review logs for errors, secret leakage and PII/academic-data exposure.

@@ -1,28 +1,29 @@
-# ExamForge — QA checklist (Phase 31)
+# ExamForge — QA checklist (Phase 42)
 
 Repeatable QA matrix. Status values: **VERIFIED** (or historical **PASS**) /
 **FAIL** / **BLOCKED** / **NOT TESTED**. “Automated” means covered by `npm test` or
 `scripts/qa-smoke.mjs`. BLOCKED items need a real browser, device or production
 infrastructure unavailable in this sandbox — they are **not** passes.
 
-**Phase 31 verification result (VERIFIED):** `npm test` exited 0 on 2026-09-14;
-`npm run db:test` reported **105/0** on the real migration set, including the
-new owner-only pre-provider checkout recovery. `npm run typecheck`, `npm run
-lint`, production `npm run build`, and `npm audit --audit-level=high` (0
-vulnerabilities) also exited 0. Production-build mock-Supabase HTTP smoke
-passed **155/0**. Focused results: payments (cadence/recovery/SDK loader),
-advertising **13/0**, monetization UI **5/0**, and AI concurrency all passed.
-A corrected development-only no-network advertising fixture also passed:
-confirmed Free shows a labelled test slot on Dashboard and Student Corner,
-while Quiz and current Plus Dashboard show none. **Browser, Lighthouse,
-accessibility, deployed Supabase/R2, Razorpay lifecycle, real CMP and real
-ad-provider validation remain BLOCKED**. SSR/fixture assertions are not browser
-verification. See [`PHASE-31-DIAGNOSTIC.md`](./PHASE-31-DIAGNOSTIC.md).
+**Phase 42 verification result (VERIFIED locally):** `npm ci`, focused
+`npm run seo:test`, full `npm test`, `npm run typecheck`, `npm run lint`,
+production `npm run build`, `npm audit --audit-level=high`, and local
+production-build `node scripts/qa-smoke.mjs` all exited 0 on 2026-09-30.
+Exact counts: `db:test` **177/0**; Node/UI suites **886/0**; total `npm test`
+assertions recorded **1,063/0**; focused SEO **14/0**; production-build mock
+HTTP smoke **165/0**. Phase 42 fixed missing SEO non-indexable coverage for
+`/pyqs` and `/subjects` and remediated a transitive `brace-expansion` audit
+advisory via lockfile-only updates. **Staging infrastructure unavailable in this
+session.** Browser, Lighthouse/Core Web Vitals, real accessibility, responsive
+viewport/device checks, deployed Supabase/R2, Razorpay Test lifecycle, real AI
+provider, real CMP/ad-provider and Vercel staging validation remain BLOCKED/NOT
+TESTED. SSR/fixture assertions are not browser verification. See
+[`PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md).
 
 ## How to run everything
 
 ```bash
-npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 31 regressions
+npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 42 regressions
 npm run monetization:test    # resolver/config/ad-support policy tests
 npm run monetization-ui:test # locked CTA, pricing and account SSR tests
 npm run payments:test        # Razorpay cadence, recovery, HMAC/core, pricing and SDK-loader checks
@@ -32,10 +33,10 @@ npm run lint
 npm run build
 
 # Production-build HTTP smoke (no browser, no real credentials)
-printf 'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nNEXT_PUBLIC_SUPABASE_ANON_KEY=anon\nAI_PROVIDER=mock\n' > .env.local
+printf 'NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nNEXT_PUBLIC_SUPABASE_ANON_KEY=anon\nNEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000\nAI_PROVIDER=mock\n' > .env.local
 node supabase/tests/mock-supabase.mjs &      # mock GoTrue + PostgREST over the real migrations (stop it before `npm test` — the suites spawn their own on :54321)
 npm run build && npx next start -p 3000 &
-node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
+node scripts/qa-smoke.mjs                    # 165 checks; exit 1 on any failure
 ```
 
 ## Matrix
@@ -45,7 +46,7 @@ node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
 | **Authentication** | smoke | PASS | 17 protected prefixes → 307 `/auth/login?next=`; garbage cookie = anonymous; logged-in user bounced from `/auth/login`; un-onboarded → `/onboarding`; bad password → 400 from GoTrue |
 | Session expiration | unit/smoke | PASS (partial) | Proxy refreshes tokens via `getUser()`; expired/invalid cookie treated as anonymous. Real token expiry against Supabase not exercised (BLOCKED: no live project) |
 | Open redirect (`?next=`) | unit+smoke | PASS | `safeRedirectPath` rejects absolute, `//`, backslash (**fixed in Phase 22**), CRLF, control chars, >2 KB |
-| **Authorization / RLS** | DB (PGlite, real migrations) | VERIFIED | **105** checks including Phase 25 owner-safe views, Phase 26 entitlement boundaries, Phase 27 private billing tables/token, owner-only checkout RPCs, cross-user denial, idempotent events, fail-closed state transitions, paid-through scheduled cancellation, read-only admin diagnostics, and Phase 31 owner-only pre-provider checkout recovery. |
+| **Authorization / RLS** | DB (PGlite, real migrations) | VERIFIED (local) | **177** checks over the full 25-file migration set, including owner-safe views, entitlement boundaries, private billing tables/token, owner-only checkout RPCs, cross-user denial, idempotent events, fail-closed state transitions, paid-through scheduled cancellation, read-only admin diagnostics, PYQ/extraction hardening and Phase 42 regression coverage. Hosted Supabase staging RLS remains NOT TESTED. |
 | Cross-user via server actions | integration | PASS | quiz/exam/answers/planner/assistant suites: bob never sees alice; forged ids → not_found |
 | **Academic scope** | unit+integration+DB | PASS | Foreign semester/branch/scheme subject → rejected or dropped; cross-subject module → module dropped, subject kept; malformed/nonexistent UUID → null (never broadens). Resource requests record the submitting profile scope and reject foreign subject/module pairs. |
 | **Navigation / canonical URLs** | unit+smoke | PASS | 8 context pages × 10 hostile query strings → 200, no error boundary, foreign module never in rendered links |
@@ -76,10 +77,10 @@ node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
 | Support email/chat/attachments | product/manual | NOT IMPLEMENTED | Deliberately out of scope. Contact is in-app only; no support email delivery, support chat, reply thread, attachment, AI agent, or auto fulfillment exists. |
 | **Server actions / CSRF** | smoke+framework | PASS | Next.js Server Actions enforce `Origin` == `Host` (verified: foreign-origin POST aborted). The Razorpay webhook route is the sole lifecycle Route Handler; it verifies raw HMAC and persistent idempotency before mutation and is not browser-authenticated. |
 | **XSS** | UI (Phase 25) | PASS | Markdown, assistant turns, resource card highlight (regex metachars), IQ text, and support title/description/response content are rendered as escaped text; no raw support HTML injection. |
-| **Public SEO surface** | unit+smoke | PASS (automated) | 13 unit checks (allowlist/sitemap/robots/metadata safety/JSON-LD honesty) + 13 landing checks + 4 smoke checks. Verified over HTTP: public pages `index, follow`; `/dashboard` `/results` `/performance` `noindex, nofollow`; canonical + OG/Twitter present; JSON-LD nonced; no `USN/SGPA/CGPA/marks/payment` in metadata; no fabricated rating/review/FAQ markup; Phase 29 ranking claims absent. **Real crawler/Search Console behaviour: NOT TESTED.** |
+| **Public SEO surface** | unit+smoke | PASS (automated) | 14 unit checks (allowlist/sitemap/robots/metadata safety/JSON-LD honesty/protected academic prefixes) + 13 landing checks + 4 smoke checks. Verified over HTTP locally: public pages `index, follow`; protected academic/app pages including `/dashboard`, `/my-semester`, `/search`, `/subjects/<id>`, `/student-corner`, `/pyqs`, `/answers`, `/results` and `/performance` are `noindex, nofollow`; canonical + OG/Twitter present on public pages; JSON-LD nonced; no `USN/SGPA/CGPA/marks/payment` in metadata; no fabricated rating/review/FAQ markup; Phase 29 ranking claims absent. **Real crawler/Search Console behaviour: NOT TESTED.** |
 | **Landing page (Phase 2 cleanup)** | unit+smoke | PASS | Obsolete "Phase 2 complete — authentication ready" badge removed with its imports (not CSS-hidden); asserted absent in source and in served HTML. Server component, zero page-level client JS, no images. |
 | **Security headers** | smoke | PASS | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-DNS-Prefetch-Control`, no `X-Powered-By` (**added in Phase 22**). CSP deferred to Phase 23 |
-| **Dependency audit** | `npm audit` | PASS | 0 vulnerabilities (prod and dev) |
+| **Dependency audit** | `npm audit --audit-level=high` | PASS | Phase 42 initially found one transitive `brace-expansion` high-severity advisory; `npm audit fix` updated only lockfile transitive entries and the gate now reports 0 vulnerabilities. |
 | **Secrets audit** | grep | PASS | No key/JWT/PEM patterns in tracked files; `.env.local` git-ignored; service-role client never imported by app code (test-enforced) |
 | **Env exposure** | unit | PASS | Only `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY` are public; test forbids `NEXT_PUBLIC_*SECRET/SERVICE/API_KEY*` |
 | **Error states** | UI+smoke | PASS | Error boundaries render friendly cards; malformed ids → 404 not 500; provider failure → safe codes |
@@ -96,9 +97,9 @@ node scripts/qa-smoke.mjs                    # 155 checks; exit 1 on any failure
 | **Dark mode / contrast** | browser | **BLOCKED** | Tokens defined; visual contrast not measured |
 | **Concurrency** | integration | PASS (partial) | 5 parallel task completions → exactly 1 row; 4 parallel exam submissions → identical server score, one completed row (`study-progress.test.ts`); two-browser-tab UX BLOCKED; quota race = known backlog |
 | **Server-action input contracts** | unit (Phase 22) | PASS | `schemas.test.ts`: 14 schemas × 12 junk values; forged/non-UUID ids; extra/injected fields (`role`, `userId`, `readiness`) stripped; bounds on arrays/history/passwords |
-| **CSP / HSTS / health (Phase 23)** | smoke + unit + manual production check | PASS | Nonce'd CSP on every response incl. redirects; all `<script>` tags carry the request nonce; nonce unique per request; no `unsafe-inline/eval` in `script-src`; HSTS 2 y; `/api/health` = `{ok:true}`, `no-store`, no env/deps. **Real deployment zero-violation CSP check: PASS (manual)** — browser console clean on `https://examforge.vercel.app`; CSP and HSTS present. |
+| **CSP / HSTS / health (Phase 23)** | smoke + unit | PASS (local automated) | Nonce'd CSP on every local production-build response incl. redirects; all `<script>` tags carry the request nonce; nonce unique per request; no `unsafe-inline/eval` in production `script-src`; HSTS 2 y; `/api/health` = `{ok:true}`, `no-store`, no env/deps. **Deployed browser console/CSP check was NOT TESTED in Phase 42.** |
 | **Caching isolation** | unit + build | PASS | All routes `ƒ` dynamic; no `revalidate`/`unstable_cache`/`"use cache"` (test-enforced) |
-| **Real deployment smoke / DNS / TLS / R2 / AI / email** | manual | BLOCKED (partial) | Production is live; the CSP console check and built-in-mailer test-user confirmation passed manually. The remaining §13 smoke matrix, custom-domain DNS/TLS, real signed-URL lifecycle and end-to-end AI verification are still unrecorded — see `docs/DEPLOYMENT.md` §13. |
+| **Real deployment smoke / DNS / TLS / R2 / AI / email** | manual | BLOCKED / NOT TESTED | **Staging infrastructure unavailable in this session.** No Phase 42 Vercel/Supabase/R2/Razorpay/AI/email/DNS/TLS/browser validation was performed. See `docs/DEPLOYMENT.md` §13 and `docs/PRODUCTION-READINESS.md`. |
 | **Flaky-test audit** | review | PASS | No `Math.random` in assertions (one used for unique fixture text); wall-clock reads are only "row completed now" fixtures; trend/date tests use a fixed UTC clock; the one real timing wait is the exam ≥2 s heuristic (`setTimeout(2100)`, deterministic, ×3 runs ≈ 6 s); suites are order-independent (each spawns its own mock DB) |
 
 ## Phase 33 PYQ QA addendum

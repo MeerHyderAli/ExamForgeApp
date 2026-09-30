@@ -49,6 +49,16 @@ describe("Phase 30 — public route allowlist", () => {
       assert.doesNotMatch(route.path, /\[|\]|:|\?/, `${route.path} looks parameterised`);
     }
   });
+
+  it("keeps every protected academic surface non-indexable", () => {
+    for (const prefix of [
+      "/dashboard", "/my-semester", "/search", "/subjects", "/student-corner", "/pyqs",
+      "/important-questions", "/answers", "/exam-prep", "/study-plan", "/performance",
+      "/readiness", "/results", "/support", "/profile", "/admin",
+    ]) {
+      assert.ok(NON_INDEXABLE_PREFIXES.includes(prefix as (typeof NON_INDEXABLE_PREFIXES)[number]), `${prefix} must stay non-indexable`);
+    }
+  });
 });
 
 describe("Phase 30 — sitemap.xml", () => {
