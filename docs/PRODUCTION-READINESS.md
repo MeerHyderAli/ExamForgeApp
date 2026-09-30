@@ -1,10 +1,11 @@
-# Production Readiness — Phase 42 Staging Validation & Launch Gate
+# Production Readiness — Phase 43 Staging Provisioning & Launch Gate
 
 > Date: 2026-09-30. Branch: `arena/01a0b34a-examforgeapp`.
 >
-> Phase 42 is validation/hardening/readiness only. It did not add product
-> features, change payment architecture, add AI/vector/semantic/RAG search, or
-> rewrite the Phase 40/41 academic search/discovery work.
+> Phase 43 attempted to move from local validation to isolated real staging.
+> This was a validation/provisioning phase only: no product features, no new
+> search engine, no semantic/vector/RAG/AI search, no architecture rewrite and no
+> production mutation.
 >
 > Honesty rule: this document records only work actually executed in this
 > session. Do not infer browser, screen-reader, mobile-device, provider,
@@ -15,24 +16,48 @@
 
 ## 1. Executive summary
 
-**Final Phase 42 recommendation:** ready to deploy to a properly isolated
-staging environment, but **not ready for production launch from this session
-alone**.
+**Final Phase 43 recommendation:** the application remains locally healthy and
+ready to deploy to an isolated staging environment, but **not ready for
+production launch** from this session.
 
-Reason: all required local gates passed and one concrete hardening issue was
-fixed, but no hosted staging infrastructure or external-provider credentials were
-available. Real Supabase, R2, Razorpay, AI-provider, Vercel staging, browser,
-responsive-device and assistive-technology validation remain unperformed.
+Reason: Phase 43 could not provision real staging. Local tooling/env inventory
+found no Vercel CLI/token/project metadata, no Supabase CLI/token/project ref,
+no staging Supabase credentials, no R2 credentials, no Razorpay Test Mode
+credentials, no real AI provider key and no staging `NEXT_PUBLIC_SITE_URL`.
+GitHub exposed environment names `Preview` and `Production`, but not usable
+secrets.
 
-Required limitation statement: **Staging infrastructure unavailable in this session.**
+Required limitation statement: **Staging infrastructure could not be provisioned
+in this session.**
 
-No RED production-readiness blockers were found in local validation. The open
-items are YELLOW because implementation exists but real staging/provider/browser
-validation is incomplete.
+No RED production-readiness blocker was discovered, but this is because real
+staging/browser/provider validation could not run. External readiness areas
+remain YELLOW until validated against isolated staging.
+
+Dedicated Phase 43 record: [`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md).
 
 ---
 
-## 2. Phase 42 environment inventory
+## 1A. Local baseline retained and re-verified
+
+The Phase 42 local validation baseline remains intact and Phase 43 re-ran the
+same local regression gates after documentation updates:
+
+- `npm ci` passed;
+- focused `npm run seo:test` passed **14/0**;
+- `npm test` passed with `db:test` **177/0**, Node/UI suites **886/0**, total
+  recorded assertions **1,063/0**;
+- local production-build QA smoke passed **165/0**;
+- typecheck/lint/build/audit passed;
+- `git diff --check` passed;
+- protected SEO coverage for `/pyqs` and `/subjects` remains fixed;
+- transitive `brace-expansion` advisories remain remediated in `package-lock.json`.
+
+These are local results, not real staging validation.
+
+---
+
+## 2. Phase 42/43 environment inventory
 
 ### Runtime and framework versions
 
@@ -70,7 +95,7 @@ Checked by name only; no secret values were printed or stored.
 | Deployment tokens checked | `VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` |
 
 All checked staging/provider/deployment values were unset in this session.
-Therefore **Staging infrastructure unavailable in this session.**
+Therefore **Staging infrastructure could not be provisioned in this session.**
 
 ---
 
@@ -79,7 +104,8 @@ Therefore **Staging infrastructure unavailable in this session.**
 Phase 42 inspected package/config, proxy, environment validation, Supabase
 clients, R2 storage config, AI config, Razorpay/billing code, CSP/security
 headers, SEO, migrations, QA smoke, CI/deployment workflow, and readiness/handoff
-QA documentation.
+QA documentation. Phase 43 rechecked the baseline and staging/tooling inventory
+without changing product code.
 
 Important audited files:
 
@@ -277,7 +303,7 @@ Remaining manual/browser work:
 
 ## 10. External infrastructure status
 
-**Staging infrastructure unavailable in this session.**
+**Staging infrastructure could not be provisioned in this session.**
 
 | Domain | Phase 42 status |
 | --- | --- |
@@ -297,11 +323,11 @@ Remaining manual/browser work:
 GREEN means sufficiently validated in the available local environment. YELLOW
 means implementation exists but validation is incomplete, generally because
 hosted staging/provider/browser infrastructure was unavailable. RED means a known
-critical blocker. Phase 42 found no RED blockers.
+critical blocker. Phase 43 found no RED blocker, but real staging validation did not run.
 
 | Area | Gate | Evidence / remaining validation |
 | --- | --- | --- |
-| Build | GREEN | `npm run build`, typecheck and lint passed locally. Hosted deploy not tested. |
+| Build | YELLOW | Local `npm run build`, typecheck and lint passed in Phase 42/43, but hosted Vercel staging build/deploy was not tested. |
 | Automated tests | GREEN | `npm test`: 177 DB/RLS + 886 Node/UI assertions = 1,063 passed, 0 failed. |
 | Authentication | YELLOW | Local smoke covers redirects, invalid credentials, garbage cookies and onboarding. Real Supabase hosted auth/session/email/expiry not tested. |
 | Authorization/RLS | YELLOW | 177 DB/RLS checks passed on local migrations. Hosted Supabase grants/policies/functions not tested. |
@@ -322,8 +348,8 @@ critical blocker. Phase 42 found no RED blockers.
 | Razorpay | YELLOW | Test-only config/HMAC/core/webhook tests pass. Real Razorpay Test Mode Checkout/webhook/cancel/renewal not tested. |
 | R2 | YELLOW | Local storage contract/mocks pass. Real bucket/private object/signed URL expiry not tested. |
 | AI | YELLOW | Mock provider and offline provider tests pass. Real provider quota/timeout/error behavior not tested. |
-| Security headers/CSP | GREEN | Local production-build smoke verifies headers/CSP on pages/redirects. Deployed browser console still pending. |
-| SEO | GREEN | Unit + smoke pass; `/pyqs` and `/subjects` fixed in non-indexable prefixes. Real crawler/Search Console not tested. |
+| Security headers/CSP | YELLOW | Local production-build smoke verifies headers/CSP on pages/redirects, but deployed staging HTTP responses and browser console were not tested. |
+| SEO | YELLOW | Unit + smoke pass; `/pyqs` and `/subjects` fixed in non-indexable prefixes, but staging `NEXT_PUBLIC_SITE_URL`, robots, sitemap and private noindex were not tested on a real origin. |
 | Responsive UX | YELLOW | Code/SSR partial checks only. No real viewport/device validation. |
 | Accessibility | YELLOW | Code/SSR partial checks only. No real keyboard/screen-reader/axe validation. |
 | Deployment | YELLOW | CI/deploy config audited; local build passes. Vercel/Supabase staging deploy not tested. |

@@ -4,28 +4,34 @@ Repeatable, secret-free description of how ExamForge is built, configured,
 deployed, verified and rolled back. Variable **names** only — never values.
 Local/dev setup lives in `docs/SETUP.md`; the QA recipe in `docs/QA.md`.
 
-> **Status honesty.** Phase 42 did not validate a hosted staging or production
-> deployment. Anything marked local/repository-side was verified in this repo;
-> anything requiring Vercel, hosted Supabase, R2, Razorpay, AI providers,
-> browser tooling, DNS or production dashboards remains MANUAL unless a dated
-> verification note says otherwise.
+> **Status honesty.** Phase 43 attempted staging provisioning but did not
+> validate a hosted staging or production deployment. Anything marked
+> local/repository-side was verified in this repo; anything requiring Vercel,
+> hosted Supabase, R2, Razorpay, AI providers, browser tooling, DNS or production
+> dashboards remains MANUAL unless a dated verification note says otherwise.
 >
-> Phase 42 required limitation: **Staging infrastructure unavailable in this session.**
+> Phase 43 required limitation: **Staging infrastructure could not be provisioned
+> in this session.**
 
-## Phase 42 deployment status
+## Phase 43 deployment status
 
 - Current branch for this session: `arena/01a0b34a-examforgeapp`.
-- Local production build passed with Next.js `16.3.4` and React `19.2.8`.
+- Local baseline from Phase 42 remains intact with Next.js `16.3.4` and React
+  `19.2.8`.
 - Deployment config present in this checkout: `.github/workflows/ci.yml`.
-- `vercel` CLI unavailable; no `.vercel` project metadata found; `VERCEL_TOKEN`
-  unset. No Vercel staging deploy was performed.
-- `supabase` CLI unavailable; `SUPABASE_ACCESS_TOKEN` and
-  `SUPABASE_PROJECT_REF` unset. No hosted Supabase migration/RLS validation was
+- `vercel` CLI unavailable; no `.vercel` project metadata found; `VERCEL_TOKEN`,
+  `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` unset. No Vercel staging deploy was
   performed.
+- `supabase` CLI unavailable; `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`,
+  staging Supabase URL/anon/service credentials unset. No hosted Supabase
+  migration/RLS validation was performed.
 - Provider credentials for R2, Razorpay Test Mode and real AI providers were
   unset. No external provider validation was performed.
+- GitHub API exposed environment names `Preview` and `Production`, but no usable
+  staging credentials. `gh secret list` was not accessible (HTTP 403).
+- Dedicated staging attempt record: [`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md).
 - Historical production notes in older phase records must not be treated as Phase
-  42 validation; re-run the deployment smoke matrix below on a fresh staging
+  43 validation; re-run the deployment smoke matrix below on a fresh staging
   deployment before any production launch decision.
 
 ---

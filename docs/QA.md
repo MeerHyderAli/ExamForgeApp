@@ -1,29 +1,33 @@
-# ExamForge — QA checklist (Phase 42)
+# ExamForge — QA checklist (Phase 43)
 
 Repeatable QA matrix. Status values: **VERIFIED** (or historical **PASS**) /
 **FAIL** / **BLOCKED** / **NOT TESTED**. “Automated” means covered by `npm test` or
 `scripts/qa-smoke.mjs`. BLOCKED items need a real browser, device or production
 infrastructure unavailable in this sandbox — they are **not** passes.
 
-**Phase 42 verification result (VERIFIED locally):** `npm ci`, focused
-`npm run seo:test`, full `npm test`, `npm run typecheck`, `npm run lint`,
-production `npm run build`, `npm audit --audit-level=high`, and local
-production-build `node scripts/qa-smoke.mjs` all exited 0 on 2026-09-30.
-Exact counts: `db:test` **177/0**; Node/UI suites **886/0**; total `npm test`
-assertions recorded **1,063/0**; focused SEO **14/0**; production-build mock
-HTTP smoke **165/0**. Phase 42 fixed missing SEO non-indexable coverage for
-`/pyqs` and `/subjects` and remediated a transitive `brace-expansion` audit
-advisory via lockfile-only updates. **Staging infrastructure unavailable in this
-session.** Browser, Lighthouse/Core Web Vitals, real accessibility, responsive
-viewport/device checks, deployed Supabase/R2, Razorpay Test lifecycle, real AI
-provider, real CMP/ad-provider and Vercel staging validation remain BLOCKED/NOT
-TESTED. SSR/fixture assertions are not browser verification. See
+**Phase 43 verification/provisioning result:** Phase 43 confirmed the Phase 42
+local baseline remains present, but real staging could not be provisioned.
+`vercel` and `supabase` CLIs are unavailable; Vercel/Supabase/R2/Razorpay/AI
+staging credentials and `NEXT_PUBLIC_SITE_URL` are unset; only `.env.example` is
+present; GitHub exposes environment names `Preview` and `Production` but not
+usable secrets. **Staging infrastructure could not be provisioned in this
+session.** Therefore Vercel staging, hosted Supabase, R2, Razorpay Test Mode,
+real AI provider, browser E2E, responsive-device, keyboard, screen-reader and
+observability validation remain BLOCKED/NOT TESTED.
+
+Phase 43 re-ran the complete local regression gates after documentation updates:
+`npm ci`, focused `npm run seo:test`, `npm test`, `npm run typecheck`,
+`npm run lint`, `npm run build`, `npm audit --audit-level=high`, local
+production-build `node scripts/qa-smoke.mjs`, and `git diff --check` all passed.
+Exact counts: focused SEO **14/0**; `db:test` **177/0**; Node/UI suites **886/0**;
+total `npm test` assertions **1,063/0**; production-build mock HTTP smoke
+**165/0**. See [`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md) and
 [`PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md).
 
 ## How to run everything
 
 ```bash
-npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 42 regressions
+npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 42/43 regressions
 npm run monetization:test    # resolver/config/ad-support policy tests
 npm run monetization-ui:test # locked CTA, pricing and account SSR tests
 npm run payments:test        # Razorpay cadence, recovery, HMAC/core, pricing and SDK-loader checks
@@ -99,7 +103,7 @@ node scripts/qa-smoke.mjs                    # 165 checks; exit 1 on any failure
 | **Server-action input contracts** | unit (Phase 22) | PASS | `schemas.test.ts`: 14 schemas × 12 junk values; forged/non-UUID ids; extra/injected fields (`role`, `userId`, `readiness`) stripped; bounds on arrays/history/passwords |
 | **CSP / HSTS / health (Phase 23)** | smoke + unit | PASS (local automated) | Nonce'd CSP on every local production-build response incl. redirects; all `<script>` tags carry the request nonce; nonce unique per request; no `unsafe-inline/eval` in production `script-src`; HSTS 2 y; `/api/health` = `{ok:true}`, `no-store`, no env/deps. **Deployed browser console/CSP check was NOT TESTED in Phase 42.** |
 | **Caching isolation** | unit + build | PASS | All routes `ƒ` dynamic; no `revalidate`/`unstable_cache`/`"use cache"` (test-enforced) |
-| **Real deployment smoke / DNS / TLS / R2 / AI / email** | manual | BLOCKED / NOT TESTED | **Staging infrastructure unavailable in this session.** No Phase 42 Vercel/Supabase/R2/Razorpay/AI/email/DNS/TLS/browser validation was performed. See `docs/DEPLOYMENT.md` §13 and `docs/PRODUCTION-READINESS.md`. |
+| **Real deployment smoke / DNS / TLS / R2 / AI / email** | manual | BLOCKED / NOT TESTED | **Staging infrastructure could not be provisioned in this session.** No Phase 43 Vercel/Supabase/R2/Razorpay/AI/email/DNS/TLS/browser validation was performed. See `docs/DEPLOYMENT.md` §13, `docs/STAGING-VALIDATION.md`, and `docs/PRODUCTION-READINESS.md`. |
 | **Flaky-test audit** | review | PASS | No `Math.random` in assertions (one used for unique fixture text); wall-clock reads are only "row completed now" fixtures; trend/date tests use a fixed UTC clock; the one real timing wait is the exam ≥2 s heuristic (`setTimeout(2100)`, deterministic, ×3 runs ≈ 6 s); suites are order-independent (each spawns its own mock DB) |
 
 ## Phase 33 PYQ QA addendum

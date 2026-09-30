@@ -2,17 +2,44 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 42 — staging validation & production readiness)
+## Session state (Phase 43 — staging environment provisioning attempt)
+
+- **Branch:** `arena/01a0b34a-examforgeapp`.
+- **Scope:** validation/provisioning/readiness only. No new product features, no
+  new search engine, no semantic/vector/RAG/AI search, no academic-domain
+  expansion, no payment/auth/catalog rewrite, and no production data mutation.
+- **Outcome:** **Staging infrastructure could not be provisioned in this
+  session.** Local env contains only `.env.example`; `vercel` and `supabase` CLIs
+  are unavailable; no `.vercel` project metadata exists; Vercel/Supabase/R2/
+  Razorpay/AI staging credentials and `NEXT_PUBLIC_SITE_URL` are unset. GitHub
+  exposes environment names `Preview` and `Production`, but not usable secrets.
+- **External validation status:** do **not** claim Vercel deploy, hosted Supabase,
+  R2, Razorpay Test Mode, real AI provider, browser E2E, responsive-device,
+  keyboard, screen-reader, staging observability or production validation from
+  Phase 43. None happened.
+- **Local baseline retained and re-run:** `/pyqs` and `/subjects` remain
+  non-indexable; SEO regression coverage remains; `brace-expansion` remains
+  remediated (`1.1.21` and `5.0.12`). Phase 43 final local gates passed:
+  `npm ci`, focused SEO, `npm test`, typecheck, lint, build, audit, local
+  production-build smoke and `git diff --check`. Exact counts: focused SEO
+  **14/0**, `db:test` **177/0**, Node/UI **886/0**, total `npm test`
+  **1,063/0**, local smoke **165/0**.
+- **Phase 43 docs:** [`docs/STAGING-VALIDATION.md`](./STAGING-VALIDATION.md),
+  [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md),
+  [`docs/DEPLOYMENT.md`](./DEPLOYMENT.md), and [`docs/QA.md`](./QA.md).
+- **Readiness recommendation:** ready to provision isolated staging once secure
+  credentials/tooling are supplied; not production-ready until real staging,
+  browser, provider and observability validation pass.
+
+### Previous session state (Phase 42 — staging validation & production readiness)
 
 - **Branch:** `arena/01a0b34a-examforgeapp`.
 - **Scope:** validation/hardening/readiness only. No new product features, no new
   search engine, no semantic/vector/RAG/AI search, no academic-domain expansion,
   no payment architecture change, and no production data mutation.
-- **Infrastructure limitation:** **Staging infrastructure unavailable in this
-  session.** Checked staging/provider/deployment env names were unset; `vercel`
+- **Infrastructure limitation:** staging infrastructure was unavailable in that
+  session. Checked staging/provider/deployment env names were unset; `vercel`
   and `supabase` CLIs were unavailable; no `.vercel` project metadata was found.
-  Do not claim hosted staging, production, real Supabase, R2, Razorpay, AI,
-  browser, responsive-device or screen-reader validation from Phase 42.
 - **Fixes applied:** `/pyqs` and `/subjects` were added to
   `NON_INDEXABLE_PREFIXES`; SEO unit coverage and HTTP smoke coverage now guard
   protected academic prefixes. A transitive `brace-expansion` audit advisory was
@@ -23,11 +50,6 @@
   `node scripts/qa-smoke.mjs` all exited 0. Exact counts: `db:test` **177/0**;
   Node/UI suites **886/0**; total `npm test` assertions **1,063/0**; focused SEO
   **14/0**; local production-build smoke **165/0**.
-- **Readiness recommendation:** ready to deploy to isolated staging; not ready for
-  production launch from this session alone because external infrastructure,
-  browser/responsive/accessibility and provider validation remain incomplete.
-  See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md) and
-  [`docs/QA.md`](./QA.md).
 
 ### Previous session state (Phase 31 — monetization, advertising, and performance diagnostics)
 
@@ -136,6 +158,7 @@
 | 40 — Deterministic Academic Search & Discovery (`/search`) | ✅ Implemented and automated verified — server-side profile-scoped metadata/text search across existing student-visible domains. See [`docs/ACADEMIC-SEARCH.md`](./ACADEMIC-SEARCH.md). |
 | 41 — Academic Discovery UX & Cross-feature Integration | ✅ Implemented and automated verified — contextual Search entry points, validated context banner, URL-state hygiene and result-continuity links while reusing Phase 40 completely. See [`docs/ACADEMIC-SEARCH.md`](./ACADEMIC-SEARCH.md). |
 | 42 — Staging Validation & Production Readiness | ✅ Local validation/hardening complete — staging infrastructure unavailable; SEO noindex/robots hardening and audit remediation applied; all local gates passed. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md). |
+| 43 — Staging Environment Provisioning & Real E2E Validation | ⚠️ Provisioning blocked — staging infrastructure could not be provisioned in this session; no external/browser/provider validation performed. See [`docs/STAGING-VALIDATION.md`](./STAGING-VALIDATION.md). |
 
 ## Architecture decisions already made (do not redo)
 
