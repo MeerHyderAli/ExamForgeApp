@@ -16,7 +16,7 @@ Local/dev setup lives in `docs/SETUP.md`; the QA recipe in `docs/QA.md`.
 ## Phase 43 deployment status
 
 - Current branch for this session: `arena/01a0b34a-examforgeapp`.
-- Local baseline from Phase 42 remains intact with Next.js `16.3.4` and React
+- Local baseline from Phase 42 remains intact with Next.js `16.3.8` and React
   `19.2.8`.
 - Deployment config present in this checkout: `.github/workflows/ci.yml`.
 - `vercel` CLI unavailable; no `.vercel` project metadata found; `VERCEL_TOKEN`,
@@ -65,6 +65,47 @@ Rules: preview ≠ production data, separate R2 credentials per bucket,
 production AI keys never set on Preview or CI, `.env*` never committed
 (`.gitignore` already excludes everything but `.env.example`).
 
+## 2A. Staging provisioning workflow (Phase 44)
+
+Phase 44 adds a repeatable staging foundation; it does **not** claim that real
+staging has been provisioned. Use these docs as the source of truth before any
+manual/infrastructure run:
+
+- Environment inventory: [`ENVIRONMENT-MATRIX.md`](./ENVIRONMENT-MATRIX.md)
+- Step-by-step staging runbook: [`STAGING-SETUP.md`](./STAGING-SETUP.md)
+- Synthetic data plan: [`STAGING-TEST-DATA.md`](./STAGING-TEST-DATA.md)
+- Security/IDOR checklist: [`STAGING-SECURITY-CHECKLIST.md`](./STAGING-SECURITY-CHECKLIST.md)
+- Phase 43 provisioning result: [`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md)
+
+Recommended staging sequence:
+
+```text
+secure credentials/tooling supplied
+→ npm run staging:preflight
+→ apply Supabase migrations to isolated staging
+→ configure R2 staging bucket
+→ configure Razorpay Test Mode + webhook
+→ configure real staging AI provider/quotas
+→ deploy current branch to Vercel preview/staging
+→ run local automated gates
+→ run browser E2E + responsive/a11y checks
+→ run RLS/IDOR/security/provider checks
+→ review staging logs
+→ update production-readiness gate with actual evidence
+```
+
+The offline preflight command is intentionally strict and secret-free:
+
+```bash
+npm run staging:preflight
+```
+
+It prints variable names/status only, rejects local/non-HTTPS site URLs for
+staging, rejects Razorpay Live key IDs, requires a real AI provider for staging,
+and exits non-zero for missing mandatory staging configuration. A passing
+preflight is **not** real provider validation; it only confirms the environment
+shape is ready for deployment checks.
+
 ## 3. Hosting
 
 **Target: Vercel** (repository side prepared; project creation is MANUAL).
@@ -89,7 +130,11 @@ TLS-terminating reverse proxy that forwards `Host`/`X-Forwarded-Host`/
 `X-Forwarded-Proto` (Server Action origin check and password-reset links
 depend on them).
 
-## 4. Environment variables (canonical inventory)
+## 4. Environment variables
+
+The authoritative LOCAL / STAGING / PRODUCTION inventory is now
+[`ENVIRONMENT-MATRIX.md`](./ENVIRONMENT-MATRIX.md). The table below is retained
+as a deployment quick reference.
 
 Classification: **P** = public (inlined into the browser bundle), **S** =
 server-only secret, **C** = server-only config (not secret), **B** = also

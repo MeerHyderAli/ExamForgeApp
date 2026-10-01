@@ -2,21 +2,51 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 43 — staging environment provisioning attempt)
+## Session state (Phase 44 — staging provisioning runbook & environment setup foundation)
+
+- **Branch:** `arena/01a0b34a-examforgeapp`.
+- **Starting commit:** `c08aced Phase 43 staging provisioning readiness`.
+- **Scope:** infrastructure/readiness only. No product features, no new academic
+  domains, no AI/search/payment/auth/catalog redesign, no new migrations and no
+  production mutation.
+- **DONE in Phase 44:** added the authoritative environment matrix, staging setup
+  runbook, synthetic staging data plan, staging security checklist, offline
+  `npm run staging:preflight` command, deployment/QA/readiness doc updates and
+  `docs/PHASE-44-REPORT.md`.
+- **Preflight behavior:** `npm run staging:preflight` validates staging env shape
+  offline, prints variable names/status only, rejects localhost/non-HTTPS staging
+  site URLs, rejects Razorpay Live key IDs, requires complete Supabase/R2/
+  Razorpay/AI provider shape for full staging, and exits non-zero until secure
+  staging variables are supplied. It does not contact providers.
+- **BLOCKED until real staging:** hosted Supabase validation, real R2 validation,
+  real Razorpay Test Mode/webhook/cancellation lifecycle, real AI provider calls,
+  Vercel deployment validation, browser E2E, responsive testing, keyboard testing,
+  screen-reader testing, staging performance, production/staging logs and
+  observability, real signed URL expiry and storage access isolation.
+- **DEFERRED/product backlog:** no new features were added; any unrelated
+  improvements remain backlog and must not be implemented as part of staging
+  setup unless a real staging defect demonstrates the need.
+- **Local verification in Phase 44:** `npm ci`, `npm test`, `npm run typecheck`,
+  `npm run lint`, `npm run build`, `npm audit --audit-level=high`, local
+  production-build smoke and `git diff --check` passed. Exact counts: `db:test`
+  **177/0**, Node/UI **886/0**, total `npm test` **1,063/0**, local smoke
+  **165/0**. Final audit result: `found 0 vulnerabilities` after updating
+  `next`/`eslint-config-next` to `16.3.8`.
+- **External validation status:** do **not** claim Vercel deploy, hosted Supabase,
+  R2, Razorpay, AI, browser, responsive, accessibility, staging observability or
+  production validation from Phase 44. None happened.
+
+### Previous session state (Phase 43 — staging environment provisioning attempt)
 
 - **Branch:** `arena/01a0b34a-examforgeapp`.
 - **Scope:** validation/provisioning/readiness only. No new product features, no
   new search engine, no semantic/vector/RAG/AI search, no academic-domain
   expansion, no payment/auth/catalog rewrite, and no production data mutation.
-- **Outcome:** **Staging infrastructure could not be provisioned in this
-  session.** Local env contains only `.env.example`; `vercel` and `supabase` CLIs
-  are unavailable; no `.vercel` project metadata exists; Vercel/Supabase/R2/
-  Razorpay/AI staging credentials and `NEXT_PUBLIC_SITE_URL` are unset. GitHub
-  exposes environment names `Preview` and `Production`, but not usable secrets.
-- **External validation status:** do **not** claim Vercel deploy, hosted Supabase,
-  R2, Razorpay Test Mode, real AI provider, browser E2E, responsive-device,
-  keyboard, screen-reader, staging observability or production validation from
-  Phase 43. None happened.
+- **Outcome:** staging infrastructure could not be provisioned in that session.
+  Local env contained only `.env.example`; `vercel` and `supabase` CLIs were
+  unavailable; no `.vercel` project metadata existed; Vercel/Supabase/R2/
+  Razorpay/AI staging credentials and `NEXT_PUBLIC_SITE_URL` were unset. GitHub
+  exposed environment names `Preview` and `Production`, but not usable secrets.
 - **Local baseline retained and re-run:** `/pyqs` and `/subjects` remain
   non-indexable; SEO regression coverage remains; `brace-expansion` remains
   remediated (`1.1.21` and `5.0.12`). Phase 43 final local gates passed:
@@ -24,12 +54,6 @@
   production-build smoke and `git diff --check`. Exact counts: focused SEO
   **14/0**, `db:test` **177/0**, Node/UI **886/0**, total `npm test`
   **1,063/0**, local smoke **165/0**.
-- **Phase 43 docs:** [`docs/STAGING-VALIDATION.md`](./STAGING-VALIDATION.md),
-  [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md),
-  [`docs/DEPLOYMENT.md`](./DEPLOYMENT.md), and [`docs/QA.md`](./QA.md).
-- **Readiness recommendation:** ready to provision isolated staging once secure
-  credentials/tooling are supplied; not production-ready until real staging,
-  browser, provider and observability validation pass.
 
 ### Previous session state (Phase 42 — staging validation & production readiness)
 
@@ -159,6 +183,7 @@
 | 41 — Academic Discovery UX & Cross-feature Integration | ✅ Implemented and automated verified — contextual Search entry points, validated context banner, URL-state hygiene and result-continuity links while reusing Phase 40 completely. See [`docs/ACADEMIC-SEARCH.md`](./ACADEMIC-SEARCH.md). |
 | 42 — Staging Validation & Production Readiness | ✅ Local validation/hardening complete — staging infrastructure unavailable; SEO noindex/robots hardening and audit remediation applied; all local gates passed. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md). |
 | 43 — Staging Environment Provisioning & Real E2E Validation | ⚠️ Provisioning blocked — staging infrastructure could not be provisioned in this session; no external/browser/provider validation performed. See [`docs/STAGING-VALIDATION.md`](./STAGING-VALIDATION.md). |
+| 44 — Staging Provisioning Runbook & Environment Setup Foundation | ✅ Implemented foundation — environment matrix, staging setup runbook, synthetic data plan, security checklist and offline staging preflight. Real staging remains BLOCKED until credentials/tooling exist. See [`docs/PHASE-44-REPORT.md`](./PHASE-44-REPORT.md). |
 
 ## Architecture decisions already made (do not redo)
 

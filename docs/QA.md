@@ -1,4 +1,4 @@
-# ExamForge — QA checklist (Phase 43)
+# ExamForge — QA checklist (Phase 44)
 
 Repeatable QA matrix. Status values: **VERIFIED** (or historical **PASS**) /
 **FAIL** / **BLOCKED** / **NOT TESTED**. “Automated” means covered by `npm test` or
@@ -15,19 +15,29 @@ session.** Therefore Vercel staging, hosted Supabase, R2, Razorpay Test Mode,
 real AI provider, browser E2E, responsive-device, keyboard, screen-reader and
 observability validation remain BLOCKED/NOT TESTED.
 
-Phase 43 re-ran the complete local regression gates after documentation updates:
-`npm ci`, focused `npm run seo:test`, `npm test`, `npm run typecheck`,
-`npm run lint`, `npm run build`, `npm audit --audit-level=high`, local
-production-build `node scripts/qa-smoke.mjs`, and `git diff --check` all passed.
-Exact counts: focused SEO **14/0**; `db:test` **177/0**; Node/UI suites **886/0**;
-total `npm test` assertions **1,063/0**; production-build mock HTTP smoke
-**165/0**. See [`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md) and
-[`PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md).
+Phase 44 re-ran the complete local regression gates after adding staging
+runbooks/preflight and updating Next.js to `16.3.8`: `npm ci`, `npm test`,
+`npm run typecheck`, `npm run lint`, `npm run build`, `npm audit --audit-level=high`,
+local production-build `node scripts/qa-smoke.mjs`, and `git diff --check` all
+passed. Exact counts: `db:test` **177/0**; Node/UI suites **886/0**; total
+`npm test` assertions **1,063/0**; production-build mock HTTP smoke **165/0**;
+final audit: `found 0 vulnerabilities`. See
+[`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md),
+[`PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md), and
+[`PHASE-44-REPORT.md`](./PHASE-44-REPORT.md).
+
+Phase 44 also added an authoritative environment matrix, staging setup runbook,
+synthetic data plan, security checklist and `npm run staging:preflight`. In the
+credential-less sandbox, `npm run staging:preflight` exits `1` as intended with
+**8 passed, 17 failed**. With placeholder-shaped non-secret variables it exits
+`0` with **25 passed, 0 failed** and prints no secret values. This is offline
+environment-shape validation only, not staging/provider validation.
 
 ## How to run everything
 
 ```bash
-npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 42/43 regressions
+npm test                     # all Node/UI runners + DB/RLS (PGlite), including Phase 42/43/44 regressions
+npm run staging:preflight    # offline staging env shape check; fails until real staging vars are supplied
 npm run monetization:test    # resolver/config/ad-support policy tests
 npm run monetization-ui:test # locked CTA, pricing and account SSR tests
 npm run payments:test        # Razorpay cadence, recovery, HMAC/core, pricing and SDK-loader checks
@@ -42,6 +52,11 @@ node supabase/tests/mock-supabase.mjs &      # mock GoTrue + PostgREST over the 
 npm run build && npx next start -p 3000 &
 node scripts/qa-smoke.mjs                    # 165 checks; exit 1 on any failure
 ```
+
+`npm run staging:preflight` is not part of the local pass/fail gate in this
+credential-less sandbox: it is expected to exit non-zero until secure staging
+Vercel/Supabase/R2/Razorpay/AI variables are supplied. When it passes, it still
+validates configuration shape only — not real connectivity or browser behavior.
 
 ## Matrix
 

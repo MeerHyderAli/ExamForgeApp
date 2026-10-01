@@ -1,11 +1,11 @@
-# Production Readiness — Phase 43 Staging Provisioning & Launch Gate
+# Production Readiness — Phase 44 Staging Setup Foundation & Launch Gate
 
-> Date: 2026-09-30. Branch: `arena/01a0b34a-examforgeapp`.
+> Date: 2026-10-01. Branch: `arena/01a0b34a-examforgeapp`.
 >
-> Phase 43 attempted to move from local validation to isolated real staging.
-> This was a validation/provisioning phase only: no product features, no new
-> search engine, no semantic/vector/RAG/AI search, no architecture rewrite and no
-> production mutation.
+> Phase 44 built a repeatable staging provisioning foundation on top of the
+> Phase 43 baseline. This was an infrastructure/readiness phase only: no product
+> features, no new search engine, no semantic/vector/RAG/AI search, no architecture
+> rewrite and no production mutation.
 >
 > Honesty rule: this document records only work actually executed in this
 > session. Do not infer browser, screen-reader, mobile-device, provider,
@@ -16,48 +16,55 @@
 
 ## 1. Executive summary
 
-**Final Phase 43 recommendation:** the application remains locally healthy and
-ready to deploy to an isolated staging environment, but **not ready for
-production launch** from this session.
+**Final Phase 44 recommendation:** the repository is better prepared for a
+repeatable isolated staging run, but **not ready for production launch** from
+this session.
 
-Reason: Phase 43 could not provision real staging. Local tooling/env inventory
-found no Vercel CLI/token/project metadata, no Supabase CLI/token/project ref,
-no staging Supabase credentials, no R2 credentials, no Razorpay Test Mode
-credentials, no real AI provider key and no staging `NEXT_PUBLIC_SITE_URL`.
-GitHub exposed environment names `Preview` and `Production`, but not usable
-secrets.
+Reason: Phase 44 added a secret-free environment matrix, staging runbook,
+synthetic data plan, security checklist and offline staging preflight. Real
+staging credentials/tooling are still unavailable in this session, so no Vercel
+staging deploy, hosted Supabase validation, R2 validation, Razorpay Test Mode
+lifecycle, real AI provider validation, browser validation, responsive testing,
+screen-reader testing or staging observability review was executed.
 
-Required limitation statement: **Staging infrastructure could not be provisioned
-in this session.**
+Required limitation statement: **Real staging validation was not executed in this
+session.**
 
 No RED production-readiness blocker was discovered, but this is because real
-staging/browser/provider validation could not run. External readiness areas
+staging/browser/provider validation still did not run. External readiness areas
 remain YELLOW until validated against isolated staging.
 
-Dedicated Phase 43 record: [`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md).
+Dedicated records:
+
+- Phase 43 provisioning attempt: [`STAGING-VALIDATION.md`](./STAGING-VALIDATION.md)
+- Phase 44 setup foundation: [`PHASE-44-REPORT.md`](./PHASE-44-REPORT.md)
+- Staging setup runbook: [`STAGING-SETUP.md`](./STAGING-SETUP.md)
 
 ---
 
 ## 1A. Local baseline retained and re-verified
 
-The Phase 42 local validation baseline remains intact and Phase 43 re-ran the
-same local regression gates after documentation updates:
+The Phase 42/43 local validation baseline remains intact. Phase 44 re-ran the
+full local gates after adding staging runbooks/preflight and after updating
+Next.js to remediate a new critical advisory:
 
-- `npm ci` passed;
-- focused `npm run seo:test` passed **14/0**;
+- `npm ci` passed: 615 packages installed, 616 packages audited, `found 0 vulnerabilities`;
 - `npm test` passed with `db:test` **177/0**, Node/UI suites **886/0**, total
-  recorded assertions **1,063/0**;
+  recorded assertions **1,063/0**; this includes the SEO test script;
 - local production-build QA smoke passed **165/0**;
-- typecheck/lint/build/audit passed;
+- `npm run typecheck`, `npm run lint`, `npm run build` and
+  `npm audit --audit-level=high` passed;
 - `git diff --check` passed;
 - protected SEO coverage for `/pyqs` and `/subjects` remains fixed;
-- transitive `brace-expansion` advisories remain remediated in `package-lock.json`.
+- transitive `brace-expansion` advisories remain remediated in `package-lock.json`;
+- new `next` advisory was remediated by updating `next` and `eslint-config-next`
+  to `16.3.8`.
 
 These are local results, not real staging validation.
 
 ---
 
-## 2. Phase 42/43 environment inventory
+## 2. Phase 44 environment inventory
 
 ### Runtime and framework versions
 
@@ -67,7 +74,7 @@ These are local results, not real staging validation.
 | npm | `10.9.8` |
 | `.nvmrc` | `22` |
 | `package.json` engines | `node >=20.9 <23` |
-| Next.js | `16.3.4` |
+| Next.js | `16.3.8` |
 | React | `19.2.8` |
 | TypeScript | `^5` |
 | ESLint | `^9` |
@@ -101,11 +108,12 @@ Therefore **Staging infrastructure could not be provisioned in this session.**
 
 ## 3. Audit scope completed
 
-Phase 42 inspected package/config, proxy, environment validation, Supabase
-clients, R2 storage config, AI config, Razorpay/billing code, CSP/security
-headers, SEO, migrations, QA smoke, CI/deployment workflow, and readiness/handoff
-QA documentation. Phase 43 rechecked the baseline and staging/tooling inventory
-without changing product code.
+Phase 44 re-audited package/config, Next config, proxy/middleware, environment
+handling, `.env.example`, Supabase clients/config/migrations/RLS coverage, R2
+storage config, AI config, Razorpay/billing code, health endpoint,
+CSP/security headers, SEO/public URL behavior, smoke scripts, deployment scripts,
+CI workflow and readiness/handoff/QA documentation. It built new staging
+readiness docs and an offline preflight without changing product behavior.
 
 Important audited files:
 
@@ -158,6 +166,18 @@ transitive `brace-expansion` advisory after `npm ci`.
 
 `npm audit --audit-level=high` then reported `found 0 vulnerabilities`.
 
+### 4.3 Critical Next.js advisory during Phase 44
+
+**Finding:** Phase 44 `npm ci`/audit surfaced a critical `next` advisory for
+`next@16.3.4` affecting `>=16.2.0 <16.3.6`.
+
+**Fix:** Applied the targeted non-major framework update:
+
+- `next` `16.3.4` → `16.3.8`
+- `eslint-config-next` `16.3.4` → `16.3.8`
+
+`npm audit --audit-level=high` then reported `found 0 vulnerabilities`.
+
 ---
 
 ## 5. Automated verification performed
@@ -166,14 +186,14 @@ All commands below were executed locally in this session.
 
 | Gate | Result |
 | --- | --- |
-| `npm ci` | PASS — 615 packages installed from lockfile; initial audit warned of one high advisory later fixed |
-| Focused `npm run seo:test` | PASS — 14 tests, 0 failures |
-| `npm test` | PASS — DB/RLS 177 passed, 0 failed; Node/UI suites 886 passed, 0 failed; total automated assertions recorded: 1,063 passed, 0 failed |
+| `npm ci` | PASS — 615 packages installed from lockfile; 616 packages audited; `found 0 vulnerabilities` |
+| `npm test` | PASS — DB/RLS 177 passed, 0 failed; Node/UI suites 886 passed, 0 failed; total automated assertions recorded: 1,063 passed, 0 failed; includes SEO tests |
 | `npm run typecheck` | PASS |
 | `npm run lint` | PASS |
-| `npm run build` | PASS — Next.js production build completed; 9 static-generation steps completed; routes built dynamically under proxy |
-| `npm audit --audit-level=high` | PASS — `found 0 vulnerabilities` after transitive lockfile remediation |
+| `npm run build` | PASS — Next.js `16.3.8` production build completed; 9 static-generation steps completed; routes built dynamically under proxy |
+| `npm audit --audit-level=high` | PASS — `found 0 vulnerabilities` after Next.js advisory remediation |
 | `node scripts/qa-smoke.mjs` against production build + mock Supabase | PASS — 165 passed, 0 failed |
+| `git diff --check` | PASS |
 
 Smoke environment used local `next start` with mock Supabase and mock AI:
 
