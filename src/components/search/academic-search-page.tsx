@@ -155,7 +155,8 @@ function ResultCard({ result }: { result: AcademicSearchResult }) {
 
 function SearchForm({ state }: { state: AcademicSearchState }) {
   const filters = state.filters;
-  const selectedModules = state.moduleOptions;
+  const selectedModules = state.filters.subjectId ? state.moduleOptions : [];
+  const moduleDisabled = !state.filters.subjectId || selectedModules.length === 0;
   return (
     <Card>
       <CardHeader>
@@ -210,7 +211,7 @@ function SearchForm({ state }: { state: AcademicSearchState }) {
 
           <div className="space-y-1.5 lg:col-span-2">
             <Label htmlFor="academic-search-module">Module</Label>
-            <select id="academic-search-module" name="module" defaultValue={filters.moduleId ?? ""} disabled={selectedModules.length === 0} aria-describedby="academic-search-module-help" className="border-input bg-card h-11 w-full rounded-lg border px-3.5 py-2 text-sm disabled:opacity-60 dark:bg-input/20">
+            <select id="academic-search-module" name="module" defaultValue={filters.moduleId ?? ""} disabled={moduleDisabled} aria-describedby="academic-search-module-help" className="border-input bg-card h-11 w-full rounded-lg border px-3.5 py-2 text-sm disabled:opacity-60 dark:bg-input/20">
               <option value="">{filters.subjectId ? "All modules in subject" : "Choose a subject for module scope"}</option>
               {selectedModules.map((module) => (
                 <option key={module.id} value={module.id}>
@@ -219,7 +220,7 @@ function SearchForm({ state }: { state: AcademicSearchState }) {
               ))}
             </select>
             <p id="academic-search-module-help" className="text-muted-foreground text-xs">
-              A module only applies inside its selected subject; stale module params are discarded.
+              Choose a subject before choosing a module. Stale or cross-subject module params are discarded.
             </p>
           </div>
 

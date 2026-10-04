@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { MySemesterCard } from "@/components/dashboard/my-semester-card";
+import { APP_NAV_LINKS, MOBILE_NAV_LINKS } from "@/components/layout/nav-links";
 import { MySemesterDashboard } from "@/components/my-semester/my-semester-dashboard";
 import type { MySemesterSummary } from "../summary";
 
@@ -51,6 +52,8 @@ describe("My Semester UI", () => {
     assert.match(html, /Branch: Computer Science/);
     assert.match(html, /Semester 3/);
     assert.match(html, /Resource coverage by subject/);
+    assert.match(html, /Important Questions/);
+    assert.doesNotMatch(html, /Study-plan/);
     assert.match(html, /Data Structures/);
     assert.match(html, /BCS301/);
     assert.match(html, /4 credits/);
@@ -72,11 +75,18 @@ describe("My Semester UI", () => {
     assert.doesNotMatch(html, /university has no/i);
   });
 
+
+  it("keeps My Semester in primary desktop navigation without growing the mobile tab bar", () => {
+    assert.ok(APP_NAV_LINKS.some((link) => link.href === "/my-semester" && link.label === "My Semester" && link.mobile === false));
+    assert.equal(MOBILE_NAV_LINKS.length, 6);
+    assert.ok(!MOBILE_NAV_LINKS.some((link) => link.href === "/my-semester"));
+  });
+
   it("dashboard integration is a compact gateway, not a duplicate semester dashboard", () => {
     const html = renderToStaticMarkup(<MySemesterCard branchName="Computer Science" semesterNumber={3} subjectCount={6} />);
     assert.match(html, /My Semester/);
     assert.match(html, /Semester 3 · Computer Science · 6 subjects/);
     assert.match(html, /href="\/my-semester"/);
-    assert.ok(!(html.includes("Notes") && html.includes("PYQs") && html.includes("Questions")), "dashboard card must not duplicate resource grid counts");
+    assert.ok(!(html.includes("Notes") && html.includes("PYQs") && html.includes("Important Questions")), "dashboard card must not duplicate resource grid counts");
   });
 });

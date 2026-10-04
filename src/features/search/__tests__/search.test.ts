@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { searchFiltersToQuery } from "../filters";
+import { moduleOptionsFor, searchFiltersToQuery } from "../filters";
 import { loadAcademicSearch, type AcademicSearchDeps } from "../search";
 import type { ProfileWithAcademics, StudentImportantQuestion, StudentPyqFile, SubjectWithModules } from "@/types";
 import type { StudentSafeDocument } from "@/types/document";
@@ -207,6 +207,13 @@ describe("Phase 40 academic search service", () => {
     assert.equal(noteState.filters.examYear, null);
     assert.equal(noteState.filters.examSession, null);
     assert.equal(noteState.results.every((result) => result.type === "note"), true);
+  });
+
+  it("keeps module options dependent on a selected subject", () => {
+    const subjectOptions = [{ id: SUBJECT, name: "Data Structures", code: "BCS301", order: 0, modules: [{ id: MODULE, name: "Stacks", number: 1, subjectId: SUBJECT }] }];
+    assert.deepEqual(moduleOptionsFor(subjectOptions, null), [], "module-only search state must not be offered");
+    assert.deepEqual(moduleOptionsFor(subjectOptions, SUBJECT).map((m) => m.id), [MODULE]);
+    assert.deepEqual(moduleOptionsFor(subjectOptions, FOREIGN_SUBJECT), []);
   });
 
   it("serializes stable canonical search links for clear actions", () => {

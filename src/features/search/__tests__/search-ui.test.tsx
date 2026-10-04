@@ -117,6 +117,13 @@ describe("Academic Search UI", () => {
     assert.match(html, new RegExp(`href="/subjects/${S}\\?module=${M}"`));
   });
 
+  it("does not offer module-only search UI before a subject is selected", () => {
+    const html = renderToStaticMarkup(<AcademicSearchPage state={state({ moduleOptions: [{ id: M, name: "Stacks", number: 1, subjectId: S }] })} />);
+    assert.match(html, /id="academic-search-module"[^>]*disabled=""/);
+    assert.match(html, /Choose a subject for module scope/);
+    assert.doesNotMatch(html, /Module 1 · Stacks/);
+  });
+
   it("renders no-query, no-results and invalid-filter states truthfully", () => {
     const noQuery = renderToStaticMarkup(<AcademicSearchPage state={state({ kind: "no-query", results: [], pageInfo: { page: 1, pageSize: 20, hasMore: false, windowCount: 0 }, message: "Search your subjects, notes, PYQs, important questions and answers." })} />);
     assert.match(noQuery, /Start with a search/);

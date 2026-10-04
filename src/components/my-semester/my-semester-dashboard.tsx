@@ -64,8 +64,8 @@ function readinessCopy(subject: MySemesterSubjectSummary): string | null {
 }
 
 function studyPlanCopy(subject: MySemesterSubjectSummary): string {
-  if (!subject.studyPlan.available) return "Study-plan status unavailable.";
-  if ((subject.studyPlan.count ?? 0) === 0) return "No study-plan tasks are currently assigned.";
+  if (!subject.studyPlan.available) return "Study Plan status unavailable.";
+  if ((subject.studyPlan.count ?? 0) === 0) return "No Study Plan tasks are currently assigned.";
   const completed = subject.studyPlan.completedToday ?? 0;
   const base = `${countLabel(subject.studyPlan.count, "task")} · ${completed} done today`;
   return subject.studyPlan.nextTaskTitle ? `${base} · Next: ${subject.studyPlan.nextTaskTitle}` : base;
@@ -90,7 +90,7 @@ function SubjectCard({ subject }: { subject: MySemesterSubjectSummary }) {
         <dl className="grid grid-cols-2 gap-2 text-sm" aria-label={`Resource availability for ${subject.subject.name}`}>
           <CountPill label="Notes" value={subject.notes.count} />
           <CountPill label="PYQs" value={subject.pyqs.count} />
-          <CountPill label="Questions" value={subject.importantQuestions.count} />
+          <CountPill label="Important Questions" value={subject.importantQuestions.count} />
           <CountPill label="Answers" value={subject.answers.count} />
         </dl>
 
@@ -168,7 +168,7 @@ export function MySemesterDashboard({ summary, filter }: { summary: MySemesterSu
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Resource coverage by subject">
           <CoverageCard icon={<BookOpen className="size-4" aria-hidden />} label="Notes" value={summary.totals.subjectsWithNotes} total={summary.totals.subjectCount} />
           <CoverageCard icon={<FileQuestion className="size-4" aria-hidden />} label="PYQs" value={summary.totals.subjectsWithPyqs} total={summary.totals.subjectCount} />
-          <CoverageCard icon={<Star className="size-4" aria-hidden />} label="Questions" value={summary.totals.subjectsWithImportantQuestions} total={summary.totals.subjectCount} />
+          <CoverageCard icon={<Star className="size-4" aria-hidden />} label="Important Questions" value={summary.totals.subjectsWithImportantQuestions} total={summary.totals.subjectCount} />
           <CoverageCard icon={<Library className="size-4" aria-hidden />} label="Answers" value={summary.totals.subjectsWithAnswers} total={summary.totals.subjectCount} />
           <CoverageCard icon={<ClipboardList className="size-4" aria-hidden />} label="Study Tasks" value={summary.totals.subjectsWithStudyTasks} total={summary.totals.subjectCount} />
         </div>

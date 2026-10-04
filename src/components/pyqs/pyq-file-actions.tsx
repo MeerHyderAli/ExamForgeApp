@@ -47,11 +47,11 @@ export function PyqFileActions({ fileId, label }: { fileId: string; label: strin
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={pending} onClick={() => open("preview")}>
+        <Button type="button" size="sm" disabled={pending} onClick={() => open("preview")} aria-label={`Preview question paper: ${label}`}>
           {mode === "preview" ? <Loader2 className="animate-spin" aria-hidden /> : <ExternalLink aria-hidden />}
           {mode === "preview" ? "Opening…" : "Preview"}
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => open("download")}>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => open("download")} aria-label={`Download question paper: ${label}`}>
           {mode === "download" ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
           {mode === "download" ? "Downloading…" : "Download"}
         </Button>

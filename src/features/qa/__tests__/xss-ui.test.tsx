@@ -98,6 +98,8 @@ describe("Student Corner resource card (user search highlight + admin titles)", 
     }
     const h = html(<StudentResourceCard doc={doc("Arrays and Stacks")} names={names} highlight="stacks" />);
     assert.match(h, /<mark[^>]*>Stacks<\/mark>/, "case-insensitive highlight works");
+    assert.match(h, /aria-label="View resource: Arrays and Stacks"/);
+    assert.match(h, /aria-label="Download resource: Arrays and Stacks"/);
   });
 });
 

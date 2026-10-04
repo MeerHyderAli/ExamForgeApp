@@ -2,7 +2,47 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 44 — staging provisioning runbook & environment setup foundation)
+## Session state (Phase 45 — student academic experience polish & completion hardening)
+
+- **Branch:** `arena/01a0b34a-examforgeapp`.
+- **Starting commit:** `bf35c96 Phase 44 staging provisioning foundation`.
+- **Scope:** student academic journey polish/hardening only. No new academic
+  hierarchy, database domain, route architecture, search architecture, AI
+  capability, PYQ architecture, planner, payment/entitlement architecture,
+  staging provisioning or external-provider validation.
+- **Objective:** make the existing student journey feel more coherent across My
+  Semester → Subject Hub → Student Corner/PYQs/IQ/Answers → Exam Prep → Study
+  Plan → Progress → Performance → Readiness → Results, plus deterministic Search
+  to academic destinations.
+- **DONE in Phase 45:** audited the student-facing routes/components, added
+  `/my-semester` to primary desktop navigation while preserving the six-tab
+  mobile bar, enforced subject-before-module module options in Search UI/state,
+  added item-specific accessible labels for Student Corner and PYQ file actions,
+  converted PYQ disabled pagination states from disabled links to real disabled
+  buttons, standardized My Semester terminology to `Important Questions` and
+  `Study Plan`, replaced vulnerable `eslint-config-next` dev lint dependency
+  with direct ESLint flat-config packages, and created
+  [`docs/PHASE-45-REPORT.md`](./PHASE-45-REPORT.md).
+- **Local verification in Phase 45:** `npm ci`, `npm test`, `npm run typecheck`,
+  `npm run lint`, `npm run build`, `npm audit --audit-level=high`, local
+  production-build smoke and focused changed-area tests passed. Exact counts:
+  `db:test` **177/0**, Node/UI **890/0**, total `npm test` **1,067/0**, local
+  smoke **165/0**. Final audit result: `found 0 vulnerabilities`.
+- **Manual/browser validation:** NOT EXECUTED. Do not claim browser E2E,
+  responsive-device, keyboard or screen-reader validation from Phase 45.
+- **External validation status:** do **not** claim Vercel deploy, hosted Supabase,
+  R2, Razorpay, real AI provider, staging observability or production validation
+  from Phase 45. None happened.
+- **BLOCKED until real staging/manual phase:** hosted Supabase, R2, Razorpay Test
+  Mode, real AI provider, Vercel, browser E2E, responsive, keyboard,
+  screen-reader, logs/observability and real provider validation.
+- **DEFERRED/product backlog:** Playwright/browser visual regression, richer
+  subject previews, saved/recent searches, extracted PYQ search, answer PDF
+  export, notifications, analytics caching only with evidence, and real staging
+  validation. Semantic/vector/RAG search and new AI/PYQ/planner/payment
+  architectures remain out of scope.
+
+### Previous session state (Phase 44 — staging provisioning runbook & environment setup foundation)
 
 - **Branch:** `arena/01a0b34a-examforgeapp`.
 - **Starting commit:** `c08aced Phase 43 staging provisioning readiness`.
@@ -184,6 +224,7 @@
 | 42 — Staging Validation & Production Readiness | ✅ Local validation/hardening complete — staging infrastructure unavailable; SEO noindex/robots hardening and audit remediation applied; all local gates passed. See [`docs/PRODUCTION-READINESS.md`](./PRODUCTION-READINESS.md). |
 | 43 — Staging Environment Provisioning & Real E2E Validation | ⚠️ Provisioning blocked — staging infrastructure could not be provisioned in this session; no external/browser/provider validation performed. See [`docs/STAGING-VALIDATION.md`](./STAGING-VALIDATION.md). |
 | 44 — Staging Provisioning Runbook & Environment Setup Foundation | ✅ Implemented foundation — environment matrix, staging setup runbook, synthetic data plan, security checklist and offline staging preflight. Real staging remains BLOCKED until credentials/tooling exist. See [`docs/PHASE-44-REPORT.md`](./PHASE-44-REPORT.md). |
+| 45 — Student Academic Experience Polish & Completion Hardening | ✅ Implemented local polish/hardening — audited student journey, improved My Semester navigation/terminology, Search subject-before-module UI, Student Corner/PYQ accessible action labels, PYQ disabled pagination, and remediated vulnerable lint tooling. Manual browser/staging/provider validation not executed. See [`docs/PHASE-45-REPORT.md`](./PHASE-45-REPORT.md). |
 
 ## Architecture decisions already made (do not redo)
 

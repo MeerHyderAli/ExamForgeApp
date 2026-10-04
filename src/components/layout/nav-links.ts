@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpenCheck, Bot, Calculator, ClipboardList, FileQuestion, Gauge, GraduationCap, History, LayoutDashboard, Library, LineChart, ListChecks, Search, Sparkles, Star, UserRound } from "lucide-react";
+import { BookOpen, BookOpenCheck, Bot, Calculator, ClipboardList, FileQuestion, Gauge, GraduationCap, History, LayoutDashboard, Library, LineChart, ListChecks, Search, Sparkles, Star, UserRound } from "lucide-react";
 
 /** Primary navigation for the authenticated app. Single source of truth. */
 export interface AppNavLink {
-  href: "/dashboard" | "/search" | "/ask" | "/assistant" | "/quiz" | "/answers" | "/student-corner" | "/pyqs" | "/important-questions" | "/performance" | "/study-plan" | "/exam-prep" | "/readiness" | "/progress" | "/results" | "/profile";
+  href: "/dashboard" | "/my-semester" | "/search" | "/ask" | "/assistant" | "/quiz" | "/answers" | "/student-corner" | "/pyqs" | "/important-questions" | "/performance" | "/study-plan" | "/exam-prep" | "/readiness" | "/progress" | "/results" | "/profile";
   label: string;
   icon: LucideIcon;
   /** Short label for the mobile tab bar (falls back to `label`). */
@@ -19,8 +19,9 @@ export interface AppNavLink {
 
 export const APP_NAV_LINKS: readonly AppNavLink[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/my-semester", label: "My Semester", icon: GraduationCap, mobile: false },
   { href: "/search", label: "Search", icon: Search, mobile: false },
-  { href: "/student-corner", label: "Student Corner", shortLabel: "Resources", icon: GraduationCap },
+  { href: "/student-corner", label: "Student Corner", shortLabel: "Resources", icon: BookOpen },
   { href: "/pyqs", label: "PYQs", icon: FileQuestion, mobile: false },
   { href: "/important-questions", label: "Important Questions", shortLabel: "Important", icon: Star },
   { href: "/quiz", label: "Quiz", icon: ListChecks },

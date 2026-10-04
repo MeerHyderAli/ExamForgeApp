@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { FileQuestion, FilterX } from "lucide-react";
 
@@ -39,6 +40,21 @@ function CountPill({ href, label, count, active = false }: { href: string; label
       <span>{label}</span>
       <span className={active ? "text-primary-foreground/80" : "text-muted-foreground"}>{count}</span>
     </Link>
+  );
+}
+
+function PaginationLink({ href, children }: { href: string | null; children: ReactNode }) {
+  if (!href) {
+    return (
+      <Button variant="outline" size="sm" disabled aria-disabled>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <Button asChild variant="outline" size="sm">
+      <Link href={href}>{children}</Link>
+    </Button>
   );
 }
 
@@ -259,11 +275,15 @@ export function PyqLibrary({ state }: { state: PyqLibraryState }) {
           {state.files.map((file) => <PaperCard key={file.id} file={file} state={state} />)}
         </div>
         {pages > 1 ? (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button asChild variant="outline" size="sm" disabled={state.filters.page <= 1}><Link href={hrefFrom(state, { page: Math.max(1, state.filters.page - 1), selectedPaperId: null })}>Previous</Link></Button>
+          <nav aria-label="PYQ pagination" className="flex flex-wrap items-center justify-center gap-2">
+            <PaginationLink href={state.filters.page > 1 ? hrefFrom(state, { page: Math.max(1, state.filters.page - 1), selectedPaperId: null }) : null}>
+              Previous
+            </PaginationLink>
             <span className="text-muted-foreground text-sm">Page {state.filters.page} of {pages}</span>
-            <Button asChild variant="outline" size="sm" disabled={state.filters.page >= pages}><Link href={hrefFrom(state, { page: Math.min(pages, state.filters.page + 1), selectedPaperId: null })}>Next</Link></Button>
-          </div>
+            <PaginationLink href={state.filters.page < pages ? hrefFrom(state, { page: Math.min(pages, state.filters.page + 1), selectedPaperId: null }) : null}>
+              Next
+            </PaginationLink>
+          </nav>
         ) : null}
       </section>
     </div>

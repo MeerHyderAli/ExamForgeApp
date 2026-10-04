@@ -164,11 +164,11 @@ export function StudentResourceCard({ doc, names, highlight = "" }: { doc: Stude
         </dl>
 
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button type="button" size="sm" disabled={pending !== null} onClick={() => open("view")}>
+          <Button type="button" size="sm" disabled={pending !== null} onClick={() => open("view")} aria-label={`View resource: ${doc.title}`}>
             {pending === "view" ? <Loader2 className="animate-spin" aria-hidden /> : <ExternalLink aria-hidden />}
             {pending === "view" ? "Opening…" : "View"}
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={pending !== null} onClick={() => open("download")}>
+          <Button type="button" size="sm" variant="outline" disabled={pending !== null} onClick={() => open("download")} aria-label={`Download resource: ${doc.title}`}>
             {pending === "download" ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
             {pending === "download" ? "Downloading…" : "Download"}
           </Button>

@@ -56,6 +56,8 @@ test("student PYQ library renders server-side filters, collection cards and file
   assert.match(t, /Details & related/);
   assert.match(t, /Preview/);
   assert.match(t, /Download/);
+  assert.match(h, /aria-label="Preview question paper: BCS501"/);
+  assert.match(h, /aria-label="Download question paper: BCS501"/);
 });
 
 test("student PYQ library renders selected-paper context and related navigation", () => {
@@ -81,6 +83,30 @@ test("student PYQ library renders selected-paper context and related navigation"
   assert.match(t, /Related papers/);
   assert.match(t, /2024/);
 });
+
+test("student PYQ pagination uses real disabled controls instead of disabled links", () => {
+  const state: PyqLibraryState = {
+    ok: true,
+    filters: { branchId: branch.id, examYear: null, examSession: null, schemeId: null, semesterId: null, subjectId: null, subjectCode: null, collectionId: null, page: 1, selectedPaperId: null },
+    branches: [branch],
+    collections: [],
+    collectionTotal: 0,
+    files: [studentFile],
+    fileTotal: 25,
+    counts: { branches: [], years: [], sessions: [], schemes: [], semesters: [], subjects: [] },
+    schemeOptions: [],
+    semesterOptions: [],
+    subjectOptions: [],
+    selectedFile: null,
+    relatedFiles: [],
+    emptyState: null,
+  };
+  const h = renderToStaticMarkup(<PyqLibrary state={state} />);
+  assert.match(h, /aria-label="PYQ pagination"/);
+  assert.match(h, /<button[^>]*disabled=""[^>]*aria-disabled="true"[^>]*>Previous<\/button>/);
+  assert.match(h, /href="\/pyqs\?branch=00000000-0000-4000-8000-000000000001&amp;page=2"[^>]*>Next<\/a>/);
+});
+
 
 test("admin PYQ manager renders create, ZIP, multi-PDF and classification controls", () => {
   const h = renderToStaticMarkup(

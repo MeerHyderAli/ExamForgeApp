@@ -95,8 +95,8 @@ export interface ParsedAcademicSearchFilters {
 }
 
 export function moduleOptionsFor(subjects: readonly SearchSubjectOption[], subjectId: string | null): SearchModuleOption[] {
-  if (subjectId) return subjects.find((subject) => subject.id === subjectId)?.modules ?? [];
-  return subjects.flatMap((subject) => subject.modules);
+  if (!subjectId) return [];
+  return subjects.find((subject) => subject.id === subjectId)?.modules ?? [];
 }
 
 /**
