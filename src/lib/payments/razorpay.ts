@@ -7,6 +7,13 @@ import { BILLING_INTERVALS, type BillingInterval, type PlanOffer } from "@/lib/e
 import type { SubscriptionStatus } from "@/types/entitlements";
 
 const RAZORPAY_API = "https://api.razorpay.com/v1";
+
+/**
+ * Hard ceiling for a single Razorpay HTTP call. Razorpay responds well under
+ * this; the bound only exists so an unreachable or stalled provider fails
+ * closed instead of holding a request open forever.
+ */
+export const RAZORPAY_REQUEST_TIMEOUT_MS = 15_000;
 const subscriptionId = z.string().regex(/^sub_[A-Za-z0-9]+$/).max(255);
 const planId = z.string().regex(/^plan_[A-Za-z0-9]+$/).max(255);
 const unixTimestamp = z.number().int().nonnegative().nullable().optional();
@@ -249,6 +256,10 @@ export function createRazorpayAdapter(config: RazorpayConfig, request: typeof fe
         ...init,
         headers: { authorization: basicAuth(config), "content-type": "application/json", ...(init?.headers ?? {}) },
         cache: "no-store",
+        // A provider call must never hang a server action indefinitely. The
+        // abort surfaces as the same "temporarily unavailable" failure as any
+        // other transport error, so no retry or entitlement change happens.
+        signal: init?.signal ?? AbortSignal.timeout(RAZORPAY_REQUEST_TIMEOUT_MS),
       });
     } catch {
       throw new RazorpayApiError(0, "Razorpay is temporarily unavailable. Please try again.");

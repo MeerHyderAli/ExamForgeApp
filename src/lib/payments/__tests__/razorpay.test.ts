@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { getPlanOffers } from "@/lib/entitlements/pricing";
 import {
   createRazorpayAdapter,
+  RAZORPAY_REQUEST_TIMEOUT_MS,
   expectedRazorpayPlanCadence,
   getRazorpayConfig,
   normalizeRazorpayStatus,
@@ -48,6 +49,31 @@ describe("Razorpay Test Mode adapter", () => {
     assert.equal(getRazorpayConfig(env)?.keyId, config.keyId);
     assert.equal(getRazorpayConfig({ ...env, RAZORPAY_KEY_ID: "rzp_live_not_allowed" }), null);
     assert.equal(getRazorpayConfig({ ...env, RAZORPAY_PLUS_MONTHLY_PLAN_ID: undefined }), null);
+  });
+
+  it("bounds every provider call with a timeout and maps an aborted call to a safe failure (Phase 46)", async () => {
+    const seen: Array<AbortSignal | null | undefined> = [];
+    const request = async (_url: string, init?: RequestInit) => {
+      seen.push(init?.signal);
+      return new Response(JSON.stringify({ id: "plan_monthly1", period: "monthly", interval: 1, item: { amount: 14900, currency: "INR" } }), { status: 200 });
+    };
+    assert.ok(RAZORPAY_REQUEST_TIMEOUT_MS > 0 && RAZORPAY_REQUEST_TIMEOUT_MS <= 30_000);
+    await createRazorpayAdapter(config, request as typeof fetch).fetchPlan(config.plans.MONTHLY);
+    assert.ok(seen[0] instanceof AbortSignal, "provider call must carry an abort signal");
+
+    // A hung/aborted provider surfaces as the generic unavailable error: no
+    // provider body, no retry, and nothing that could grant entitlement.
+    const aborting = async () => { throw Object.assign(new Error("The operation was aborted"), { name: "AbortError" }); };
+    await assert.rejects(
+      () => createRazorpayAdapter(config, aborting as unknown as typeof fetch).fetchSubscription(providerSubscription.id),
+      (error: unknown) => {
+        const e = error as { name: string; status: number; message: string };
+        assert.equal(e.name, "RazorpayApiError");
+        assert.equal(e.status, 0);
+        assert.equal(/abort/i.test(e.message), false);
+        return true;
+      }
+    );
   });
 
   it("creates/fetches/cancels subscriptions with server Basic auth and narrow provider fields", async () => {

@@ -31,14 +31,31 @@ export function safeFilename(name: string): string {
   return cleaned || "document";
 }
 
-export function createR2Storage(config: StorageConfig = getStorageConfig()): DocumentStorage {
-  const client = new S3Client({
-    region: "auto",
+/**
+ * Bounded network behaviour for every R2 call. Without these the SDK's Node
+ * handler waits forever, so one stalled storage connection could hold an
+ * upload, download or presign request open indefinitely.
+ */
+export const R2_CONNECTION_TIMEOUT_MS = 5_000;
+export const R2_REQUEST_TIMEOUT_MS = 30_000;
+
+/** Shared S3 client options, exported so the bounds stay regression-tested. */
+export function r2ClientConfig(config: StorageConfig) {
+  return {
+    region: "auto" as const,
     endpoint: config.endpoint,
     // Path-style keeps custom endpoints (local stubs) working; R2 accepts both.
     forcePathStyle: true,
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
-  });
+    requestHandler: {
+      connectionTimeout: R2_CONNECTION_TIMEOUT_MS,
+      requestTimeout: R2_REQUEST_TIMEOUT_MS,
+    },
+  };
+}
+
+export function createR2Storage(config: StorageConfig = getStorageConfig()): DocumentStorage {
+  const client = new S3Client(r2ClientConfig(config));
   const Bucket = config.bucket;
 
   return {

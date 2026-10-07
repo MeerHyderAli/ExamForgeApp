@@ -2,7 +2,55 @@
 
 > Read this before starting any phase. Full product spec: [`docs/SPEC.md`](./SPEC.md). Manual environment setup: [`docs/SETUP.md`](./SETUP.md).
 
-## Session state (Phase 45 — student academic experience polish & completion hardening)
+## Session state (Phase 46 — application-wide reliability & failure-mode hardening)
+
+- **Branch:** `arena/01a0b34a-examforgeapp`.
+- **Starting commit:** `b664ab8 Phase 45 student academic experience polish`.
+- **Scope:** reliability only. No new product feature, academic hierarchy,
+  database domain, migration, AI capability, search/PYQ/planner architecture,
+  payment provider, notification system or staging infrastructure.
+- **Objective:** make existing failures safe, deterministic, recoverable,
+  understandable, correctly authorized, leak-free and regression-tested.
+- **Audit outcome:** authorization, academic scope, idempotency, version
+  safety, entitlement fail-closure, pagination clamping and error mapping were
+  audited and found already safe and correct. Five real defects were found at
+  the transport and presentation edges.
+- **DONE in Phase 46:**
+  1. Razorpay adapter calls are now bounded by `RAZORPAY_REQUEST_TIMEOUT_MS`
+     (15s); an abort maps to the existing generic unavailable error.
+  2. R2 S3 client now sets `R2_CONNECTION_TIMEOUT_MS` (5s) and
+     `R2_REQUEST_TIMEOUT_MS` (30s) via the exported `r2ClientConfig()`.
+  3. Razorpay webhook rejects bodies over `RAZORPAY_WEBHOOK_MAX_BYTES` (1 MB)
+     with `413`, before signature verification and persistence.
+  4. Added `(protected)/(app)/error.tsx` — in-shell, leak-free, recoverable
+     failure boundary for every authenticated route.
+  5. Added `(protected)/(app)/not-found.tsx` — in-shell "not available" state,
+     distinct from a server failure.
+  6. Added `src/lib/storage/__tests__/r2.test.ts` plus the new `storage:test`
+     script, wired into `npm test`, and new Razorpay/webhook/boundary tests.
+  7. Created [`docs/PHASE-46-REPORT.md`](./PHASE-46-REPORT.md).
+- **Local verification in Phase 46:** `npm ci`, `npm test`, `npm run typecheck`,
+  `npm run lint`, `npm run build`, `npm audit --audit-level=high` and the local
+  production-build mock smoke all passed. Exact counts: `db:test` **177/0**,
+  Node/UI **902/0**, total `npm test` **1,079/0**, local smoke **165/0**.
+- **Dependency note:** new upstream advisories appeared after Phase 45. The two
+  high ones (`sharp`, `source-map-js`) were cleared with a non-breaking
+  `npm audit fix` (lockfile only). Three moderate advisories in the
+  `sprintf-js`/`argparse`/`mammoth` chain remain open because the only offered
+  fix is a breaking downgrade to `mammoth@0.3.29` that would regress DOCX
+  extraction; they are below the high gate and are tracked in the backlog.
+- **Manual/browser validation:** NOT EXECUTED. No failure mode was exercised in
+  a browser; all evidence is static review plus deterministic mocked tests.
+- **External validation status:** Supabase, R2, Razorpay, AI and Vercel are all
+  NOT EXECUTED. Staging infrastructure could not be provisioned in this session.
+- **DEFERRED/product backlog:** browser E2E and visual regression, real staging
+  and real provider failure injection, device and screen-reader testing, the
+  `mammoth` moderate advisory chain, centralized observability and correlation
+  IDs, advanced retry/distributed idempotency infrastructure, background job
+  queue, richer support threads, notifications, semantic search, extracted PYQ
+  search, answer PDF export, analytics caching, richer resource previews.
+
+### Previous session state (Phase 45 — student academic experience polish & completion hardening)
 
 - **Branch:** `arena/01a0b34a-examforgeapp`.
 - **Starting commit:** `bf35c96 Phase 44 staging provisioning foundation`.
@@ -225,6 +273,7 @@
 | 43 — Staging Environment Provisioning & Real E2E Validation | ⚠️ Provisioning blocked — staging infrastructure could not be provisioned in this session; no external/browser/provider validation performed. See [`docs/STAGING-VALIDATION.md`](./STAGING-VALIDATION.md). |
 | 44 — Staging Provisioning Runbook & Environment Setup Foundation | ✅ Implemented foundation — environment matrix, staging setup runbook, synthetic data plan, security checklist and offline staging preflight. Real staging remains BLOCKED until credentials/tooling exist. See [`docs/PHASE-44-REPORT.md`](./PHASE-44-REPORT.md). |
 | 45 — Student Academic Experience Polish & Completion Hardening | ✅ Implemented local polish/hardening — audited student journey, improved My Semester navigation/terminology, Search subject-before-module UI, Student Corner/PYQ accessible action labels, PYQ disabled pagination, and remediated vulnerable lint tooling. Manual browser/staging/provider validation not executed. See [`docs/PHASE-45-REPORT.md`](./PHASE-45-REPORT.md). |
+| 46 — Application-Wide Reliability & Failure-Mode Hardening | ✅ Implemented reliability hardening — failure-mode inventory across auth, scope, resources, PYQs, answers, quizzes, progress, results, search, support, billing, AI, R2, server actions and API routes; bounded Razorpay/R2 timeouts, webhook body limit, and in-shell failure/not-available boundaries. Manual browser and external provider validation not executed. See [`docs/PHASE-46-REPORT.md`](./PHASE-46-REPORT.md). |
 
 ## Architecture decisions already made (do not redo)
 

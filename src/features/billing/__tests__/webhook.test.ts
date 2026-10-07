@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { describe, it } from "node:test";
 
-import { processRazorpayWebhook } from "@/features/billing/webhook";
+import { processRazorpayWebhook, RAZORPAY_WEBHOOK_MAX_BYTES } from "@/features/billing/webhook";
 import type { RazorpayConfig } from "@/lib/payments/razorpay";
 
 const config: RazorpayConfig = {
@@ -44,6 +44,20 @@ describe("Razorpay webhook boundary", () => {
       const result = await processRazorpayWebhook({ rawBody: raw, signature, eventId: `event_${outcome}` }, { config, apply: async () => outcome });
       assert.deepEqual(result, { status: 200, body: { ok: true, outcome } });
     }
+  });
+
+  it("rejects an oversized payload before it is verified or persisted (Phase 46)", async () => {
+    let called = false;
+    const oversized = `{"pad":"${"x".repeat(RAZORPAY_WEBHOOK_MAX_BYTES)}"}`;
+    const result = await processRazorpayWebhook(
+      { rawBody: oversized, signature: createHmac("sha256", config.webhookSecret).update(oversized).digest("hex"), eventId: "event_big" },
+      { config, apply: async () => { called = true; return "APPLIED" as const; } }
+    );
+    assert.deepEqual(result, { status: 413, body: { ok: false } });
+    assert.equal(called, false);
+    // A normal event of the same shape is still accepted.
+    const ok = await processRazorpayWebhook({ rawBody: raw, signature, eventId: "event_small" }, { config, apply: async () => "APPLIED" });
+    assert.equal(ok.status, 200);
   });
 
   it("fails safely for missing billing setup or a persistence failure", async () => {

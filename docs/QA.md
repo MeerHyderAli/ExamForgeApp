@@ -53,6 +53,17 @@ npm run build && npx next start -p 3000 &
 node scripts/qa-smoke.mjs                    # 165 checks; exit 1 on any failure
 ```
 
+Phase 46 added one focused reliability suite, already included in `npm test`:
+
+```bash
+npm run storage:test         # R2 connection/request timeout bounds + Content-Disposition sanitisation
+```
+
+Reliability failure modes (provider timeout, oversized webhook body, route
+failure and not-found boundaries) are covered by deterministic mocked tests in
+`payments:test`, `storage:test` and `qa-ui:test`. They are not browser or real
+provider validation.
+
 `npm run staging:preflight` is not part of the local pass/fail gate in this
 credential-less sandbox: it is expected to exit non-zero until secure staging
 Vercel/Supabase/R2/Razorpay/AI variables are supplied. When it passes, it still
